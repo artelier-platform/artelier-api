@@ -34,6 +34,18 @@ public final class SecurityRoutes {
     );
 
     /**
+     * Routes restricted to users with the {@code ADMIN} role.
+     *
+     * <p>Matched against the request path with the configured
+     * {@code RequestMatcher}; the current implementation uses {@code "/admin/**"}.
+     * Keep this list in sync with the actual admin controllers, or replace the
+     * entry with a broader pattern if a new admin area is introduced.</p>
+     */
+    public static final List<String> ADMIN_ROUTES = List.of(
+            "/admin/**"
+    );
+
+    /**
      * Endpoints accessible to users whose accounts are still pending email verification
      * (e.g., managing email verification or maintaining session lifecycle via refresh/logout).
      */

@@ -1,6 +1,6 @@
 package com.artelier.api.shared.util;
 
-import com.artelier.api.auth.exception.HashingException;
+import com.artelier.api.shared.exception.hash.HashingException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

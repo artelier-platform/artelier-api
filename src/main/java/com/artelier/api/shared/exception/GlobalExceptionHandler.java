@@ -1,7 +1,6 @@
 package com.artelier.api.shared.exception;
 
 import com.artelier.api.shared.dto.AppResponse;
-import com.artelier.api.integration.wompi.exception.WompiException;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -74,12 +73,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<AppResponse<Void>> handleAccessDenied(AccessDeniedException ex) {
-        String message = (ex.getMessage() != null && !ex.getMessage().isBlank())
-                ? ex.getMessage()
-                : "Access denied";
-
+        log.warn("Access denied: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(AppResponse.error(message));
+                .body(AppResponse.error("Access denied"));
     }
 
     /**
@@ -114,15 +110,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<AppResponse<Void>> handleUnreadableBody(
             HttpMessageNotReadableException ex) {
-        log.error("JSON parsing error", ex);
-        String errorMessage = "Invalid request body. Please check JSON format.";
-        ex.getMostSpecificCause();
-        if (ex.getMostSpecificCause().getMessage() != null) {
-            log.debug("Detailed cause: {}",
-                    ex.getMostSpecificCause().getMessage());
-        }
+        log.debug("JSON parsing error", ex);
         return ResponseEntity.badRequest()
-                .body(AppResponse.error(errorMessage));
+                .body(AppResponse.error("Invalid request body. Please check JSON format."));
     }
 
     @ExceptionHandler(WompiException.class)

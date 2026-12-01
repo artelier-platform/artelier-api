@@ -75,7 +75,7 @@ public record UserPrincipal(User user) implements UserDetails {
      * @return a formatted string representation of the principal
      */
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return "UserPrincipal[email=" + getUsername()
                 + ", role=" + user.getRole() + "]";
     }

@@ -3,14 +3,11 @@ package com.artelier.api.catalog.controller;
 import com.artelier.api.config.JacksonTestConfig;
 import com.artelier.api.shared.config.SecurityConfig;
 import com.artelier.api.config.WithSecurity;
-import com.artelier.api.catalog.dto.CategoryResponse;
-import com.artelier.api.catalog.dto.ProductImageResponse;
-import com.artelier.api.catalog.dto.ProductResponse;
+import com.artelier.api.catalog.dto.response.CategoryResponse;
+import com.artelier.api.catalog.dto.response.ProductImageResponse;
+import com.artelier.api.catalog.dto.response.ProductResponse;
 import com.artelier.api.catalog.enums.StockType;
 import com.artelier.api.shared.exception.ArtelierException;
-import com.artelier.api.user.repository.UserRepository;
-import com.artelier.api.auth.security.CustomAuthenticationEntryPoint;
-import com.artelier.api.auth.security.UserJwtService;
 import com.artelier.api.catalog.service.ProductService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -51,8 +48,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.artelier.api.catalog.entity.Product;
-import com.artelier.api.order.entity.Order;
 
 /**
  * Tests for {@link ProductController}. They run with the real {@link SecurityConfig}
@@ -344,7 +339,7 @@ class ProductControllerTest {
         @DisplayName("ArtelierException keeps its own status and message")
         void artelierExceptionIsTranslated() throws Exception {
             when(productService.getAllProducts(any(), any(Pageable.class)))
-                    .thenThrow(new ArtelierException("Catalog unavailable", HttpStatus.SERVICE_UNAVAILABLE));
+                    .thenThrow(new ArtelierException("Catalog unavailable", HttpStatus.SERVICE_UNAVAILABLE, cause));
 
             mockMvc.perform(get("/products"))
                     .andExpect(status().isServiceUnavailable())

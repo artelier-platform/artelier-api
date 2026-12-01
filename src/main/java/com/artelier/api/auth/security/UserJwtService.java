@@ -1,11 +1,12 @@
 package com.artelier.api.auth.security;
 
+import com.artelier.api.shared.config.properties.AppProperties;
+import com.artelier.api.shared.config.properties.JwtProperties;
 import com.artelier.api.shared.util.JwtTokenBuilder;
 import com.artelier.api.shared.util.JwtTokenParser;
 import com.artelier.api.user.enums.Role;
 import io.jsonwebtoken.JwtException;
 import lombok.Getter;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
@@ -14,6 +15,8 @@ import java.util.UUID;
 /**
  * Service responsible for the generation, validation, and data extraction
  * for user and session specific JWT tokens within the Artelier application.
+ *
+ * <p>JWT signing material and lifetimes are sourced from {@link JwtProperties}.</p>
  */
 @Service
 public class UserJwtService {
@@ -27,24 +30,16 @@ public class UserJwtService {
     private final JwtTokenParser tokenParser;
 
     /**
-     * Constructs a new {@code UserJwtService} with injected configuration properties
+     * Constructs a new {@code UserJwtService} from the bound {@link JwtProperties}
      * and initializes the underlying token parser.
      *
-     * @param secret       the secret key used for signing and verifying tokens
-     * @param keyId        the key identifier included in the JWT header
-     * @param issuer       the expected token issuer identifier
-     * @param expirationMs the token expiration time in milliseconds
+     * @param jwt the strongly-typed JWT configuration bean
      */
-    public UserJwtService(
-            @Value("${jwt.secret}") String secret,
-            @Value("${jwt.key.id}") String keyId,
-            @Value("${jwt.issuer}") String issuer,
-            @Value("${jwt.expiration-ms}") long expirationMs
-    ) {
-        this.secret = secret;
-        this.keyId = keyId;
-        this.issuer = issuer;
-        this.expirationMs = expirationMs;
+    public UserJwtService(JwtProperties jwt, AppProperties app) {
+        this.secret = jwt.getSecret();
+        this.keyId = jwt.getKeyId();
+        this.issuer = app.getJwt().getIssuer();
+        this.expirationMs = jwt.getExpirationMs();
         this.tokenParser = new JwtTokenParser(secret, expirationMs, issuer);
     }
 

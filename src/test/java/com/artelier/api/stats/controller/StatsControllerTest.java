@@ -1,14 +1,10 @@
 package com.artelier.api.stats.controller;
 
 import com.artelier.api.config.WithSecurity;
-import com.artelier.api.stats.dto.StatsResponse;
-import com.artelier.api.user.repository.UserRepository;
-import com.artelier.api.auth.security.CustomAuthenticationEntryPoint;
-import com.artelier.api.auth.security.UserJwtService;
+import com.artelier.api.stats.dto.response.StatsResponse;
 import com.artelier.api.stats.service.StatsService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;

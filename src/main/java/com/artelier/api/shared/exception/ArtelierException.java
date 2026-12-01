@@ -30,6 +30,19 @@ public class ArtelierException extends RuntimeException {
         this.status = status;
     }
 
+    /**
+     * Constructs a new {@code ArtelierException} with the specified detail message,
+     * HTTP status, and underlying cause.
+     *
+     * @param message the detail message explaining the reason for the exception
+     * @param status  the HTTP status code to be returned in the response
+     * @param cause   the underlying exception that triggered this error; may be {@code null}
+     */
+    public ArtelierException(String message, HttpStatus status, Throwable cause) {
+        super(message, cause);
+        this.status = status;
+    }
+
     // --- NOT FOUND (404) ---
 
     /**

@@ -1,8 +1,8 @@
 package com.artelier.api.payment.service;
 
-import com.artelier.api.payment.dto.PaymentRequest;
-import com.artelier.api.payment.dto.PaymentWebhookRequest;
-import com.artelier.api.payment.dto.PaymentResponse;
+import com.artelier.api.payment.dto.request.PaymentRequest;
+import com.artelier.api.payment.dto.request.PaymentWebhookRequest;
+import com.artelier.api.payment.dto.response.PaymentResponse;
 import com.artelier.api.order.entity.Order;
 import com.artelier.api.payment.entity.Payment;
 import com.artelier.api.user.entity.User;

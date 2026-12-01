@@ -1,8 +1,8 @@
 package com.artelier.api.order.repository;
 
 import com.artelier.api.order.entity.Order;
-import com.artelier.api.user.entity.User;
 import com.artelier.api.order.enums.OrderStatus;
+import com.artelier.api.user.entity.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -15,20 +15,76 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Spring Data JPA repository for {@link Order} entities.
+ *
+ * <p>The role-aware list endpoints are backed by pairs of derived queries
+ * ({@code findByUser}, {@code findByStatus}, ...): the service picks the right
+ * one based on the caller's role and whether a status filter was supplied.</p>
+ *
+ * @see Order
+ */
 @Repository
 public interface OrderRepository extends JpaRepository<Order, UUID> {
 
+    /**
+     * Returns a page of orders owned by the given user filtered by status.
+     *
+     * @param requester the buyer who owns the orders
+     * @param status    the status to filter on
+     * @param pageable  pagination and sorting
+     * @return the page of matching orders
+     */
     Page<Order> findByUserAndStatus(User requester, OrderStatus status, Pageable pageable);
 
+    /**
+     * Returns a page of orders owned by the given user, regardless of status.
+     *
+     * @param requester the buyer who owns the orders
+     * @param pageable  pagination and sorting
+     * @return the page of matching orders
+     */
     Page<Order> findByUser(User requester, Pageable pageable);
 
+    /**
+     * Returns a page of orders in the given status, regardless of owner.
+     *
+     * <p>Intended for admin listings.</p>
+     *
+     * @param status   the status to filter on
+     * @param pageable pagination and sorting
+     * @return the page of matching orders
+     */
     Page<Order> findByStatus(OrderStatus status, Pageable pageable);
 
+    /**
+     * Returns the full order history of a user, sorted by creation date
+     * descending (most recent first).
+     *
+     * @param userId the owner identifier
+     * @return the user's orders, most recent first
+     */
     List<Order> findByUserIdOrderByCreatedAtDesc(UUID userId);
 
+    /**
+     * Counts the number of orders in the given status.
+     *
+     * @param status the status to count
+     * @return the number of orders in that status
+     */
     long countByStatus(OrderStatus status);
 
+    /**
+     * Sums the total amount of paid orders created since the given instant.
+     *
+     * <p>{@code COALESCE} guarantees a non-null {@link BigDecimal} result when
+     * no rows match, avoiding {@code NullPointerException} in callers.</p>
+     *
+     * @param startOfMonth the lower bound on {@code createdAt} (inclusive)
+     * @return the total sales amount, or {@code 0} when there are no matches
+     */
     @Query("SELECT COALESCE(SUM(o.total), 0) FROM Order o " +
-            "WHERE o.status = 'PAID' AND o.createdAt >= :startOfMonth")
+            "WHERE o.status = com.artelier.api.order.enums.OrderStatus.PAID " +
+            "AND o.createdAt >= :startOfMonth")
     BigDecimal sumTotalSalesSince(@Param("startOfMonth") Instant startOfMonth);
 }

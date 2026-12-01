@@ -1,8 +1,8 @@
 package com.artelier.api.user.controller;
 
 import com.artelier.api.config.WithSecurity;
-import com.artelier.api.user.dto.UpdateUserProfileRequest;
-import com.artelier.api.user.dto.UserProfileResponse;
+import com.artelier.api.user.dto.request.UpdateUserProfileRequest;
+import com.artelier.api.user.dto.response.UserProfileResponse;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.enums.Role;
 import com.artelier.api.user.enums.UserStatus;

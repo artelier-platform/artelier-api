@@ -11,22 +11,52 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 /**
- * Errores de subida de archivos. Va con prioridad máxima porque GlobalExceptionHandler
- * captura Exception y, si se evaluara primero, devolvería 500 para estos casos.
+ * Translates Spring MVC multipart-upload infrastructure exceptions into the
+ * standard {@link AppResponse} error envelope used across the Artelier API.
+ *
+ * <p>Runs with {@link Ordered#HIGHEST_PRECEDENCE} so that these handlers are
+ * evaluated before {@link GlobalExceptionHandler}, whose catch-all
+ * {@code Exception} mapping would otherwise turn upload failures into a generic
+ * {@code 500}. This is a deliberate precedence override, not an accident: upload
+ * errors are client-side and must surface as {@code 413} / {@code 400}, never as
+ * a server fault.</p>
+ *
+ * <p>Note: these are <strong>infrastructure</strong> exceptions raised by Spring
+ * MVC, not domain exceptions. They intentionally do not extend
+ * {@link ArtelierException} — that hierarchy is reserved for business errors
+ * thrown by Artelier code. This handler is the adapter between the two worlds.</p>
  */
 @RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class UploadExceptionHandler {
 
+    /**
+     * Handles requests whose multipart payload exceeds the configured limit.
+     *
+     * @param ex the Spring exception carrying the exceeded size details
+     * @return a {@code 413 Payload Too Large} response
+     */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<AppResponse<Void>> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
+    public ResponseEntity<AppResponse<Void>> handleMaxUploadSize(
+            MaxUploadSizeExceededException ex
+    ) {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
-                .body(AppResponse.error("File is too large"));
+                .body(AppResponse.error("File exceeds the maximum allowed size"));
     }
 
+    /**
+     * Handles multipart requests that are missing a required part.
+     *
+     * @param ex the Spring exception carrying the missing part name
+     * @return a {@code 400 Bad Request} response naming the missing part
+     */
     @ExceptionHandler(MissingServletRequestPartException.class)
-    public ResponseEntity<AppResponse<Void>> handleMissingPart(MissingServletRequestPartException ex) {
+    public ResponseEntity<AppResponse<Void>> handleMissingPart(
+            MissingServletRequestPartException ex
+    ) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(AppResponse.error("Missing required part '" + ex.getRequestPartName() + "'"));
+                .body(AppResponse.error(
+                        "Missing required part '" + ex.getRequestPartName() + "'"
+                ));
     }
 }

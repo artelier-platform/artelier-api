@@ -1,20 +1,14 @@
 package com.artelier.api.banner.controller;
 
-import com.artelier.api.config.JacksonTestConfig;
 import com.artelier.api.shared.config.SecurityConfig;
 import com.artelier.api.config.WithSecurity;
-import com.artelier.api.banner.dto.BannerResponse;
-import com.artelier.api.banner.dto.ItemBannerResponse;
-import com.artelier.api.user.repository.UserRepository;
-import com.artelier.api.auth.security.CustomAuthenticationEntryPoint;
-import com.artelier.api.auth.security.UserJwtService;
+import com.artelier.api.banner.dto.response.BannerResponse;
+import com.artelier.api.banner.dto.response.ItemBannerResponse;
 import com.artelier.api.banner.service.BannerService;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -24,7 +18,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;

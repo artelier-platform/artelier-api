@@ -1,7 +1,7 @@
 package com.artelier.api.auth.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import com.artelier.api.user.dto.UserProfileResponse;
+import com.artelier.api.user.dto.response.UserProfileResponse;
 import lombok.Builder;
 
 /**

@@ -1,7 +1,7 @@
 package com.artelier.api.user.mapper;
 
-import com.artelier.api.user.dto.UserEmailResponse;
-import com.artelier.api.user.dto.UserProfileResponse;
+import com.artelier.api.user.dto.response.UserEmailResponse;
+import com.artelier.api.user.dto.response.UserProfileResponse;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.entity.UserEmail;
 import org.mapstruct.Mapper;

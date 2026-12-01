@@ -10,13 +10,48 @@ import java.util.UUID;
 /**
  * Repository interface for managing {@link UserEmail} entities.
  * Handles persistence, uniqueness checks, association lookups, and account email management.
+ *
+ * <p>All query methods are <strong>derived</strong> from their names by Spring
+ * Data JPA; no JPQL or native queries are declared here. This keeps the
+ * repository portable across JPA providers and makes the query intent obvious
+ * from the method signature.</p>
+ *
+ * <p><strong>Normalization contract.</strong> Callers are expected to pass
+ * email addresses in canonical form (trimmed, lower-cased with
+ * {@link java.util.Locale#ROOT}), which is the form persisted by the service
+ * layer. This repository does <em>not</em> normalize inputs; passing
+ * {@code "User@Example.com"} when the stored value is
+ * {@code "user@example.com"} will not match. The normalization is centralized
+ * in {@code UserEmailService} so that all write and read paths agree.</p>
+ *
+ * <p><strong>Ownership-scoped lookups.</strong> Methods that take both an email
+ * record id and a user id ({@link #findByIdAndUserId(UUID, UUID)}) are the
+ * preferred way to mutate or read a specific email from an authenticated flow:
+ * a mismatched pair returns {@link Optional#empty()} instead of exposing another
+ * user's record, which prevents IDOR issues at the persistence layer.</p>
+ *
+ * @see UserEmail
+ * @see com.artelier.api.user.service.UserEmailService
  */
 public interface UserEmailRepository extends JpaRepository<UserEmail, UUID> {
 
     /**
      * Checks whether an email address already exists in the database.
      *
-     * @param email the email address to check
+     * <p>Derived from the {@code existsByEmail} naming convention; translates to
+     * a {@code SELECT COUNT(*) > 0} (or {@code EXISTS}) against the unique
+     * column. Uniqueness is global across all users, regardless of verification
+     * state, matching the {@code uk_user_emails_email} constraint on
+     * {@link UserEmail}.</p>
+     *
+     * <p>The check is a best-effort pre-filter: a concurrent insert can still
+     * win the race. Callers must therefore also handle
+     * {@code DataIntegrityViolationException} on save, which is what the service
+     * implementation does.</p>
+     *
+     * @param email the email address to check; must be in canonical form
+     *              (trimmed, lower-cased) or the lookup may miss an existing
+     *              record
      * @return {@code true} if the email is already registered; {@code false} otherwise
      */
     boolean existsByEmail(String email);
@@ -24,33 +59,77 @@ public interface UserEmailRepository extends JpaRepository<UserEmail, UUID> {
     /**
      * Counts the total number of email addresses associated with a specific user account.
      *
-     * @param userId the unique identifier of the user
-     * @return the count of associated emails
+     * <p>Derived from the {@code countByUserId} naming convention; traverses the
+     * {@code user_id} foreign key. Used by the service to enforce the per-user
+     * cap ({@code MAX_EMAILS_PER_USER}) on {@code addEmail} and the
+     * "last email cannot be removed" rule on {@code removeEmail}.</p>
+     *
+     * @param userId the unique identifier of the user; must not be {@code null}
+     * @return the count of associated emails; {@code 0} if the user has none,
+     *         never {@code null}
      */
     long countByUserId(UUID userId);
 
     /**
      * Retrieves all email addresses associated with a specific user.
      *
-     * @param userId the unique identifier of the user
-     * @return a list of {@link UserEmail} entities belonging to the user
+     * <p>Derived from the {@code findByUserId} naming convention. The result is
+     * not ordered; callers that need a stable order (e.g. to find the primary
+     * email) should sort or filter explicitly. An empty list is returned for a
+     * user with no emails, never {@code null}.</p>
+     *
+     * <p>Used by the service to inspect the full collection when checking
+     * whether a primary exists before promoting a newly verified email.</p>
+     *
+     * @param userId the unique identifier of the user; must not be {@code null}
+     * @return a list of {@link UserEmail} entities belonging to the user;
+     *         possibly empty, never {@code null}
      */
     List<UserEmail> findByUserId(UUID userId);
 
     /**
      * Retrieves a specific email record by its unique identifier, ensuring it belongs to the specified user.
      *
-     * @param id     the unique identifier of the user email record
-     * @param userId the unique identifier of the user owning the record
-     * @return an {@link Optional} containing the matching {@link UserEmail} if found
+     * <p>Derived from {@code findByIdAndUserId}; the {@code And} combines two
+     * equality predicates, so the result is a single optional match. This is
+     * the preferred lookup for authenticated flows: a mismatched
+     * {@code userId}/{@code id} pair yields {@link Optional#empty()} instead of
+     * exposing another user's record, which prevents IDOR issues at the
+     * persistence layer.</p>
+     *
+     * <p>Note the parameter order: {@code (id, userId)}, matching the entity
+     * field names in {@link UserEmail#getId()} and {@link UserEmail#getUser()}.
+     * Spring Data parses the method name left-to-right, so the order matters
+     * for readability (though not for correctness at runtime).</p>
+     *
+     * @param id     the unique identifier of the user email record; must not be
+     *               {@code null}
+     * @param userId the unique identifier of the user owning the record; must
+     *               not be {@code null}
+     * @return an {@link Optional} containing the matching {@link UserEmail} if
+     *         it exists <em>and</em> belongs to {@code userId}; otherwise
+     *         {@link Optional#empty()}
      */
     Optional<UserEmail> findByIdAndUserId(UUID id, UUID userId);
 
     /**
      * Retrieves a user email record by its email address string.
      *
-     * @param email the email address to search for
-     * @return an {@link Optional} containing the matching {@link UserEmail} if found
+     * <p>Derived from {@code findByEmail}; relies on the global uniqueness of
+     * the {@code email} column, so the result is a single optional match. Used
+     * by {@code findVerifiedOwner} to resolve a login identifier to its owning
+     * user, with the verified filter applied in the service layer.</p>
+     *
+     * <p>Because the column is unique, this method never returns more than one
+     * record. If the uniqueness constraint were ever relaxed (e.g. to allow
+     * multiple users to register the same address as unverified), this method
+     * would need to change to {@code findAllByEmail} or a more specific
+     * predicate.</p>
+     *
+     * @param email the email address to search for; must be in canonical form
+     *              (trimmed, lower-cased) or the lookup may miss the record
+     * @return an {@link Optional} containing the matching {@link UserEmail} if
+     *         found; otherwise {@link Optional#empty()}
      */
     Optional<UserEmail> findByEmail(String email);
 }

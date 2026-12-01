@@ -1,20 +1,15 @@
 package com.artelier.api.catalog.controller;
 
-import com.artelier.api.config.JacksonTestConfig;
 import com.artelier.api.shared.config.SecurityConfig;
 import com.artelier.api.config.WithSecurity;
-import com.artelier.api.catalog.dto.CategoryResponse;
+import com.artelier.api.catalog.dto.response.CategoryResponse;
 import com.artelier.api.shared.exception.ArtelierException;
-import com.artelier.api.user.repository.UserRepository;
-import com.artelier.api.auth.security.CustomAuthenticationEntryPoint;
-import com.artelier.api.auth.security.UserJwtService;
 import com.artelier.api.catalog.service.CategoryService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -160,7 +155,7 @@ class CategoryControllerTest {
         @DisplayName("ArtelierException keeps its own status and message")
         void artelierExceptionIsTranslated() throws Exception {
             when(categoryService.getAll())
-                    .thenThrow(new ArtelierException("Catalog unavailable", HttpStatus.SERVICE_UNAVAILABLE));
+                    .thenThrow(new ArtelierException("Catalog unavailable", HttpStatus.SERVICE_UNAVAILABLE, cause));
 
             mockMvc.perform(get("/categories"))
                     .andExpect(status().isServiceUnavailable())

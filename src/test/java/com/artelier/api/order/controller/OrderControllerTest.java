@@ -1,19 +1,15 @@
 package com.artelier.api.order.controller;
 
-import com.artelier.api.config.JacksonTestConfig;
 import com.artelier.api.shared.config.SecurityConfig;
 import com.artelier.api.config.WithSecurity;
-import com.artelier.api.order.dto.OrderRequest;
-import com.artelier.api.order.dto.OrderItemResponse;
-import com.artelier.api.order.dto.OrderResponse;
+import com.artelier.api.order.dto.request.OrderRequest;
+import com.artelier.api.order.dto.response.OrderItemResponse;
+import com.artelier.api.order.dto.response.OrderResponse;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.order.enums.OrderStatus;
 import com.artelier.api.user.enums.Role;
 import com.artelier.api.user.enums.UserStatus;
 import com.artelier.api.shared.exception.ArtelierException;
-import com.artelier.api.user.repository.UserRepository;
-import com.artelier.api.auth.security.CustomAuthenticationEntryPoint;
-import com.artelier.api.auth.security.UserJwtService;
 import com.artelier.api.auth.security.UserPrincipal;
 import com.artelier.api.order.service.OrderService;
 import org.junit.jupiter.api.DisplayName;
@@ -24,7 +20,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -53,8 +48,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.artelier.api.catalog.entity.Product;
-import com.artelier.api.order.entity.Order;
 
 /**
  * Tests for {@link OrderController} with the real {@link SecurityConfig} (filters enabled).

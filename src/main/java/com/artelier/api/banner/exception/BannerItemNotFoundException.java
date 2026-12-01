@@ -1,0 +1,50 @@
+package com.artelier.api.banner.exception;
+
+import com.artelier.api.shared.exception.ArtelierException;
+import lombok.Getter;
+import org.springframework.http.HttpStatus;
+
+import java.util.UUID;
+
+/**
+ * Exception thrown when a banner item cannot be located inside a banner.
+ *
+ * <p>Translated to HTTP {@code 404 Not Found} by the global exception handler.
+ * Both the owning banner and the missing item are exposed through
+ * {@link #getBannerId()} and {@link #getItemId()} so callers and telemetry can
+ * distinguish "banner missing" from "item missing inside an existing banner".</p>
+ *
+ * @see ArtelierException
+ * @see com.artelier.api.banner.service.impl.BannerServiceImpl
+ */
+@Getter
+public class BannerItemNotFoundException extends ArtelierException {
+
+    private static final long serialVersionUID = 1L;
+
+    /**
+     * The banner that was supposed to contain the item.
+     */
+    private final UUID bannerId;
+
+    /**
+     * The item identifier that did not match any item inside the banner.
+     */
+    private final UUID itemId;
+
+    /**
+     * Creates a new {@code BannerItemNotFoundException}.
+     *
+     * @param bannerId the owning banner identifier; must not be {@code null}
+     * @param itemId   the item identifier that did not match any record;
+     *                 must not be {@code null}
+     */
+    public BannerItemNotFoundException(UUID bannerId, UUID itemId) {
+        super(
+                "Banner item not found: " + itemId + " in banner " + bannerId,
+                HttpStatus.NOT_FOUND
+        );
+        this.bannerId = bannerId;
+        this.itemId = itemId;
+    }
+}

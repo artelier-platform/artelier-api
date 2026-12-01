@@ -1,16 +1,13 @@
 package com.artelier.api.admin.controller;
 
-import com.artelier.api.shared.config.SecurityConfig;
+import com.artelier.api.banner.dto.request.ItemBannerRequest;
 import com.artelier.api.config.WithSecurity;
-import com.artelier.api.banner.dto.BannerResponse;
-import com.artelier.api.catalog.dto.CategoryResponse;
-import com.artelier.api.banner.dto.ItemBannerResponse;
-import com.artelier.api.catalog.dto.ProductResponse;
-import com.artelier.api.catalog.dto.UploadedAssetResponse;
+import com.artelier.api.banner.dto.response.BannerResponse;
+import com.artelier.api.catalog.dto.response.CategoryResponse;
+import com.artelier.api.banner.dto.response.ItemBannerResponse;
+import com.artelier.api.catalog.dto.response.ProductResponse;
+import com.artelier.api.catalog.dto.response.UploadedAssetResponse;
 import com.artelier.api.catalog.enums.StockType;
-import com.artelier.api.user.repository.UserRepository;
-import com.artelier.api.auth.security.CustomAuthenticationEntryPoint;
-import com.artelier.api.auth.security.UserJwtService;
 import com.artelier.api.banner.service.BannerService;
 import com.artelier.api.catalog.service.CategoryService;
 import com.artelier.api.catalog.service.ProductService;
@@ -23,7 +20,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -45,12 +41,6 @@ import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-import com.artelier.api.banner.dto.ItemBannerRequest;
-import com.artelier.api.banner.entity.Banner;
-import com.artelier.api.catalog.entity.Category;
-import com.artelier.api.catalog.entity.Product;
-import com.artelier.api.shared.exception.GlobalExceptionHandler;
-import com.artelier.api.user.entity.User;
 
 @WebMvcTest(AdminController.class)
 @WithSecurity
@@ -535,7 +525,7 @@ class AdminControllerTest {
         void add_success() throws Exception {
             UUID bannerId = UUID.randomUUID();
             UUID itemId = UUID.randomUUID();
-            when(bannerService.addItem(eq(bannerId), any(com.artelier.api.banner.dto.ItemBannerRequest.class)))
+            when(bannerService.addItem(eq(bannerId), any(ItemBannerRequest.class)))
                     .thenReturn(itemResponse(itemId, "Handmade Ceramics"));
 
             mockMvc.perform(post("/admin/banners/{id}/items", bannerId)
@@ -593,7 +583,7 @@ class AdminControllerTest {
         @WithMockUser(roles = ADMIN)
         void insert_success() throws Exception {
             UUID bannerId = UUID.randomUUID();
-            when(bannerService.addItem(eq(bannerId), any(com.artelier.api.banner.dto.ItemBannerRequest.class), eq(2)))
+            when(bannerService.addItem(eq(bannerId), any(ItemBannerRequest.class), eq(2)))
                     .thenReturn(itemResponse(UUID.randomUUID(), "Handmade Ceramics"));
 
             mockMvc.perform(post("/admin/banners/{id}/items/{order}", bannerId, 2)
@@ -602,7 +592,7 @@ class AdminControllerTest {
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.message").value("Item added"));
 
-            verify(bannerService).addItem(eq(bannerId), any(com.artelier.api.banner.dto.ItemBannerRequest.class), eq(2));
+            verify(bannerService).addItem(eq(bannerId), any(ItemBannerRequest.class), eq(2));
         }
 
         @Test

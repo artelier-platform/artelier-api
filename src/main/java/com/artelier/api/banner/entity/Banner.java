@@ -1,6 +1,6 @@
 package com.artelier.api.banner.entity;
 
-import com.artelier.api.banner.dto.BannerRequest;
+import com.artelier.api.banner.dto.request.BannerRequest;
 import jakarta.persistence.*;
 import lombok.*;
 
