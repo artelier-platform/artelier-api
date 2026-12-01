@@ -1,7 +1,7 @@
 package com.artelier.api.catalog.controller;
 
 import com.artelier.api.shared.dto.AppResponse;
-import com.artelier.api.catalog.dto.ProductResponse;
+import com.artelier.api.catalog.dto.response.ProductResponse;
 import com.artelier.api.shared.dto.swagger.SwaggerResponses;
 import com.artelier.api.catalog.service.ProductService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -21,7 +21,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
-import com.artelier.api.catalog.entity.Product;
 
 /**
  * REST controller exposing the public product catalog.

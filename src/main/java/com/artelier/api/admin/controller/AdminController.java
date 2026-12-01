@@ -1,9 +1,23 @@
 package com.artelier.api.admin.controller;
 
-import com.artelier.api.shared.dto.swagger.SwaggerResponses;
+import com.artelier.api.banner.dto.request.BannerRequest;
+import com.artelier.api.banner.dto.request.ItemBannerRequest;
+import com.artelier.api.banner.dto.request.ItemBannerUpdateRequest;
+import com.artelier.api.banner.dto.request.PositionRequest;
+import com.artelier.api.banner.dto.response.BannerResponse;
+import com.artelier.api.banner.dto.response.ItemBannerResponse;
 import com.artelier.api.banner.service.BannerService;
+import com.artelier.api.catalog.dto.request.CategoryRequest;
+import com.artelier.api.catalog.dto.request.ProductRequest;
+import com.artelier.api.catalog.dto.response.CategoryResponse;
+import com.artelier.api.catalog.dto.response.ProductResponse;
+import com.artelier.api.catalog.dto.response.UploadedAssetResponse;
 import com.artelier.api.catalog.service.CategoryService;
 import com.artelier.api.catalog.service.ProductService;
+import com.artelier.api.order.dto.request.StatusRequest;
+import com.artelier.api.shared.dto.AppResponse;
+import com.artelier.api.shared.dto.swagger.SwaggerResponses;
+import com.artelier.api.user.dto.response.UserProfileResponse;
 import com.artelier.api.user.service.UserService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,29 +38,21 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
-import com.artelier.api.banner.dto.BannerRequest;
-import com.artelier.api.banner.dto.BannerResponse;
-import com.artelier.api.banner.dto.ItemBannerRequest;
-import com.artelier.api.banner.dto.ItemBannerResponse;
-import com.artelier.api.banner.dto.ItemBannerUpdateRequest;
-import com.artelier.api.banner.dto.PositionRequest;
-import com.artelier.api.banner.entity.Banner;
-import com.artelier.api.catalog.dto.CategoryRequest;
-import com.artelier.api.catalog.dto.CategoryResponse;
-import com.artelier.api.catalog.dto.ProductRequest;
-import com.artelier.api.catalog.dto.ProductResponse;
-import com.artelier.api.catalog.dto.UploadedAssetResponse;
-import com.artelier.api.catalog.entity.Category;
-import com.artelier.api.catalog.entity.Product;
-import com.artelier.api.order.dto.StatusRequest;
-import com.artelier.api.shared.dto.AppResponse;
-import com.artelier.api.user.dto.UserProfileResponse;
-import com.artelier.api.user.entity.User;
 
 /**
  * REST controller exposing the administrative API of Artelier.
@@ -189,10 +195,7 @@ public class AdminController {
             @PathVariable UUID id
     ) {
         userService.suspend(id);
-
-        return ResponseEntity.ok(
-                AppResponse.success("User banned")
-        );
+        return ResponseEntity.ok(AppResponse.success("User banned"));
     }
 
     /**
@@ -267,10 +270,7 @@ public class AdminController {
             @PathVariable UUID id
     ) {
         userService.activate(id);
-
-        return ResponseEntity.ok(
-                AppResponse.success("User unbanned")
-        );
+        return ResponseEntity.ok(AppResponse.success("User unbanned"));
     }
 
     /**
@@ -389,10 +389,7 @@ public class AdminController {
             @RequestParam(defaultValue = "20") int size
     ) {
         return ResponseEntity.ok(
-                AppResponse.success(
-                        "Users retrieved",
-                        userService.listUsers(page, size)
-                )
+                AppResponse.success("Users retrieved", userService.listUsers(page, size))
         );
     }
 
@@ -446,10 +443,7 @@ public class AdminController {
     @ApiResponse(responseCode = "500", description = DESC_SERVER_ERROR)
     public ResponseEntity<AppResponse<List<BannerResponse>>> getAllBanners() {
         return ResponseEntity.ok(
-                AppResponse.success(
-                        "Banners retrieved",
-                        bannerService.getAllBanners()
-                )
+                AppResponse.success("Banners retrieved", bannerService.getAllBanners())
         );
     }
 
@@ -552,12 +546,10 @@ public class AdminController {
             @RequestPart("file") MultipartFile file
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(
-                        AppResponse.success(
-                                "Image uploaded",
-                                bannerService.uploadImage(file)
-                        )
-                );
+                .body(AppResponse.success(
+                        "Image uploaded",
+                        bannerService.uploadImage(file)
+                ));
     }
 
     /**
@@ -637,12 +629,10 @@ public class AdminController {
             @Valid @RequestBody BannerRequest request
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(
-                        AppResponse.success(
-                                "Banner created",
-                                bannerService.createBanner(request)
-                        )
-                );
+                .body(AppResponse.success(
+                        "Banner created",
+                        bannerService.createBanner(request)
+                ));
     }
 
     /**
@@ -871,12 +861,10 @@ public class AdminController {
             @Valid @RequestBody ItemBannerRequest request
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(
-                        AppResponse.success(
-                                "Item added",
-                                bannerService.addItem(bannerId, request)
-                        )
-                );
+                .body(AppResponse.success(
+                        "Item added",
+                        bannerService.addItem(bannerId, request)
+                ));
     }
 
     /**
@@ -966,12 +954,10 @@ public class AdminController {
             @Valid @RequestBody ItemBannerRequest request
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(
-                        AppResponse.success(
-                                "Item added",
-                                bannerService.addItem(bannerId, request, order)
-                        )
-                );
+                .body(AppResponse.success(
+                        "Item added",
+                        bannerService.addItem(bannerId, request, order)
+                ));
     }
 
     /**
@@ -1072,12 +1058,10 @@ public class AdminController {
             )
             @Valid @RequestBody ItemBannerUpdateRequest request
     ) {
-        return ResponseEntity.ok(
-                AppResponse.success(
-                        "Item updated",
-                        bannerService.updateItem(bannerId, itemId, request)
-                )
-        );
+        return ResponseEntity.ok(AppResponse.success(
+                "Item updated",
+                bannerService.updateItem(bannerId, itemId, request)
+        ));
     }
 
     /**
@@ -1386,12 +1370,10 @@ public class AdminController {
             @Valid @RequestBody CategoryRequest request
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(
-                        AppResponse.success(
-                                "Category created",
-                                categoryService.create(request)
-                        )
-                );
+                .body(AppResponse.success(
+                        "Category created",
+                        categoryService.create(request)
+                ));
     }
 
     // =========================================================
@@ -1473,12 +1455,10 @@ public class AdminController {
             )
             @PathVariable UUID id
     ) {
-        return ResponseEntity.ok(
-                AppResponse.success(
-                        "Product visibility updated",
-                        productService.toggleActive(id)
-                )
-        );
+        return ResponseEntity.ok(AppResponse.success(
+                "Product visibility updated",
+                productService.toggleActive(id)
+        ));
     }
 
     /**
@@ -1626,12 +1606,10 @@ public class AdminController {
             @RequestPart(value = "images", required = false)
             List<MultipartFile> images
     ) {
-        return ResponseEntity.ok(
-                AppResponse.success(
-                        "Product updated successfully",
-                        productService.updateProduct(id, request, images)
-                )
-        );
+        return ResponseEntity.ok(AppResponse.success(
+                "Product updated successfully",
+                productService.updateProduct(id, request, images)
+        ));
     }
 
     /**
@@ -1713,11 +1691,9 @@ public class AdminController {
             List<MultipartFile> images
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(
-                        AppResponse.success(
-                                "Product created successfully",
-                                productService.createProduct(request, images)
-                        )
-                );
+                .body(AppResponse.success(
+                        "Product created successfully",
+                        productService.createProduct(request, images)
+                ));
     }
 }

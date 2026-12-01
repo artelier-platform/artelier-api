@@ -4,7 +4,12 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
-
+/**
+ * Response payload returned by the Cloudinary upload API.
+ *
+ * <p>Only the fields that Artelier needs after an upload are mapped. Unknown
+ * properties are ignored.</p>
+ */
 @Data
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class CloudinaryUploadResponse {

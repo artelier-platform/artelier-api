@@ -2,12 +2,9 @@ package com.artelier.api.banner.controller;
 
 import com.artelier.api.config.JacksonTestConfig;
 import com.artelier.api.config.WithSecurity;
-import com.artelier.api.banner.dto.BannerResponse;
-import com.artelier.api.banner.dto.ItemBannerResponse;
+import com.artelier.api.banner.dto.response.BannerResponse;
+import com.artelier.api.banner.dto.response.ItemBannerResponse;
 import com.artelier.api.shared.exception.ArtelierException;
-import com.artelier.api.user.repository.UserRepository;
-import com.artelier.api.auth.security.CustomAuthenticationEntryPoint;
-import com.artelier.api.auth.security.UserJwtService;
 import com.artelier.api.banner.service.BannerService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -183,7 +180,7 @@ class BannerControllerContractTest {
     @DisplayName("ArtelierException keeps its own status and message")
     void artelierExceptionIsTranslated() throws Exception {
         when(bannerService.getActiveBanners())
-                .thenThrow(new ArtelierException("Banners unavailable", HttpStatus.SERVICE_UNAVAILABLE));
+                .thenThrow(new ArtelierException("Banners unavailable", HttpStatus.SERVICE_UNAVAILABLE, cause));
 
         mockMvc.perform(get("/banners"))
                 .andExpect(status().isServiceUnavailable())

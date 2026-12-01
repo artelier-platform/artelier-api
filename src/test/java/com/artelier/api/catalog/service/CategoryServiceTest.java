@@ -1,7 +1,7 @@
 package com.artelier.api.catalog.service;
 
-import com.artelier.api.catalog.dto.CategoryRequest;
-import com.artelier.api.catalog.dto.CategoryResponse;
+import com.artelier.api.catalog.dto.request.CategoryRequest;
+import com.artelier.api.catalog.dto.response.CategoryResponse;
 import com.artelier.api.catalog.entity.Category;
 import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.catalog.mapper.CategoryMapper;

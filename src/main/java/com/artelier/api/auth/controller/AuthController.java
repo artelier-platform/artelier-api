@@ -6,7 +6,7 @@ import com.artelier.api.auth.dto.request.RegisterRequest;
 import com.artelier.api.shared.dto.AppResponse;
 import com.artelier.api.auth.dto.response.AuthResponse;
 import com.artelier.api.auth.service.AuthService;
-import com.artelier.api.user.dto.UserProfileResponse;
+import com.artelier.api.user.dto.response.UserProfileResponse;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;

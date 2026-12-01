@@ -1,7 +1,7 @@
 package com.artelier.api.stats.controller;
 
 import com.artelier.api.shared.dto.AppResponse;
-import com.artelier.api.stats.dto.StatsResponse;
+import com.artelier.api.stats.dto.response.StatsResponse;
 import com.artelier.api.shared.dto.swagger.SwaggerResponses;
 import com.artelier.api.stats.service.StatsService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,7 +18,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import com.artelier.api.catalog.entity.Product;
 
 /**
  * REST controller exposing the aggregated metrics of the administrative
@@ -40,6 +39,9 @@ import com.artelier.api.catalog.entity.Product;
  * <p>This class only handles HTTP concerns (routing, authorization and
  * documentation). The calculation of every metric lives in
  * {@link StatsService}.</p>
+ *
+ * @see StatsService
+ * @see StatsResponse
  */
 @RestController
 @RequestMapping("/admin/stats")
@@ -76,6 +78,7 @@ public class StatsController {
     private static final String DESC_UNAUTHORIZED = "Not authenticated";
     private static final String DESC_FORBIDDEN = "Access denied — ADMIN role required";
     private static final String DESC_SERVER_ERROR = "Unexpected server error";
+    private static final String MSG_STATS_RETRIEVED = "Statistics retrieved";
 
     // =========================================================
     // Dependencies
@@ -90,7 +93,17 @@ public class StatsController {
     /**
      * Retrieves the metrics displayed in the administrative dashboard.
      *
-     * @return {@code 200} with the dashboard statistics; {@code topSellingProduct}
+     * <p>Restricted to users with the {@code ADMIN} role (enforced by the
+     * class-level {@link PreAuthorize}). Delegates all computation to
+     * {@link StatsService#getStats()}; this method only wraps the result in
+     * {@link AppResponse} with a success message.</p>
+     *
+     * <p>The response is internally consistent: all four metrics are computed
+     * against the same snapshot within a single read-only transaction. The
+     * {@code topSellingProduct} field is {@code null} when no product has been
+     * sold yet, which is a valid dashboard state.</p>
+     *
+     * @return {@code 200 OK} with the dashboard statistics; {@code topSellingProduct}
      *         is {@code null} when no product has been sold yet
      */
     @GetMapping
@@ -204,8 +217,29 @@ public class StatsController {
                     )
             )
     )
-    @ApiResponse(responseCode = "500", description = DESC_SERVER_ERROR)
+    @ApiResponse(
+            responseCode = "500",
+            description = DESC_SERVER_ERROR,
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = AppResponse.class),
+                    examples = @ExampleObject(
+                            name = "server-error",
+                            value = """
+                                    {
+                                      "success": false,
+                                      "message": "An unexpected error occurred"
+                                    }
+                                    """
+                    )
+            )
+    )
     public ResponseEntity<AppResponse<StatsResponse>> getStats() {
-        return ResponseEntity.ok(AppResponse.success("Statistics retrieved", statsService.getStats()));
+        return ResponseEntity.ok(
+                AppResponse.success(
+                        MSG_STATS_RETRIEVED,
+                        statsService.getStats()
+                )
+        );
     }
 }

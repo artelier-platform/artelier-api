@@ -7,8 +7,13 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import com.artelier.api.payment.entity.Payment;
 
+/**
+ * Nequi payment method payload for a Wompi transaction.
+ *
+ * <p>The customer will receive a push notification on the Nequi app to approve
+ * the transaction after it is created.</p>
+ */
 @Data
 @Builder
 @NoArgsConstructor

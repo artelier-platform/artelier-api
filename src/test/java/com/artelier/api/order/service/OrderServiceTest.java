@@ -1,7 +1,7 @@
 package com.artelier.api.order.service;
 
-import com.artelier.api.order.dto.OrderRequest;
-import com.artelier.api.order.dto.OrderResponse;
+import com.artelier.api.order.dto.request.OrderRequest;
+import com.artelier.api.order.dto.response.OrderResponse;
 import com.artelier.api.order.entity.Order;
 import com.artelier.api.catalog.entity.Product;
 import com.artelier.api.user.entity.User;

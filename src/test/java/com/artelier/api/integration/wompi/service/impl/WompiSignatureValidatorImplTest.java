@@ -1,10 +1,9 @@
 package com.artelier.api.integration.wompi.service.impl;
 
-import com.artelier.api.payment.dto.PaymentWebhookRequest;
-import com.artelier.api.payment.dto.PaymentWebhookRequest.SignatureData;
-import com.artelier.api.payment.dto.PaymentWebhookRequest.Transaction;
-import com.artelier.api.payment.dto.PaymentWebhookRequest.TransactionData;
-import com.artelier.api.integration.wompi.service.impl.WompiSignatureValidatorImpl;
+import com.artelier.api.payment.dto.request.PaymentWebhookRequest;
+import com.artelier.api.payment.dto.request.PaymentWebhookRequest.SignatureData;
+import com.artelier.api.payment.dto.request.PaymentWebhookRequest.Transaction;
+import com.artelier.api.payment.dto.request.PaymentWebhookRequest.TransactionData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

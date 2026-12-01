@@ -1,11 +1,10 @@
 package com.artelier.api.payment.controller;
 
-import com.artelier.api.config.JacksonTestConfig;
 import com.artelier.api.shared.config.SecurityConfig;
 import com.artelier.api.config.WithSecurity;
-import com.artelier.api.payment.dto.PaymentRequest;
-import com.artelier.api.payment.dto.PaymentWebhookRequest;
-import com.artelier.api.payment.dto.PaymentResponse;
+import com.artelier.api.payment.dto.request.PaymentRequest;
+import com.artelier.api.payment.dto.request.PaymentWebhookRequest;
+import com.artelier.api.payment.dto.response.PaymentResponse;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.order.enums.OrderStatus;
 import com.artelier.api.user.enums.Role;
@@ -19,14 +18,9 @@ import com.artelier.api.integration.wompi.dto.request.PsePaymentMethod;
 import com.artelier.api.integration.wompi.dto.response.WompiFinancialInstitutionsResponse;
 import com.artelier.api.integration.wompi.enums.PaymentMethod;
 import com.artelier.api.integration.wompi.enums.PaymentStatus;
-import com.artelier.api.integration.wompi.exception.WompiException;
 import com.artelier.api.integration.wompi.service.WompiSignatureValidator;
-import com.artelier.api.user.repository.UserRepository;
-import com.artelier.api.auth.security.CustomAuthenticationEntryPoint;
-import com.artelier.api.auth.security.UserJwtService;
 import com.artelier.api.auth.security.UserPrincipal;
 import com.artelier.api.payment.service.PaymentService;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -35,7 +29,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -63,8 +56,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.artelier.api.order.entity.Order;
-import com.artelier.api.payment.entity.Payment;
 
 /**
  * Tests for {@link PaymentController} with the real {@link SecurityConfig} (filters enabled).

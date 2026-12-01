@@ -1,14 +1,14 @@
 package com.artelier.api.payment.controller;
 
-import com.artelier.api.payment.dto.PaymentRequest;
-import com.artelier.api.payment.dto.PaymentWebhookRequest;
-import com.artelier.api.shared.dto.AppResponse;
-import com.artelier.api.payment.dto.PaymentResponse;
-import com.artelier.api.shared.dto.swagger.SwaggerResponses;
+import com.artelier.api.auth.security.UserPrincipal;
 import com.artelier.api.integration.wompi.dto.response.WompiFinancialInstitutionsResponse;
 import com.artelier.api.integration.wompi.service.WompiSignatureValidator;
-import com.artelier.api.auth.security.UserPrincipal;
+import com.artelier.api.payment.dto.request.PaymentRequest;
+import com.artelier.api.payment.dto.request.PaymentWebhookRequest;
+import com.artelier.api.payment.dto.response.PaymentResponse;
 import com.artelier.api.payment.service.PaymentService;
+import com.artelier.api.shared.dto.AppResponse;
+import com.artelier.api.shared.dto.swagger.SwaggerResponses;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -24,12 +24,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
-import com.artelier.api.order.entity.Order;
-import com.artelier.api.payment.entity.Payment;
 
 /**
  * REST controller exposing the payment lifecycle, integrated with the Wompi
@@ -542,4 +545,4 @@ public class PaymentController {
         }
         return request.getRemoteAddr();
     }
-}
+}

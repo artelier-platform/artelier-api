@@ -1,8 +1,8 @@
 package com.artelier.api.catalog.service;
 
-import com.artelier.api.catalog.dto.ImageMetadata;
-import com.artelier.api.catalog.dto.ProductRequest;
-import com.artelier.api.catalog.dto.ProductResponse;
+import com.artelier.api.catalog.dto.request.ProductImageRequest;
+import com.artelier.api.catalog.dto.request.ProductRequest;
+import com.artelier.api.catalog.dto.response.ProductResponse;
 import com.artelier.api.catalog.entity.Category;
 import com.artelier.api.catalog.entity.Product;
 import com.artelier.api.catalog.entity.ProductImage;
@@ -140,7 +140,7 @@ class ProductServiceTest {
         return image;
     }
 
-    private static ProductRequest request(UUID categoryId, String name, List<ImageMetadata> images) {
+    private static ProductRequest request(UUID categoryId, String name, List<ProductImageRequest> images) {
         return new ProductRequest(
                 categoryId, name, "Description", "Story",
                 new BigDecimal("49.99"), StockType.AVAILABLE, 10, false, true, images);
@@ -460,7 +460,7 @@ class ProductServiceTest {
             stubCategory(categoryId);
             stubSaveAndMap();
 
-            service.createProduct(request(categoryId, "Mug", List.of(new ImageMetadata(true, 0))), List.of());
+            service.createProduct(request(categoryId, "Mug", List.of(new ProductImageRequest(true, 0))), List.of());
 
             assertTrue(savedProduct().getImages().isEmpty());
             verifyNoInteractions(cloudinaryService);
@@ -474,7 +474,7 @@ class ProductServiceTest {
             stubSaveAndMap();
 
             service.createProduct(
-                    request(categoryId, "Mug", List.of(new ImageMetadata(true, 0), new ImageMetadata(false, 1))),
+                    request(categoryId, "Mug", List.of(new ProductImageRequest(true, 0), new ProductImageRequest(false, 1))),
                     null);
 
             assertTrue(savedProduct().getImages().isEmpty());
@@ -493,7 +493,7 @@ class ProductServiceTest {
             stubUpload(second, "artelier/products/second");
 
             service.createProduct(
-                    request(categoryId, "Mug", List.of(new ImageMetadata(false, 7), new ImageMetadata(true, 3))),
+                    request(categoryId, "Mug", List.of(new ProductImageRequest(false, 7), new ProductImageRequest(true, 3))),
                     List.of(first, second));
 
             Product saved = savedProduct();
@@ -568,7 +568,7 @@ class ProductServiceTest {
             stubUpload(b, "b");
             stubUpload(c, "c");
 
-            service.createProduct(request(categoryId, "Mug", List.of(new ImageMetadata(true, 5))), List.of(a, b, c));
+            service.createProduct(request(categoryId, "Mug", List.of(new ProductImageRequest(true, 5))), List.of(a, b, c));
 
             Product saved = savedProduct();
             assertEquals(List.of(true, false, false), primaries(saved));
@@ -586,7 +586,7 @@ class ProductServiceTest {
 
             service.createProduct(
                     request(categoryId, "Mug",
-                            List.of(new ImageMetadata(true, 0), new ImageMetadata(false, 1), new ImageMetadata(false, 2))),
+                            List.of(new ProductImageRequest(true, 0), new ProductImageRequest(false, 1), new ProductImageRequest(false, 2))),
                     List.of(only));
 
             Product saved = savedProduct();
@@ -606,7 +606,7 @@ class ProductServiceTest {
             stubUpload(b, "b");
 
             service.createProduct(
-                    request(categoryId, "Mug", List.of(new ImageMetadata(null, null), new ImageMetadata(null, null))),
+                    request(categoryId, "Mug", List.of(new ProductImageRequest(null, null), new ProductImageRequest(null, null))),
                     List.of(a, b));
 
             Product saved = savedProduct();
@@ -810,7 +810,7 @@ class ProductServiceTest {
             when(productRepository.findById(productId)).thenReturn(Optional.of(existing));
             stubSaveAndMap();
 
-            service.updateProduct(productId, request(categoryId, "Mug", List.of(new ImageMetadata(true, 0))), List.of());
+            service.updateProduct(productId, request(categoryId, "Mug", List.of(new ProductImageRequest(true, 0))), List.of());
 
             assertEquals(2, existing.getImages().size());
             verifyNoInteractions(cloudinaryService);
@@ -827,7 +827,7 @@ class ProductServiceTest {
 
             service.updateProduct(
                     productId,
-                    request(categoryId, "Mug", List.of(new ImageMetadata(true, 2))),
+                    request(categoryId, "Mug", List.of(new ProductImageRequest(true, 2))),
                     List.of(newFile));
 
             assertEquals(1, existing.getImages().size());
@@ -1031,7 +1031,7 @@ class ProductServiceTest {
             stubUpload(b, "b");
 
             service.createProduct(
-                    request(categoryId, "Mug", List.of(new ImageMetadata(true, 0), new ImageMetadata(true, 1))),
+                    request(categoryId, "Mug", List.of(new ProductImageRequest(true, 0), new ProductImageRequest(true, 1))),
                     List.of(a, b));
 
             assertEquals(List.of(true, true), primaries(savedProduct()));
@@ -1049,7 +1049,7 @@ class ProductServiceTest {
             stubUpload(b, "b");
 
             service.createProduct(
-                    request(categoryId, "Mug", List.of(new ImageMetadata(false, 0), new ImageMetadata(false, 1))),
+                    request(categoryId, "Mug", List.of(new ProductImageRequest(false, 0), new ProductImageRequest(false, 1))),
                     List.of(a, b));
 
             assertEquals(List.of(false, false), primaries(savedProduct()));

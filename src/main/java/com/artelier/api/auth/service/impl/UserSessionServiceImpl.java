@@ -1,6 +1,7 @@
 package com.artelier.api.auth.service.impl;
 
 import com.artelier.api.auth.model.IssuedSession;
+import com.artelier.api.shared.config.properties.JwtProperties;
 import com.artelier.api.shared.util.OpaqueRefreshTokenGenerator;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.auth.entity.UserSession;
@@ -11,7 +12,6 @@ import com.artelier.api.auth.repository.UserSessionRepository;
 import com.artelier.api.auth.util.RefreshTokenHasher;
 import com.artelier.api.auth.service.UserSessionService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,8 +21,10 @@ import java.util.UUID;
 
 /**
  * Implementation of {@link UserSessionService} responsible for managing user sessions,
- * issuing credentials, secure token rotation, and threat detection mechanisms such as 
+ * issuing credentials, secure token rotation, and threat detection mechanisms such as
  * token reuse and compromise mitigation.
+ *
+ * <p>The refresh-token lifetime is sourced from {@link JwtProperties}.</p>
  */
 @RequiredArgsConstructor
 @Service
@@ -31,9 +33,7 @@ public class UserSessionServiceImpl implements UserSessionService {
 
     private final UserSessionRepository userSessionRepository;
     private final RefreshTokenHasher refreshTokenHasher;
-
-    @Value("${jwt.refresh-expiration-days}")
-    private long refreshExpirationDays;
+    private final JwtProperties jwt;
 
     /**
      * {@inheritDoc}
@@ -52,7 +52,7 @@ public class UserSessionServiceImpl implements UserSessionService {
     /**
      * {@inheritDoc}
      *
-     * <p>Configured with {@code noRollbackFor = ArtelierException.class} to ensure audit records 
+     * <p>Configured with {@code noRollbackFor = ArtelierException.class} to ensure audit records
      * or security flags can be preserved even when unauthorized exceptions occur during rotation.</p>
      */
     @Override
@@ -64,7 +64,7 @@ public class UserSessionServiceImpl implements UserSessionService {
     /**
      * {@inheritDoc}
      *
-     * <p>Revokes the target session and triggers a cascade global revocation across all active user sessions 
+     * <p>Revokes the target session and triggers a cascade global revocation across all active user sessions
      * if the revocation reason represents a security threat.</p>
      */
     @Override
@@ -142,7 +142,7 @@ public class UserSessionServiceImpl implements UserSessionService {
                 .refreshTokenHash(refreshTokenHash)
                 .createdAt(now)
                 .lastUsedAt(now)
-                .expiresAt(now.plus(refreshExpirationDays, ChronoUnit.DAYS))
+                .expiresAt(now.plus(jwt.getRefreshExpirationDays(), ChronoUnit.DAYS))
                 .build();
 
         userSessionRepository.save(userSession);
@@ -230,7 +230,7 @@ public class UserSessionServiceImpl implements UserSessionService {
     }
 
     /**
-     * Detects token reuse attempts by checking if a presented token matches a previously 
+     * Detects token reuse attempts by checking if a presented token matches a previously
      * rotated hash. If matched, it triggers a global revocation for the user as a security safeguard.
      *
      * @param refreshTokenHash the hash of the suspicious refresh token

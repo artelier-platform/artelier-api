@@ -1,11 +1,11 @@
 package com.artelier.api.banner.service;
 
-import com.artelier.api.banner.dto.BannerRequest;
-import com.artelier.api.banner.dto.ItemBannerRequest;
-import com.artelier.api.banner.dto.ItemBannerUpdateRequest;
-import com.artelier.api.banner.dto.BannerResponse;
-import com.artelier.api.banner.dto.ItemBannerResponse;
-import com.artelier.api.catalog.dto.UploadedAssetResponse;
+import com.artelier.api.banner.dto.request.BannerRequest;
+import com.artelier.api.banner.dto.request.ItemBannerRequest;
+import com.artelier.api.banner.dto.request.ItemBannerUpdateRequest;
+import com.artelier.api.banner.dto.response.BannerResponse;
+import com.artelier.api.banner.dto.response.ItemBannerResponse;
+import com.artelier.api.catalog.dto.response.UploadedAssetResponse;
 import com.artelier.api.banner.entity.Banner;
 import com.artelier.api.banner.entity.ItemBanner;
 import com.artelier.api.shared.exception.ArtelierException;

@@ -11,11 +11,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.annotations.servers.Server;
 import org.springframework.context.annotation.Configuration;
-import com.artelier.api.catalog.entity.Product;
-import com.artelier.api.order.entity.Order;
-import com.artelier.api.payment.entity.Payment;
-import com.artelier.api.user.entity.User;
-import com.artelier.api.user.enums.Role;
 
 /**
  * Global OpenAPI configuration for the Artelier API.
@@ -37,10 +32,32 @@ import com.artelier.api.user.enums.Role;
  * operation is documented as protected by default. Public endpoints opt out
  * individually with
  * {@link io.swagger.v3.oas.annotations.security.SecurityRequirements}
- * (an empty requirement list) on the controller method.</p>
+ * (an empty requirement list) on the controller method. This includes the
+ * authentication endpoints themselves (register, login, refresh, logout) and
+ * the Wompi webhook, which is instead authenticated by its own SHA-256 event
+ * signature (see the class-level description below).</p>
  *
  * <p>Per-endpoint documentation lives in each controller; this class only
  * documents what is common to the whole API.</p>
+ *
+ * <h2>Servers</h2>
+ * <p>{@code servers} lists Production first, Local Development second. Swagger UI
+ * preselects the first entry, so the generated "Try it out" requests target
+ * production by default. Switch the dropdown to {@code Local Development} when
+ * testing against a locally running instance.</p>
+ *
+ * <h2>Related classes</h2>
+ * <ul>
+ *   <li>{@link com.artelier.api.shared.dto.AppResponse} — the envelope that
+ *       wraps every JSON response and is documented in the class-level
+ *       description below.</li>
+ *   <li>{@link com.artelier.api.shared.dto.swagger.SwaggerResponses} — concrete
+ *       {@code AppResponse<T>} subtypes used to anchor SpringDoc schemas to
+ *       specific payload types.</li>
+ * </ul>
+ *
+ * @see com.artelier.api.shared.dto.AppResponse
+ * @see com.artelier.api.shared.dto.swagger.SwaggerResponses
  */
 @Configuration
 @OpenAPIDefinition(

@@ -3,7 +3,7 @@ package com.artelier.api.auth.service;
 import com.artelier.api.auth.dto.request.LoginRequest;
 import com.artelier.api.auth.dto.request.RegisterRequest;
 import com.artelier.api.auth.dto.response.AuthResponse;
-import com.artelier.api.user.dto.UserProfileResponse;
+import com.artelier.api.user.dto.response.UserProfileResponse;
 
 /**
  * Service contract defining core authentication operations, including user login,
