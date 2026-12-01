@@ -437,4 +437,30 @@ public class UserEmailController {
 
         return ResponseEntity.noContent().build();
     }
+
+    @Operation(
+            summary = "Resend verification email",
+            description = """
+                Queues a new verification email for an unverified address of the
+                authenticated user. Limited to one request per address every 60 seconds.
+
+                - `404` — the email does not belong to the user.
+                - `429` — a verification email was requested too recently.
+                """,
+            security = @SecurityRequirement(name = "bearerAuth")
+    )
+    @ApiResponse(responseCode = "202", description = "Verification email queued")
+    @ApiResponse(responseCode = "404", description = DESC_NOT_FOUND)
+    @ApiResponse(responseCode = "429", description = "Too many requests")
+    @PostMapping(value = "/emails/{emailId}/verification", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<AppResponse<Void>> resendVerification(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable UUID emailId
+    ) {
+        userEmailService.resendVerification(principal.getUser().getId(), emailId);
+
+        return ResponseEntity.accepted().body(
+                AppResponse.success("Verification email queued", null)
+        );
+    }
 }

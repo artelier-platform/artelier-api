@@ -17,7 +17,11 @@ import java.util.UUID;
  * secure JSON Web Tokens (JWT) used for verifying user email addresses.
  *
  * <p>Signing material and lifetime are sourced from {@link JwtProperties}; the issuer
- * identifier is sourced from {@link AppProperties#getJwt()}.</p>
+ * identifier is sourced from {@link AppProperties#getJwt()}, and the token lifetime
+ * is sourced from {@link AppProperties#getMail()}. Note that the lifetime is
+ * <em>not</em> read from {@link JwtProperties} even though this class historically
+ * referenced that type; the source of truth is the mail configuration, because the
+ * verification token's lifetime is a mail-flow concern, not a general JWT concern.</p>
  *
  * <p>Any {@link JwtException} raised by the underlying JWT library is translated into
  * a domain-specific {@link InvalidEmailVerificationTokenException}, keeping callers
@@ -63,7 +67,8 @@ public class EmailVerificationTokensImpl implements EmailVerificationTokens {
     /**
      * Token lifetime in milliseconds, used both as the {@code exp} claim on issued
      * tokens and as the clock-skew/expiry threshold on verification. Sourced from
-     * {@link JwtProperties#getExpirationMs()}.
+     * {@link AppProperties#getMail()}, <em>not</em> from {@link JwtProperties}, even
+     * though the field name suggests otherwise.
      */
     @Getter
     private final long expirationMs;
@@ -85,15 +90,17 @@ public class EmailVerificationTokensImpl implements EmailVerificationTokens {
      * for the lifetime of the application context.</p>
      *
      * @param jwt the JWT signing configuration; must not be {@code null} and must
-     *            provide a non-null secret, key id, and positive expiration
-     * @param app the application-level configuration providing the issuer; must not
-     *            be {@code null} and must expose a non-null {@code app.jwt.issuer}
+     *            provide a non-null secret and key id
+     * @param app the application-level configuration providing the issuer and the
+     *            verification token lifetime; must not be {@code null} and must
+     *            expose a non-null {@code app.jwt.issuer} and a positive
+     *            {@code app.mail.verificationExpirationMs}
      */
     public EmailVerificationTokensImpl(JwtProperties jwt, AppProperties app) {
         this.secret = jwt.getSecret();
         this.keyId = jwt.getKeyId();
         this.issuer = app.getJwt().getIssuer();
-        this.expirationMs = jwt.getExpirationMs();
+        this.expirationMs = app.getMail().getVerificationExpirationMs();
         this.tokenParser = new JwtTokenParser(secret, expirationMs, issuer);
     }
 
@@ -137,7 +144,11 @@ public class EmailVerificationTokensImpl implements EmailVerificationTokens {
      *       {@link JwtTokenParser#validateToken(String)}. Any failure (bad signature,
      *       malformed compact serialization, expired {@code exp}, wrong {@code iss})
      *       is mapped to
-     *       {@link InvalidEmailVerificationTokenException.Reason#INVALID_OR_EXPIRED}.</li>
+     *       {@link InvalidEmailVerificationTokenException.Reason#INVALID_OR_EXPIRED}.
+     *       Note that {@code validateToken} is expected to return {@code false}
+     *       rather than throw for malformed input; if the underlying parser ever
+     *       changes to throw on malformed input, this branch must be updated to
+     *       catch the corresponding exception and map it to the same reason.</li>
      *   <li><strong>Subject extraction and decoding</strong> via
      *       {@link JwtTokenParser#extractSubjectAsUuid(String)}. If the signature is
      *       valid but the subject is not a well-formed UUID, the
@@ -149,6 +160,12 @@ public class EmailVerificationTokensImpl implements EmailVerificationTokens {
      * {@code MALFORMED_SUBJECT} reason for a token whose signature was not already
      * proven valid, which is important for not leaking information about token
      * structure to untrusted clients.</p>
+     *
+     * <p><strong>Clock skew:</strong> expiry is enforced using the clock-skew
+     * tolerance configured inside {@link JwtTokenParser}. Tokens are therefore
+     * accepted for a short grace period after their nominal {@code exp}, which is
+     * why the reason is named {@code INVALID_OR_EXPIRED} rather than simply
+     * {@code EXPIRED}.</p>
      *
      * @param token the JWT verification token string; must not be {@code null} or
      *              blank
