@@ -1,6 +1,7 @@
 package com.artelier.api.user.repository;
 
 import com.artelier.api.user.entity.UserEmail;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -113,23 +114,31 @@ public interface UserEmailRepository extends JpaRepository<UserEmail, UUID> {
     Optional<UserEmail> findByIdAndUserId(UUID id, UUID userId);
 
     /**
-     * Retrieves a user email record by its email address string.
+     * Retrieves a {@link UserEmail} record by its email address.
      *
-     * <p>Derived from {@code findByEmail}; relies on the global uniqueness of
-     * the {@code email} column, so the result is a single optional match. Used
-     * by {@code findVerifiedOwner} to resolve a login identifier to its owning
-     * user, with the verified filter applied in the service layer.</p>
+     * <p>Derived from the method name convention (Spring Data JPA); relies on the
+     * global uniqueness of the {@code email} column, so the result is a single
+     * optional match. Used by {@code findVerifiedOwner} to resolve a login
+     * identifier to its owning user, with the verified filter applied in the
+     * service layer.</p>
      *
      * <p>Because the column is unique, this method never returns more than one
      * record. If the uniqueness constraint were ever relaxed (e.g. to allow
      * multiple users to register the same address as unverified), this method
-     * would need to change to {@code findAllByEmail} or a more specific
+     * would need to change to {@code findAllByEmail} or to a more specific
      * predicate.</p>
+     *
+     * <p>The {@link jakarta.persistence.EntityGraph} on {@code user} instructs
+     * Hibernate to fetch the associated {@link User} in the same query, avoiding
+     * the N+1 select that a lazy load would otherwise trigger when callers access
+     * {@code userEmail.getUser()}. This is safe here because the relationship is
+     * {@code ManyToOne}, so the join does not multiply rows.</p>
      *
      * @param email the email address to search for; must be in canonical form
      *              (trimmed, lower-cased) or the lookup may miss the record
-     * @return an {@link Optional} containing the matching {@link UserEmail} if
-     *         found; otherwise {@link Optional#empty()}
+     * @return an {@link java.util.Optional} containing the matching
+     *         {@link UserEmail} if found; otherwise {@link java.util.Optional#empty()}
      */
+    @EntityGraph(attributePaths = "user")
     Optional<UserEmail> findByEmail(String email);
 }

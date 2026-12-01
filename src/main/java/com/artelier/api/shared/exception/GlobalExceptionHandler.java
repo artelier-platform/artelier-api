@@ -1,5 +1,6 @@
 package com.artelier.api.shared.exception;
 
+import com.artelier.api.integration.wompi.exception.WompiException;
 import com.artelier.api.shared.dto.AppResponse;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
