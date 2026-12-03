@@ -27,6 +27,7 @@ import com.artelier.api.payment.mapper.PaymentMapper;
 import com.artelier.api.payment.repository.PaymentRepository;
 import com.artelier.api.payment.service.PaymentService;
 import com.artelier.api.shared.config.properties.WompiProperties;
+import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.user.entity.User;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -84,12 +85,20 @@ public class PaymentServiceImpl implements PaymentService {
     /**
      * {@inheritDoc}
      *
-     * <p>The order ownership guard runs before the pending-payment shortcut so
-     * the existence of a payment is not leaked to unauthorized callers.</p>
+     * <p>Only {@code ACTIVE} accounts can start a payment: any other status is
+     * rejected with 403 before anything else happens. After that, the order
+     * ownership guard runs before the pending-payment shortcut so the existence
+     * of a payment is not leaked to unauthorized callers.</p>
+     *
+     * @throws ArtelierException (403) if the requester's account is not active
      */
     @Override
     @Transactional
     public PaymentResponse createPendingPayment(UUID orderId, PaymentRequest request, String clientIp, User requester) {
+        if (!requester.isActive()) {
+            throw ArtelierException.forbidden("Only active accounts can make payments");
+        }
+
         orderService.getOrderById(orderId, requester);
 
         return paymentRepository.findActiveByOrderId(orderId, PaymentStatus.PENDING)

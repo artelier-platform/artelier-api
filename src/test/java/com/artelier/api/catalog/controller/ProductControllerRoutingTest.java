@@ -1,41 +1,43 @@
 package com.artelier.api.catalog.controller;
 
-import com.artelier.api.config.JacksonTestConfig;
-import com.artelier.api.shared.config.SecurityConfig;
-import com.artelier.api.config.WithSecurity;
-import com.artelier.api.user.repository.UserRepository;
-import com.artelier.api.auth.security.CustomAuthenticationEntryPoint;
-import com.artelier.api.auth.security.UserJwtService;
 import com.artelier.api.catalog.service.ProductService;
+import com.artelier.api.config.WithSecurity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.artelier.api.shared.exception.GlobalExceptionHandler;
 
 /**
- * Routing edge cases of the public catalog: {@code /products/**} is {@code permitAll} for every
- * HTTP method, so requests with no handler reach Spring MVC. These tests document the expected
- * contract (405 for an unsupported method, 404 for an unknown path) and are meant to confirm
- * whether {@code GlobalExceptionHandler}'s catch-all {@code Exception} handler turns them into 500.
+ * Routing and edge cases of the public catalog.
+ *
+ * <p>Contract: {@code /products/**} is public for GET only. Anything else is authenticated; an
+ * authenticated caller gets 405 for a method with no handler and 404 for a path with no handler,
+ * both in the standard error envelope, never as a 500.</p>
  */
 @WebMvcTest(ProductController.class)
 @WithSecurity
-@DisplayName("ProductController – unmapped routes")
+@DisplayName("ProductController – routing")
 class ProductControllerRoutingTest {
+
+    private static final String SOURCE = "com.artelier.api.catalog.controller.ProductControllerRoutingTest#";
 
     @Autowired
     private MockMvc mockMvc;
@@ -43,7 +45,26 @@ class ProductControllerRoutingTest {
     @MockitoBean
     private ProductService productService;
 
-    @ParameterizedTest(name = "{0} {1} -> 405")
+    static Stream<Arguments> authenticatedUnsupportedMethods() {
+        List<String> roles = List.of("BUYER", "ADMIN");
+        List<String> methods = List.of("POST", "PUT", "DELETE", "PATCH");
+        List<String> uris = List.of("/products", "/products/handmade-ceramic-mug");
+        return roles.stream().flatMap(role -> methods.stream().flatMap(
+                method -> uris.stream().map(uri -> arguments(role, method, uri))));
+    }
+
+    @ParameterizedTest(name = "{0} {1} {2} -> 405")
+    @MethodSource(SOURCE + "authenticatedUnsupportedMethods")
+    @DisplayName("405 – authenticated caller using a method the product routes do not support")
+    void unsupportedMethod(String role, String method, String uri) throws Exception {
+        mockMvc.perform(request(HttpMethod.valueOf(method), uri).with(user("someone").roles(role)))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.success").value(false));
+
+        verifyNoInteractions(productService);
+    }
+
+    @ParameterizedTest(name = "anonymous {0} {1} -> 401")
     @CsvSource({
             "POST,   /products",
             "PUT,    /products",
@@ -54,36 +75,39 @@ class ProductControllerRoutingTest {
             "DELETE, /products/handmade-ceramic-mug",
             "PATCH,  /products/handmade-ceramic-mug"
     })
-    @WithMockUser(roles = "BUYER")
-    @DisplayName("405 – unsupported method on a product route (authenticated)")
-    void unsupportedMethod(String method, String uri) throws Exception {
+    @DisplayName("401 – anonymous non-GET requests are rejected before routing")
+    void anonymousNonGetIsUnauthorized(String method, String uri) throws Exception {
         mockMvc.perform(request(HttpMethod.valueOf(method), uri))
-                .andExpect(status().isMethodNotAllowed())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false));
 
         verifyNoInteractions(productService);
     }
 
-    @ParameterizedTest(name = "{0} {1} -> 401")
-    @CsvSource({ "POST, /products", "PUT, /products/handmade-ceramic-mug" })
-    @DisplayName("401 – anonymous non-GET is rejected before routing")
-    void anonymousNonGet_isUnauthorized(String method, String uri) throws Exception {
-        mockMvc.perform(request(HttpMethod.valueOf(method), uri))
-                .andExpect(status().isUnauthorized());
+    @ParameterizedTest(name = "GET {0} -> 404")
+    @CsvSource({"/products/a/b", "/products/a/b/c"})
+    @DisplayName("404 – unknown product path (public GET, no handler) is an error envelope, not a 500")
+    void unknownPath(String uri) throws Exception {
+        mockMvc.perform(get(uri))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false));
+
         verifyNoInteractions(productService);
     }
 
+    @Test
+    @DisplayName("401 – a route that is not in the public list requires authentication (does not reveal whether it exists)")
+    void unlistedRouteRequiresAuthentication() throws Exception {
+        mockMvc.perform(get("/product"))
+                .andExpect(status().isUnauthorized());
 
+        verifyNoInteractions(productService);
+    }
 
-
-    @ParameterizedTest(name = "GET {0} -> 404")
-    @CsvSource({
-            "/products/a/b",
-            "/products/a/b/c"
-    })
-    @DisplayName("404 – unknown product path")
-    void unknownPath(String uri) throws Exception {
-        mockMvc.perform(get(uri))
+    @Test
+    @DisplayName("404 – an authenticated user hitting an unknown route gets a 404 envelope")
+    void authenticatedUnknownRoute() throws Exception {
+        mockMvc.perform(get("/product").with(user("someone").roles("BUYER")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.success").value(false));
 

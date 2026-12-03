@@ -323,13 +323,13 @@ class OrderControllerTest {
                     .andExpect(jsonPath("$.data[1].id").value(second.toString()))
                     .andExpect(jsonPath("$.data[1].status").value("SHIPPED"));
 
-            verify(orderService).getMyOrders(adminId);
+            verify(orderService).getMyOrders(buyerId);
         }
 
         @Test
         @DisplayName("200 – ADMIN also receives only the orders of their own account")
         void adminGetsOwnOrders() throws Exception {
-            when(orderService.getMyOrders(buyerId)).thenReturn(List.of());
+            when(orderService.getMyOrders(adminId)).thenReturn(List.of());
 
             mockMvc.perform(get("/orders/my").with(user(admin)))
                     .andExpect(status().isOk())

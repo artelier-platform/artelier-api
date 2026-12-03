@@ -46,7 +46,7 @@ class AccountVerificationServiceTest {
         userId = UUID.randomUUID();
         user = User.builder().id(userId).username("Geronimo01").role(Role.BUYER)
                 .status(UserStatus.PENDING_VERIFICATION).build();
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        lenient().when(userRepository.findById(userId)).thenReturn(Optional.of(user));
     }
 
     private UserEmail email(boolean verified) {

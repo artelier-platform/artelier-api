@@ -350,7 +350,6 @@ public class UserEmailController {
     @ApiResponse(responseCode = "500", description = DESC_SERVER_ERROR)
     @PutMapping(
             value = "/emails/{emailId}/primary",
-            consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<AppResponse<UserEmailResponse>> setPrimary(

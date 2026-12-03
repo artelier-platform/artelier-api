@@ -3,8 +3,11 @@ package com.artelier.api.integration.mail.service.impl;
 import com.artelier.api.integration.mail.service.BrevoService;
 import com.artelier.api.integration.mail.dto.request.SendSmtpEmail;
 import com.artelier.api.integration.mail.dto.response.CreateSmtpEmail;
+import com.artelier.api.shared.config.properties.AppProperties;
+import com.artelier.api.shared.config.properties.BrevoProperties;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.entity.UserEmail;
+import com.artelier.api.user.exception.UserEmailNotFoundException;
 import com.artelier.api.user.repository.UserEmailRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -12,10 +15,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Optional;
 
@@ -46,15 +47,20 @@ class VerificationMailSenderImplTest {
     @Mock private BrevoService brevoService;
     @Mock private UserEmailRepository userEmailRepository;
 
-    @InjectMocks private VerificationMailSenderImpl sender;
+    private VerificationMailSenderImpl sender;
 
     @BeforeEach
     void setUp() {
-        // @Value fields are not populated outside a Spring context.
-        ReflectionTestUtils.setField(sender, "baseUrl", BASE_URL);
-        ReflectionTestUtils.setField(sender, "authVerificationTemplateId", TEMPLATE_ID);
-        ReflectionTestUtils.setField(sender, "senderName", SENDER_NAME);
-        ReflectionTestUtils.setField(sender, "senderEmail", SENDER_EMAIL);
+        // The configuration now lives in @ConfigurationProperties beans, built by hand here.
+        AppProperties app = new AppProperties();
+        app.getJwt().setIssuer(BASE_URL); // verificationPath defaults to /user/emails/verify
+
+        BrevoProperties brevo = new BrevoProperties();
+        brevo.getSender().setName(SENDER_NAME);
+        brevo.getSender().setEmail(SENDER_EMAIL);
+        brevo.getTemplates().setAuthVerification(TEMPLATE_ID);
+
+        sender = new VerificationMailSenderImpl(brevoService, userEmailRepository, app, brevo);
     }
 
     // =========================================================
@@ -146,19 +152,18 @@ class VerificationMailSenderImplTest {
         }
 
         @Test
-        @DisplayName("unknown address: IllegalArgumentException and Brevo is never called")
+        @DisplayName("unknown address: UserEmailNotFoundException (non-retryable) and Brevo is never called")
         void unknownAddress() {
             when(userEmailRepository.findByEmail(TO)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> sender.sendEmailVerification(TO, TOKEN))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining(TO);
+                    .isInstanceOf(UserEmailNotFoundException.class);
 
             verifyNoInteractions(brevoService);
         }
 
         @Test
-        @DisplayName("a Brevo failure propagates as is: it is not swallowed")
+        @DisplayName("a non-Feign failure from Brevo propagates as is: it is not swallowed")
         void brevoFailurePropagates() {
             givenOwner(TO, USERNAME);
             RuntimeException boom = new RuntimeException("brevo down");

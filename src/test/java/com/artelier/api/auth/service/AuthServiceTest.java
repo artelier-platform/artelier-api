@@ -111,7 +111,7 @@ class AuthServiceTest {
     private void stubTokens(User user, IssuedSession issued) {
         when(UserJwtService.generateAccessToken(user.getId(), issued.session().getId(), user.getRole()))
                 .thenReturn("access-token");
-        when(UserJwtService.getExpirationMs()).thenReturn(EXPIRATION_MS);
+        when(UserJwtService.getAccessExpirationMs()).thenReturn(EXPIRATION_MS);
         when(userMapper.toProfileResponse(user)).thenReturn(profileOf(user));
     }
 
@@ -146,7 +146,7 @@ class AuthServiceTest {
             when(userSessionService.create(any(User.class)))
                     .thenReturn(new IssuedSession(session, "refresh-1"));
             when(UserJwtService.generateAccessToken(userId, session.getId(), Role.BUYER)).thenReturn("access-token");
-            when(UserJwtService.getExpirationMs()).thenReturn(EXPIRATION_MS);
+            when(UserJwtService.getAccessExpirationMs()).thenReturn(EXPIRATION_MS);
             when(userMapper.toProfileResponse(any(User.class)))
                     .thenAnswer(inv -> profileOf(inv.getArgument(0)));
 

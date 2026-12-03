@@ -6,25 +6,25 @@ import org.springframework.http.HttpStatus;
 import java.util.UUID;
 
 /**
- * Exception thrown when an operation would violate a business invariant governing
- * the collection of emails owned by a {@code User}.
+ * Excepción lanzada cuando una operación violaría una invariante de negocio que
+ * gobierna la colección de correos electrónicos de un {@code User}.
  *
- * <p>Maps to {@link HttpStatus#CONFLICT} (HTTP 409). The invariants enforced by
- * Artelier are:</p>
+ * <p>Se mapea a {@link HttpStatus#CONFLICT} (HTTP 409). Las invariantes que
+ * Artelier impone son:</p>
  * <ul>
- *   <li>{@link Reason#MAX_EMAILS_REACHED} — a user may own at most
- *       {@code MAX_EMAILS_PER_USER} addresses.</li>
- *   <li>{@link Reason#PRIMARY_EMAIL_NOT_REMOVABLE} — the primary address cannot be
- *       deleted; it must first be demoted by promoting another verified address.</li>
- *   <li>{@link Reason#LAST_EMAIL_NOT_REMOVABLE} — a user must retain at least one
- *       address at all times.</li>
+ *   <li>{@link Reason#MAX_EMAILS_REACHED} — un usuario puede poseer como máximo
+ *       {@code MAX_EMAILS_PER_USER} direcciones.</li>
+ *   <li>{@link Reason#PRIMARY_EMAIL_NOT_REMOVABLE} — la dirección primaria no puede
+ *       eliminarse; primero debe degradarse promoviendo otra dirección verificada.</li>
+ *   <li>{@link Reason#LAST_EMAIL_NOT_REMOVABLE} — un usuario debe conservar al
+ *       menos una dirección en todo momento.</li>
  * </ul>
  *
- * <p>Grouping these under a single exception type keeps the service layer
- * expressive (one {@code throw} per rule) while allowing
- * {@code GlobalExceptionHandler} to discriminate by {@link #getReason()} when
- * generating client-facing error codes or i18n keys. The message wording matches
- * the pre-existing strings used by the service to keep API responses stable.</p>
+ * <p>Agrupar estas reglas bajo una sola excepción mantiene la capa de servicio
+ * expresiva (un {@code throw} por regla) y permite que
+ * {@code GlobalExceptionHandler} discrimine por {@link #getReason()} al generar
+ * códigos de error o claves i18n. El texto del mensaje replica el wording ya
+ * utilizado por el servicio para mantener estables las respuestas de la API.</p>
  *
  * @see ArtelierException
  * @see com.artelier.api.user.service.impl.UserEmailServiceImpl
@@ -32,49 +32,60 @@ import java.util.UUID;
 public class EmailCollectionPolicyViolationException extends ArtelierException {
 
     /**
-     * Enumerates the specific business invariant that was violated.
+     * Enumera la invariante de negocio específica que fue violada.
      */
     public enum Reason {
 
         /**
-         * The user already owns the maximum number of allowed email addresses.
+         * El usuario ya posee el número máximo de direcciones de correo permitido.
          */
         MAX_EMAILS_REACHED,
 
         /**
-         * The email targeted for removal is the user's primary address.
+         * La dirección objetivo de la eliminación es la dirección primaria del usuario.
          */
         PRIMARY_EMAIL_NOT_REMOVABLE,
 
         /**
-         * The email targeted for removal is the user's last remaining address.
+         * La dirección objetivo de la eliminación es la última dirección restante del usuario.
          */
         LAST_EMAIL_NOT_REMOVABLE
     }
 
     /**
-     * The specific invariant that was violated.
+     * La invariante específica que fue violada.
      */
     private final Reason reason;
 
     /**
-     * The identifier of the user whose email collection was affected.
+     * Identificador del usuario cuya colección de correos se vio afectada.
      */
     private final UUID userId;
 
     /**
-     * The identifier of the email involved in the violation, when applicable.
-     * {@code null} for {@link Reason#MAX_EMAILS_REACHED}, which is not tied to a
-     * specific existing address.
+     * Identificador del correo involucrado en la violación, cuando aplica.
+     * Es {@code null} para {@link Reason#MAX_EMAILS_REACHED}, que no está atada a
+     * una dirección existente específica.
      */
     private final UUID emailId;
 
     /**
-     * Creates a new violation for the {@link Reason#MAX_EMAILS_REACHED} invariant.
+     * Crea una nueva violación para la invariante {@link Reason#MAX_EMAILS_REACHED}.
      *
-     * @param userId the user that reached the cap; must not be {@code null}
+     * @param userId el usuario que alcanzó el tope; no debe ser {@code null}
      */
     public EmailCollectionPolicyViolationException(UUID userId) {
+        this(userId, null);
+    }
+
+    /**
+     * Crea una nueva violación para la invariante {@link Reason#MAX_EMAILS_REACHED},
+     * encadenando la causa subyacente.
+     *
+     * @param userId el usuario que alcanzó el tope; no debe ser {@code null}
+     * @param cause  la causa subyacente; puede ser {@code null}
+     */
+    public EmailCollectionPolicyViolationException(UUID userId, Throwable cause) {
         super(
                 "User with ID " + userId + " has reached the maximum number of emails",
                 HttpStatus.CONFLICT,
@@ -85,9 +96,9 @@ public class EmailCollectionPolicyViolationException extends ArtelierException {
     }
 
     /**
-     * Creates a new violation for the specified invariant and identifiers.
+     * Crea una nueva violación para la invariante e identificadores especificados.
      *
-     * <p>Message templates per reason:</p>
+     * <p>Plantillas de mensaje por razón:</p>
      * <ul>
      *   <li>{@link Reason#PRIMARY_EMAIL_NOT_REMOVABLE} —
      *       {@code "Cannot remove primary email with ID <emailId>"}</li>
@@ -95,11 +106,24 @@ public class EmailCollectionPolicyViolationException extends ArtelierException {
      *       {@code "User with ID <userId> must have at least one email"}</li>
      * </ul>
      *
-     * @param reason  the violated invariant; must not be {@code null}
-     * @param userId  the affected user; must not be {@code null}
-     * @param emailId the affected email; may be {@code null} when not applicable
+     * @param reason  la invariante violada; no debe ser {@code null}
+     * @param userId  el usuario afectado; no debe ser {@code null}
+     * @param emailId el correo afectado; puede ser {@code null} cuando no aplica
      */
     public EmailCollectionPolicyViolationException(Reason reason, UUID userId, UUID emailId) {
+        this(reason, userId, emailId, null);
+    }
+
+    /**
+     * Crea una nueva violación para la invariante e identificadores especificados,
+     * encadenando la causa subyacente.
+     *
+     * @param reason  la invariante violada; no debe ser {@code null}
+     * @param userId  el usuario afectado; no debe ser {@code null}
+     * @param emailId el correo afectado; puede ser {@code null} cuando no aplica
+     * @param cause   la causa subyacente; puede ser {@code null}
+     */
+    public EmailCollectionPolicyViolationException(Reason reason, UUID userId, UUID emailId, Throwable cause) {
         super(buildMessage(reason, userId, emailId), HttpStatus.CONFLICT, cause);
         this.reason = reason;
         this.userId = userId;
@@ -107,12 +131,12 @@ public class EmailCollectionPolicyViolationException extends ArtelierException {
     }
 
     /**
-     * Builds the detail message for a given invariant violation.
+     * Construye el mensaje detallado para una violación de invariante dada.
      *
-     * @param reason  the violated invariant
-     * @param userId  the affected user
-     * @param emailId the affected email, possibly {@code null}
-     * @return the formatted detail message
+     * @param reason  la invariante violada
+     * @param userId  el usuario afectado
+     * @param emailId el correo afectado, posiblemente {@code null}
+     * @return el mensaje detallado formateado
      */
     private static String buildMessage(Reason reason, UUID userId, UUID emailId) {
         return switch (reason) {
@@ -126,27 +150,27 @@ public class EmailCollectionPolicyViolationException extends ArtelierException {
     }
 
     /**
-     * Returns the specific invariant that was violated.
+     * Devuelve la invariante específica que fue violada.
      *
-     * @return the violated reason
+     * @return la razón violada
      */
     public Reason getReason() {
         return reason;
     }
 
     /**
-     * Returns the identifier of the user whose email collection was affected.
+     * Devuelve el identificador del usuario cuya colección de correos se vio afectada.
      *
-     * @return the affected user identifier
+     * @return el identificador del usuario afectado
      */
     public UUID getUserId() {
         return userId;
     }
 
     /**
-     * Returns the identifier of the email involved in the violation, if applicable.
+     * Devuelve el identificador del correo involucrado en la violación, si aplica.
      *
-     * @return the affected email identifier, or {@code null}
+     * @return el identificador del correo afectado, o {@code null}
      */
     public UUID getEmailId() {
         return emailId;

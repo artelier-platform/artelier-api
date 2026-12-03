@@ -1,5 +1,6 @@
 package com.artelier.api.auth.security;
 
+import com.artelier.api.auth.enums.TokenReason;
 import com.artelier.api.auth.service.UserSessionService;
 import com.artelier.api.auth.util.SecurityRoutes;
 import com.artelier.api.user.entity.User;
@@ -181,7 +182,7 @@ public class JwtFilter extends OncePerRequestFilter {
 
         String token = header.substring(7);
 
-        if (!userJwtService.validateToken(token)) {
+        if (!userJwtService.validateToken(token, TokenReason.ACCESS)) {
             SecurityContextHolder.clearContext();
             filterChain.doFilter(request, response);
             return;

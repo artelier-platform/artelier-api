@@ -1,6 +1,7 @@
 
 package com.artelier.api.integration.wompi.config;
 
+import com.artelier.api.shared.config.properties.WompiProperties;
 import feign.RequestTemplate;
 import feign.codec.ErrorDecoder;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,12 +16,10 @@ class WompiAuthRequestInterceptorTest {
 
     @BeforeEach
     void setUp() {
-        interceptor = new WompiAuthRequestInterceptor();
-        ReflectionTestUtils.setField(
-                interceptor,
-                "privateKey",
-                "prv_test_123456"
-        );
+        WompiProperties wompi = new WompiProperties();
+        wompi.setPrivateKey("prv_test_123456");
+
+        interceptor = new WompiAuthRequestInterceptor(wompi);
     }
 
     @Test

@@ -1,6 +1,7 @@
 
 package com.artelier.api.integration.wompi.config;
 
+import com.artelier.api.integration.wompi.exception.WompiException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.Request;
 import feign.Response;

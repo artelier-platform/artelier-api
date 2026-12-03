@@ -1,11 +1,11 @@
 package com.artelier.api.integration.mail.config;
 
+import com.artelier.api.shared.config.properties.BrevoProperties;
 import feign.RequestInterceptor;
 import feign.RequestTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -18,8 +18,10 @@ class BrevoAuthInterceptorTest {
 
     @BeforeEach
     void setUp() {
-        BrevoAuthInterceptor config = new BrevoAuthInterceptor();
-        ReflectionTestUtils.setField(config, "apiKey", API_KEY);
+        BrevoProperties brevo = new BrevoProperties();
+        brevo.setApiKey(API_KEY);
+
+        BrevoAuthInterceptor config = new BrevoAuthInterceptor(brevo);
         interceptor = config.brevoRequestInterceptor();
     }
 

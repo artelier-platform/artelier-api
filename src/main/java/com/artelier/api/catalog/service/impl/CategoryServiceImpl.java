@@ -8,6 +8,7 @@ import com.artelier.api.catalog.mapper.CategoryMapper;
 import com.artelier.api.catalog.repository.CategoryRepository;
 import com.artelier.api.catalog.service.CategoryService;
 import lombok.AllArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,6 +63,10 @@ public class CategoryServiceImpl implements CategoryService {
         category.setSlug(request.slug());
         category.setDescription(request.description());
 
-        return categoryMapper.toResponse(categoryRepository.save(category));
+        try {
+            return categoryMapper.toResponse(categoryRepository.save(category));
+        } catch (DataIntegrityViolationException e) {
+            throw new DuplicateSlugException(request.slug());
+        }
     }
 }

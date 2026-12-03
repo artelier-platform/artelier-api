@@ -179,6 +179,8 @@ class BannerControllerContractTest {
     @Test
     @DisplayName("ArtelierException keeps its own status and message")
     void artelierExceptionIsTranslated() throws Exception {
+        Throwable cause = new RuntimeException("root cause");
+
         when(bannerService.getActiveBanners())
                 .thenThrow(new ArtelierException("Banners unavailable", HttpStatus.SERVICE_UNAVAILABLE, cause));
 

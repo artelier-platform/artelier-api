@@ -131,10 +131,23 @@ class OrderServiceTest {
         return new OrderRequest.OrderItemRequest(product.getId(), quantity, notes);
     }
 
+    /** The service resolves the user by id. */
+    private void givenUser(User user) {
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+    }
+
     private static void assertArtelier(HttpStatus status, String message, Executable action) {
         ArtelierException exception = assertThrows(ArtelierException.class, action);
         assertEquals(status, exception.getStatus());
         assertEquals(message, exception.getMessage());
+    }
+
+    /** Not-found messages may carry the missing id after the prefix ("Order not found: <uuid>"). */
+    private static void assertNotFound(String messagePrefix, Executable action) {
+        ArtelierException exception = assertThrows(ArtelierException.class, action);
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
+        assertTrue(exception.getMessage().startsWith(messagePrefix),
+                "expected message starting with '" + messagePrefix + "' but was '" + exception.getMessage() + "'");
     }
 
     private static void assertAmount(String expected, BigDecimal actual) {
@@ -145,7 +158,7 @@ class OrderServiceTest {
     // ------------------------------------------------------------ createOrder
 
     @Nested
-    @DisplayName("createOrder(request, userEmail)")
+    @DisplayName("createOrder(request, userId)")
     class CreateOrder {
 
         @Test
@@ -157,7 +170,7 @@ class OrderServiceTest {
                     List.of(item(mug, 2, "Gift wrap")), "Cra 123 #45-67", "After 5 PM");
             OrderResponse expected = OrderResponse.builder().id(UUID.randomUUID()).build();
 
-            when(userRepository.findByPrimaryEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(buyer));
+            givenUser(buyer);
             when(productRepository.findById(mug.getId())).thenReturn(Optional.of(mug));
             when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
             when(orderMapper.toResponse(any(Order.class))).thenReturn(expected);
@@ -198,7 +211,7 @@ class OrderServiceTest {
             OrderRequest request = new OrderRequest(
                     List.of(item(mug, 3, null), item(plate, 2, null)), "Address", null);
 
-            when(userRepository.findByPrimaryEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(buyer));
+            givenUser(buyer);
             when(productRepository.findById(mug.getId())).thenReturn(Optional.of(mug));
             when(productRepository.findById(plate.getId())).thenReturn(Optional.of(plate));
             when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -224,7 +237,7 @@ class OrderServiceTest {
             Product scarf = product("Scarf", "20.00", StockType.UNLIMITED, null, true);
             OrderRequest request = new OrderRequest(List.of(item(scarf, 100, null)), "Address", null);
 
-            when(userRepository.findByPrimaryEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(buyer));
+            givenUser(buyer);
             when(productRepository.findById(scarf.getId())).thenReturn(Optional.of(scarf));
             when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
             when(orderMapper.toResponse(any(Order.class))).thenReturn(OrderResponse.builder().build());
@@ -244,7 +257,7 @@ class OrderServiceTest {
             Product vase = product("Vase", "40.00", StockType.AVAILABLE, 2, true);
             OrderRequest request = new OrderRequest(List.of(item(vase, 2, null)), "Address", null);
 
-            when(userRepository.findByPrimaryEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(buyer));
+            givenUser(buyer);
             when(productRepository.findById(vase.getId())).thenReturn(Optional.of(vase));
             when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
             when(orderMapper.toResponse(any(Order.class))).thenReturn(OrderResponse.builder().build());
@@ -276,10 +289,10 @@ class OrderServiceTest {
             OrderRequest request = new OrderRequest(
                     List.of(new OrderRequest.OrderItemRequest(missingId, 1, null)), "Address", null);
 
-            when(userRepository.findByPrimaryEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(buyer));
+            givenUser(buyer);
             when(productRepository.findById(missingId)).thenReturn(Optional.empty());
 
-            assertArtelier(HttpStatus.NOT_FOUND, "Product not found",
+            assertNotFound("Product not found",
                     () -> orderService.createOrder(request, buyer.getId()));
 
             verify(orderRepository, never()).save(any(Order.class));
@@ -293,7 +306,7 @@ class OrderServiceTest {
             Product retired = product("Retired Bowl", "15.00", StockType.AVAILABLE, 5, false);
             OrderRequest request = new OrderRequest(List.of(item(retired, 1, null)), "Address", null);
 
-            when(userRepository.findByPrimaryEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(buyer));
+            givenUser(buyer);
             when(productRepository.findById(retired.getId())).thenReturn(Optional.of(retired));
 
             assertArtelier(HttpStatus.BAD_REQUEST, "Product is not available",
@@ -310,7 +323,7 @@ class OrderServiceTest {
             Product mug = product("Ceramic Mug", "29.99", StockType.AVAILABLE, 1, true);
             OrderRequest request = new OrderRequest(List.of(item(mug, 2, null)), "Address", null);
 
-            when(userRepository.findByPrimaryEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(buyer));
+            givenUser(buyer);
             when(productRepository.findById(mug.getId())).thenReturn(Optional.of(mug));
 
             assertArtelier(HttpStatus.BAD_REQUEST,
@@ -329,7 +342,7 @@ class OrderServiceTest {
             Product mug = product("Ceramic Mug", "29.99", StockType.AVAILABLE, null, true);
             OrderRequest request = new OrderRequest(List.of(item(mug, 1, null)), "Address", null);
 
-            when(userRepository.findByPrimaryEmailIgnoreCase(EMAIL)).thenReturn(Optional.of(buyer));
+            givenUser(buyer);
             when(productRepository.findById(mug.getId())).thenReturn(Optional.of(mug));
 
             assertArtelier(HttpStatus.BAD_REQUEST,
@@ -347,7 +360,7 @@ class OrderServiceTest {
             buyer.setStatus(status);
             OrderRequest request = new OrderRequest(
                     List.of(new OrderRequest.OrderItemRequest(UUID.randomUUID(), 1, null)), "Address", null);
-            when(userRepository.findById(buyer.getId())).thenReturn(Optional.of(buyer));
+            givenUser(buyer);
 
             ArtelierException ex = assertThrows(ArtelierException.class,
                     () -> orderService.createOrder(request, buyer.getId()));
@@ -355,14 +368,12 @@ class OrderServiceTest {
             assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
             verifyNoInteractions(productRepository, orderRepository, orderMapper);
         }
-
-
     }
 
     // ------------------------------------------------------------- getMyOrders
 
     @Nested
-    @DisplayName("getMyOrders(userEmail)")
+    @DisplayName("getMyOrders(userId)")
     class GetMyOrders {
 
         @Test
@@ -494,7 +505,7 @@ class OrderServiceTest {
             UUID orderId = UUID.randomUUID();
             when(orderRepository.findById(orderId)).thenReturn(Optional.empty());
 
-            assertArtelier(HttpStatus.NOT_FOUND, "Order not found",
+            assertNotFound("Order not found",
                     () -> orderService.updateOrderStatus(orderId, OrderStatus.SHIPPED, user(Role.ADMIN)));
 
             verifyNoInteractions(orderMapper);
@@ -506,6 +517,7 @@ class OrderServiceTest {
             Order order = order(user(Role.BUYER), OrderStatus.PAID);
             OrderResponse response = responseOf(order);
             when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
+            when(orderRepository.save(order)).thenReturn(order);
             when(orderMapper.toResponse(order)).thenReturn(response);
 
             OrderResponse result = orderService.updateOrderStatus(order.getId(), OrderStatus.SHIPPED, user(Role.ADMIN));
@@ -548,6 +560,7 @@ class OrderServiceTest {
             Order order = order(buyer, OrderStatus.PENDING_PAYMENT);
             OrderResponse response = responseOf(order);
             when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
+            when(orderRepository.save(order)).thenReturn(order);
             when(orderMapper.toResponse(order)).thenReturn(response);
 
             OrderResponse result = orderService.updateOrderStatus(order.getId(), OrderStatus.CANCELLED, buyer);
@@ -611,7 +624,7 @@ class OrderServiceTest {
             UUID orderId = UUID.randomUUID();
             when(orderRepository.findById(orderId)).thenReturn(Optional.empty());
 
-            assertArtelier(HttpStatus.NOT_FOUND, "Order not found",
+            assertNotFound("Order not found",
                     () -> orderService.updateOrderStatusInternal(orderId, OrderStatus.PAID));
 
             verify(orderRepository, never()).save(any(Order.class));
@@ -655,7 +668,7 @@ class OrderServiceTest {
             UUID orderId = UUID.randomUUID();
             when(orderRepository.findById(orderId)).thenReturn(Optional.empty());
 
-            assertArtelier(HttpStatus.NOT_FOUND, "Order not found",
+            assertNotFound("Order not found",
                     () -> orderService.getOrderById(orderId, user(Role.ADMIN)));
 
             verifyNoInteractions(orderMapper);

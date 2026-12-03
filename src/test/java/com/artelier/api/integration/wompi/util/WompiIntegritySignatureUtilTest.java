@@ -1,5 +1,6 @@
 package com.artelier.api.integration.wompi.util;
 
+import com.artelier.api.shared.config.properties.WompiProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -18,8 +19,10 @@ class WompiIntegritySignatureUtilTest {
 
     @BeforeEach
     void setUp() {
-        util = new WompiIntegritySignatureUtil();
-        ReflectionTestUtils.setField(util, "integritySecret", TEST_INTEGRITY_SECRET);
+        WompiProperties wompi = new WompiProperties();
+        wompi.setIntegritySecret(TEST_INTEGRITY_SECRET);
+
+        util = new WompiIntegritySignatureUtil(wompi);
     }
 
     // ─── Happy path ───────────────────────────────────────────────────────────
@@ -72,8 +75,11 @@ class WompiIntegritySignatureUtilTest {
     void shouldProduceDifferentHashWhenSecretChanges() {
         String hashWithTestSecret = util.generate("ORDER-abc-123", 100000L, "COP");
 
-        ReflectionTestUtils.setField(util, "integritySecret", "otro-secret");
-        String hashWithOtherSecret = util.generate("ORDER-abc-123", 100000L, "COP");
+        WompiProperties otherWompi = new WompiProperties();
+        otherWompi.setIntegritySecret("otro-secret");
+        WompiIntegritySignatureUtil otherUtil = new WompiIntegritySignatureUtil(otherWompi);
+
+        String hashWithOtherSecret = otherUtil.generate("ORDER-abc-123", 100000L, "COP");
 
         assertNotEquals(hashWithTestSecret, hashWithOtherSecret);
     }
