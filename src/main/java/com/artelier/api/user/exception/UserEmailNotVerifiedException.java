@@ -6,17 +6,17 @@ import org.springframework.http.HttpStatus;
 import java.util.UUID;
 
 /**
- * Exception thrown when an operation requires a verified {@code UserEmail} but the
- * target record has not yet completed verification.
+ * Excepción lanzada cuando una operación requiere un {@code UserEmail} verificado
+ * pero el registro objetivo aún no ha completado la verificación.
  *
- * <p>Maps to {@link HttpStatus#CONFLICT} (HTTP 409). Verification is a state
- * transition on the resource; attempting to operate on an unverified email (for
- * example, promoting it to primary) conflicts with the resource's current state
- * rather than with the request's syntax, so {@code 409} is the correct semantic
- * (as opposed to {@code 400} or {@code 403}).</p>
+ * <p>Se mapea a {@link HttpStatus#CONFLICT} (HTTP 409). La verificación es una
+ * transición de estado sobre el recurso; intentar operar sobre un correo no
+ * verificado (por ejemplo, promoverlo a primario) entra en conflicto con el
+ * estado actual del recurso y no con la sintaxis de la solicitud, por lo que
+ * {@code 409} es el semántico correcto (frente a {@code 400} o {@code 403}).</p>
  *
- * <p>The offending identifier is exposed via {@link #getEmailId()} for programmatic
- * handling.</p>
+ * <p>El identificador conflictivo se expone vía {@link #getEmailId()} para su
+ * manejo programático.</p>
  *
  * @see ArtelierException
  * @see com.artelier.api.user.entity.UserEmail#isVerified()
@@ -24,20 +24,32 @@ import java.util.UUID;
 public class UserEmailNotVerifiedException extends ArtelierException {
 
     /**
-     * The identifier of the email that is not verified.
+     * El identificador del correo que no está verificado.
      */
     private final UUID emailId;
 
     /**
-     * Creates a new {@code UserEmailNotVerifiedException} for the specified email.
+     * Crea una nueva {@code UserEmailNotVerifiedException} para el correo
+     * especificado.
      *
-     * <p>The generated message follows the pattern
-     * {@code "Email with ID <emailId> is not verified"}, preserving the wording used
-     * by the existing service layer.</p>
+     * <p>El mensaje generado sigue el patrón
+     * {@code "Email with ID <emailId> is not verified"}, preservando el wording
+     * usado por la capa de servicio existente.</p>
      *
-     * @param emailId the identifier of the unverified email; must not be {@code null}
+     * @param emailId el identificador del correo no verificado; no debe ser {@code null}
      */
     public UserEmailNotVerifiedException(UUID emailId) {
+        this(emailId, null);
+    }
+
+    /**
+     * Crea una nueva {@code UserEmailNotVerifiedException} para el correo
+     * especificado, encadenando la causa subyacente.
+     *
+     * @param emailId el identificador del correo no verificado; no debe ser {@code null}
+     * @param cause   la causa subyacente; puede ser {@code null}
+     */
+    public UserEmailNotVerifiedException(UUID emailId, Throwable cause) {
         super(
                 "Email with ID " + emailId + " is not verified",
                 HttpStatus.CONFLICT,
@@ -46,9 +58,9 @@ public class UserEmailNotVerifiedException extends ArtelierException {
     }
 
     /**
-     * Returns the identifier of the email that is not verified.
+     * Devuelve el identificador del correo que no está verificado.
      *
-     * @return the offending email identifier
+     * @return el identificador del correo conflictivo
      */
     public UUID getEmailId() {
         return emailId;

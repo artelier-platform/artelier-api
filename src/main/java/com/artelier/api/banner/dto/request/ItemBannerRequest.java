@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -18,13 +19,16 @@ import jakarta.validation.constraints.Size;
  *       {@code showButton} is {@code true}.</li>
  * </ul>
  *
+ * <p>Format rules: media URLs must be {@code https}; the button URL must be
+ * {@code http(s)} or a site-relative path (never {@code javascript:}, {@code data:}, etc.).</p>
+ *
  * @param sortOrder                   position of the item inside the banner, starting at 1
  * @param title                       title text (up to 120 characters)
  * @param showTitle                   whether the title is displayed
- * @param backgroundImageUrl          URL of the background image (up to 2048 characters)
- * @param backgroundImageCloudinaryId Cloudinary public identifier of the background image
- * @param model3dUrl                  URL of the 3D model (up to 2048 characters)
- * @param model3dPublicId             Cloudinary public identifier of the 3D model
+ * @param backgroundImageUrl          https URL of the background image (up to 2048 characters)
+ * @param backgroundImageCloudinaryId Cloudinary public identifier of the background image (up to 255 characters)
+ * @param model3dUrl                  https URL of the 3D model (up to 2048 characters)
+ * @param model3dPublicId             Cloudinary public identifier of the 3D model (up to 255 characters)
  * @param description                 description text (up to 300 characters)
  * @param showDescription             whether the description is displayed
  * @param buttonLabel                 button label (up to 40 characters)
@@ -54,31 +58,39 @@ public record ItemBannerRequest(
         boolean showTitle,
 
         @Schema(
-                description = "URL of the background image. At least one of backgroundImageUrl or model3dUrl is required.",
+                description = "https URL of the background image. At least one of backgroundImageUrl or model3dUrl is required.",
                 example = "https://res.cloudinary.com/demo/image/upload/banner.jpg",
                 maxLength = 2048
         )
         @Size(max = 2048)
+        @Pattern(regexp = "^https://[^\\s/?#]\\S*$", flags = Pattern.Flag.CASE_INSENSITIVE,
+                message = "Must be an https URL")
         String backgroundImageUrl,
 
         @Schema(
                 description = "Cloudinary public identifier of the background image",
-                example = "artelier/banners/banner"
+                example = "artelier/banners/banner",
+                maxLength = 255
         )
+        @Size(max = 255)
         String backgroundImageCloudinaryId,
 
         @Schema(
-                description = "URL of the 3D model. At least one of backgroundImageUrl or model3dUrl is required.",
+                description = "https URL of the 3D model. At least one of backgroundImageUrl or model3dUrl is required.",
                 example = "https://res.cloudinary.com/demo/raw/upload/model.glb",
                 maxLength = 2048
         )
         @Size(max = 2048)
+        @Pattern(regexp = "^https://[^\\s/?#]\\S*$", flags = Pattern.Flag.CASE_INSENSITIVE,
+                message = "Must be an https URL")
         String model3dUrl,
 
         @Schema(
                 description = "Cloudinary public identifier of the 3D model",
-                example = "artelier/banners/model"
+                example = "artelier/banners/model",
+                maxLength = 255
         )
+        @Size(max = 255)
         String model3dPublicId,
 
         @Schema(
@@ -101,11 +113,13 @@ public record ItemBannerRequest(
         String buttonLabel,
 
         @Schema(
-                description = "Button target URL. Required when showButton is true.",
+                description = "Button target URL (http(s) or site-relative path). Required when showButton is true.",
                 example = "https://artelier-web.vercel.app/products",
                 maxLength = 500
         )
         @Size(max = 500)
+        @Pattern(regexp = "^(https://[^\\s/?#]\\S*|/(?![/\\\\])\\S*)$", flags = Pattern.Flag.CASE_INSENSITIVE,
+                message = "Must be an https URL or a root-relative path")
         String buttonUrl,
 
         @Schema(description = "Whether the button is displayed", example = "true")

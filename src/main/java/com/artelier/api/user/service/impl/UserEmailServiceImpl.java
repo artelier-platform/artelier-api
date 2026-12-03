@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Default implementation of {@link UserEmailService}.
@@ -96,6 +97,11 @@ public class UserEmailServiceImpl implements UserEmailService {
      * {@link #addEmail(UUID, String)}.
      */
     private static final int MAX_EMAILS_PER_USER = 3;
+
+    private static final int MAX_EMAIL_LENGTH = 254;
+
+    /** Deliberately loose shape check: exactly one '@', no whitespace, text on both sides. */
+    private static final Pattern EMAIL_SHAPE = Pattern.compile("^[^@\\s]+@[^@\\s]+$");
 
     /**
      * Repository used to load and validate the owning {@link User} (existence
@@ -179,6 +185,9 @@ public class UserEmailServiceImpl implements UserEmailService {
     @Override
     public UserEmailResponse addEmail(UUID userId, String email) {
 
+        requireId(userId, "userId");
+        String normalizedEmail = normalizeAddress(email);
+
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException(userId));
 
@@ -186,13 +195,11 @@ public class UserEmailServiceImpl implements UserEmailService {
             throw new UserSuspendedException(userId);
         }
 
-        String normalizedEmail = email.trim().toLowerCase();
-
         if (userEmailRepository.existsByEmail(normalizedEmail)) {
             throw new UserEmailAlreadyRegisteredException(normalizedEmail);
         }
 
-        if (userEmailRepository.countByUserId(userId) >= 3) {
+        if (userEmailRepository.countByUserId(userId) >= MAX_EMAILS_PER_USER) {
             throw new EmailCollectionPolicyViolationException(userId);
         }
 
@@ -213,7 +220,7 @@ public class UserEmailServiceImpl implements UserEmailService {
             throw new UserEmailAlreadyRegisteredException(normalizedEmail);
         }
 
-        String verificationToken = tokens.issue(userEmail.getId());
+        String verificationToken = tokens.issue(userEmail.getId(), userEmail.getEmail());
 
         verificationProducer.publish(new EmailVerificationRequested(
                 user.getId(),
@@ -240,6 +247,10 @@ public class UserEmailServiceImpl implements UserEmailService {
      */
     @Override
     public Optional<User> findVerifiedOwner(String email) {
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("Email cannot be null or blank");
+        }
+
         String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
 
         return userEmailRepository.findByEmail(normalizedEmail)
@@ -349,6 +360,9 @@ public class UserEmailServiceImpl implements UserEmailService {
     @Override
     public UserEmailResponse setPrimary(UUID userId, UUID emailId) {
 
+        requireId(userId, "userId");
+        requireId(emailId, "emailId");
+
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException(userId));
 
@@ -416,6 +430,9 @@ public class UserEmailServiceImpl implements UserEmailService {
      */
     @Override
     public void removeEmail(UUID userId, UUID emailId) {
+
+        requireId(userId, "userId");
+        requireId(emailId, "emailId");
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException(userId));
@@ -495,6 +512,9 @@ public class UserEmailServiceImpl implements UserEmailService {
     @Override
     public void resendVerification(UUID userId, UUID emailId) {
 
+        requireId(userId, "userId");
+        requireId(emailId, "emailId");
+
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException(userId));
 
@@ -515,7 +535,29 @@ public class UserEmailServiceImpl implements UserEmailService {
         verificationProducer.publish(new EmailVerificationRequested(
                 userId,
                 userEmail.getEmail(),
-                tokens.issue(userEmail.getId())
+                tokens.issue(userEmail.getId(), userEmail.getEmail())
         ));
+    }
+
+    private static void requireId(UUID id, String name) {
+        if (id == null) {
+            throw new IllegalArgumentException(name + " cannot be null");
+        }
+    }
+
+    /**
+     * Trims and lower-cases with {@link Locale#ROOT} (never the JVM default locale:
+     * under {@code tr-TR} {@code "I"} would become the dotless {@code "ı"}) and
+     * rejects null, blank or malformed addresses.
+     */
+    private static String normalizeAddress(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException("Email cannot be null or blank");
+        }
+        String normalized = raw.trim().toLowerCase(Locale.ROOT);
+        if (normalized.length() > MAX_EMAIL_LENGTH || !EMAIL_SHAPE.matcher(normalized).matches()) {
+            throw new IllegalArgumentException("Email address is malformed");
+        }
+        return normalized;
     }
 }

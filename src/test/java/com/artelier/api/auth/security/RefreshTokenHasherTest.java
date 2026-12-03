@@ -70,8 +70,8 @@ class RefreshTokenHasherTest {
     }
 
     @Test
-    @DisplayName("a null token is rejected with NullPointerException")
+    @DisplayName("a null token is rejected with IllegalArgumentException")
     void nullToken() {
-        assertThatThrownBy(() -> hasher.hash(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> hasher.hash(null)).isInstanceOf(IllegalArgumentException.class);
     }
 }

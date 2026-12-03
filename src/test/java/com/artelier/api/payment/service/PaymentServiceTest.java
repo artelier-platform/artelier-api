@@ -30,6 +30,7 @@ import com.artelier.api.payment.mapper.PaymentMapper;
 import com.artelier.api.order.repository.OrderRepository;
 import com.artelier.api.payment.repository.PaymentRepository;
 import com.artelier.api.payment.service.impl.PaymentServiceImpl;
+import com.artelier.api.shared.config.properties.WompiProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -42,11 +43,9 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -70,9 +69,8 @@ import static org.mockito.Mockito.*;
 import com.artelier.api.order.service.OrderService;
 
 /**
- * Business logic of {@link PaymentServiceImpl} beyond order ownership (covered by
- * {@link PaymentServiceTest}): creation of a new Wompi payment attempt, webhook confirmation
- * and the financial-institutions lookup.
+ * Business logic of {@link PaymentServiceImpl} beyond order ownership: creation of a new
+ * Wompi payment attempt, webhook confirmation and the financial-institutions lookup.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("PaymentServiceImpl – payment creation, webhook confirmation and institutions")
@@ -93,7 +91,6 @@ class PaymentServiceTest {
     @Mock private WompiAcceptanceTokenService acceptanceTokenService;
     @Mock private WompiIntegritySignatureUtil signatureUtil;
 
-    @InjectMocks
     private PaymentServiceImpl service;
 
     private final UUID orderId = UUID.randomUUID();
@@ -101,8 +98,13 @@ class PaymentServiceTest {
 
     @BeforeEach
     void setUp() {
-        // @Value field: not populated by @InjectMocks.
-        ReflectionTestUtils.setField(service, "redirectUrl", REDIRECT_URL);
+        // The redirect URL now lives in WompiProperties, which is not a mock candidate.
+        WompiProperties wompi = new WompiProperties();
+        wompi.setRedirectUrl(REDIRECT_URL);
+
+        service = new PaymentServiceImpl(
+                paymentRepository, orderRepository, orderService, paymentMapper,
+                wompiClient, acceptanceTokenService, signatureUtil, wompi);
     }
 
     // ------------------------------------------------------------------ fixtures
@@ -197,8 +199,6 @@ class PaymentServiceTest {
          * Stubs the whole happy path; each test overrides only what it needs.
          */
         private void stubNewAttempt(Order order, WompiTransactionResponse wompiResponse) {
-            when(paymentRepository.findActiveByOrderId(orderId))
-                    .thenReturn(Optional.empty());
             when(orderRepository.findById(orderId))
                     .thenReturn(Optional.of(order));
             when(acceptanceTokenService.getTokens())
@@ -385,7 +385,6 @@ class PaymentServiceTest {
         @Test
         @DisplayName("404 – order missing in the repository: Wompi is never called")
         void orderNotFound() {
-            when(paymentRepository.findActiveByOrderId(orderId)).thenReturn(Optional.empty());
             when(orderRepository.findById(orderId)).thenReturn(Optional.empty());
 
             OrderNotFoundException ex = assertThrows(OrderNotFoundException.class,
@@ -401,7 +400,6 @@ class PaymentServiceTest {
         @EnumSource(value = OrderStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "PENDING_PAYMENT")
         @DisplayName("409 – only orders pending payment can start a payment: Wompi is never called")
         void orderNotPendingPayment(OrderStatus status) {
-            when(paymentRepository.findActiveByOrderId(orderId)).thenReturn(Optional.empty());
             when(orderRepository.findById(orderId)).thenReturn(Optional.of(order(status, TOTAL)));
 
             InvalidOrderStateException ex = assertThrows(InvalidOrderStateException.class,
@@ -417,7 +415,6 @@ class PaymentServiceTest {
         @Test
         @DisplayName("Wompi failure: the error propagates and neither the order nor the payment change")
         void wompiFailureLeavesStateUntouched() {
-            when(paymentRepository.findActiveByOrderId(orderId)).thenReturn(Optional.empty());
             when(orderRepository.findById(orderId))
                     .thenReturn(Optional.of(order(OrderStatus.PENDING_PAYMENT, TOTAL)));
             when(acceptanceTokenService.getTokens())
@@ -451,13 +448,12 @@ class PaymentServiceTest {
         }
 
         @Test
-        @DisplayName("409 – the order owner has no primary email: a clear error, not a 500; Wompi is never called")
+        @DisplayName("422 – the order owner has no primary email: a clear error, not a 500; Wompi is never called")
         void ownerWithoutPrimaryEmail() {
             User noEmail = user();
             noEmail.getEmails().clear();
             Order order = Order.builder().id(orderId).user(noEmail)
                     .status(OrderStatus.PENDING_PAYMENT).subtotal(TOTAL).total(TOTAL).build();
-            when(paymentRepository.findActiveByOrderId(orderId)).thenReturn(Optional.empty());
             when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
             // Lenient: the service may fail before or after reading the tokens and the signature.
             lenient().when(acceptanceTokenService.getTokens())
@@ -468,7 +464,7 @@ class PaymentServiceTest {
             ArtelierException ex = assertThrows(ArtelierException.class,
                     () -> service.createPendingPayment(orderId, cardRequest(), CLIENT_IP, owner));
 
-            assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+            assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, ex.getStatus());
             verifyNoInteractions(wompiClient);
             verify(orderService, never()).updateOrderStatusInternal(any(), any());
             verify(paymentRepository, never()).save(any(Payment.class));

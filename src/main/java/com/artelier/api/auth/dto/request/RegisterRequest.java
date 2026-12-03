@@ -96,6 +96,7 @@ public record RegisterRequest(
         )
         @NotBlank
         @Size(max = 4)
+        @Pattern(regexp = "^\\+[1-9][0-9]{0,2}$")
         String phoneCountryCode,
 
         @Schema(
@@ -106,6 +107,7 @@ public record RegisterRequest(
         )
         @NotBlank
         @Size(max = 15)
+        @Pattern(regexp = "^[0-9]{1,15}$")
         String phoneNumber
 
 ) {

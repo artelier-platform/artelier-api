@@ -153,8 +153,10 @@ public class UserSessionServiceImpl implements UserSessionService {
     /**
      * Rotates the refresh token associated with an existing user session.
      *
-     * <p>Validates expiration, checks revocation status, detects potential token reuse attacks,
-     * and atomically rotates the stored hash while preserving the original session identifier.</p>
+     * <p>The token is first looked up as the CURRENT hash of a session, so a normal
+     * rotation never touches the previous-hash lookup. Only when no session holds it
+     * as current is it checked against the previous hashes: a match means an already
+     * consumed token is being replayed, which revokes every session of its owner.</p>
      *
      * @param currentRefreshToken raw refresh token to be rotated
      * @return an {@link IssuedSession} containing the updated session and the new raw token
@@ -167,15 +169,6 @@ public class UserSessionServiceImpl implements UserSessionService {
 
         Instant now = Instant.now();
         String currentRefreshTokenHash = refreshTokenHasher.hash(currentRefreshToken);
-
-        boolean isPreviousToken = userSessionRepository
-                .findByPreviousRefreshTokenHash(currentRefreshTokenHash)
-                .isPresent();
-
-        if (isPreviousToken) {
-            revokeAllSessionsIfTokenReused(currentRefreshTokenHash);
-            throw ArtelierException.unauthorized("Refresh token reuse detected");
-        }
 
         UserSession userSession = userSessionRepository
                 .findByRefreshTokenHash(currentRefreshTokenHash)

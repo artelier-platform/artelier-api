@@ -52,4 +52,35 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
      * @return the number of active products
      */
     long countByIsActiveTrue();
+
+    /**
+     * Returns a page of active (non-deleted) products.
+     *
+     * <p>Soft-deleted products are excluded by the {@code @SQLRestriction} declared
+     * on {@link Product}, so this method only needs to filter on {@code isActive}.
+     * The result is intended to be consumed by the public catalog listing, where
+     * inactive products are not visible.</p>
+     *
+     * @param pageable pagination and sorting; must not be {@code null}
+     * @return the page of active products; never {@code null}
+     * @see Product#getIsActive()
+     */
+    Page<Product> findByIsActiveTrue(Pageable pageable);
+
+    /**
+     * Returns a page of active (non-deleted) products belonging to the given
+     * category.
+     *
+     * <p>Used by the public catalog listing when filtered by category. Both
+     * conditions are applied in the database: {@code category_id = ?} and
+     * {@code is_active = true}. Soft-deleted products are additionally excluded
+     * by the {@code @SQLRestriction} declared on {@link Product}.</p>
+     *
+     * @param categoryId the category identifier; must not be {@code null}
+     * @param pageable   pagination and sorting; must not be {@code null}
+     * @return the page of matching active products; never {@code null}
+     * @see Product#getIsActive()
+     * @see Product#getCategory()
+     */
+    Page<Product> findByCategoryIdAndIsActiveTrue(UUID categoryId, Pageable pageable);
 }

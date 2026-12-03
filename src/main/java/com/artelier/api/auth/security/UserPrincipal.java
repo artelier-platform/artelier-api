@@ -1,6 +1,7 @@
 package com.artelier.api.auth.security;
 
 import com.artelier.api.user.entity.User;
+import com.artelier.api.user.enums.UserStatus;
 import org.jspecify.annotations.NonNull;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -59,13 +60,18 @@ public record UserPrincipal(User user) implements UserDetails {
     }
 
     /**
-     * Indicates whether the user's account is unlocked based on their activity status.
+     * Indicates whether the account is NOT locked.
      *
-     * @return {@code true} if the account is not locked; {@code false} otherwise
+     * <p>Only a {@link UserStatus#SUSPENDED} account is locked. A
+     * {@code PENDING_VERIFICATION} account is not locked: it keeps a session so it can
+     * complete its verification (the routes it may reach are restricted by the
+     * {@code JwtFilter}, not by the lock flag).</p>
+     *
+     * @return {@code false} if the account is suspended; {@code true} otherwise
      */
     @Override
     public boolean isAccountNonLocked() {
-        return !user.isActive();
+        return user.getStatus() != UserStatus.SUSPENDED;
     }
 
     /**

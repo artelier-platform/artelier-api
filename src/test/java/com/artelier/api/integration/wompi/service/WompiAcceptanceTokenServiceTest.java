@@ -3,13 +3,12 @@ package com.artelier.api.integration.wompi.service;
 import com.artelier.api.integration.wompi.dto.request.WompiAcceptanceTokens;
 import com.artelier.api.integration.wompi.dto.response.WompiMerchantResponse;
 import com.artelier.api.integration.wompi.service.impl.WompiAcceptanceTokenServiceImpl;
+import com.artelier.api.shared.config.properties.WompiProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -20,7 +19,6 @@ class WompiAcceptanceTokenServiceTest {
     @Mock
     private WompiClient wompiClient;
 
-    @InjectMocks
     private WompiAcceptanceTokenServiceImpl service;
 
     private static final String TEST_PUBLIC_KEY      = "pub_test_abc123";
@@ -29,7 +27,9 @@ class WompiAcceptanceTokenServiceTest {
 
     @BeforeEach
     void setUp() {
-        ReflectionTestUtils.setField(service, "publicKey", TEST_PUBLIC_KEY);
+        WompiProperties wompi = new WompiProperties();
+        wompi.setPublicKey(TEST_PUBLIC_KEY);
+        service = new WompiAcceptanceTokenServiceImpl(wompiClient, wompi);
     }
 
     // ─── Happy path ───────────────────────────────────────────────────────────

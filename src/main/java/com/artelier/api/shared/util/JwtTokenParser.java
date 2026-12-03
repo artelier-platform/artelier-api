@@ -1,5 +1,6 @@
 package com.artelier.api.shared.util;
 
+import com.artelier.api.auth.enums.TokenReason;
 import io.jsonwebtoken.*;
 
 import java.nio.charset.Charset;
@@ -17,6 +18,13 @@ import java.util.UUID;
  * call. Callers that need several claims should obtain {@link Claims} once via
  * {@link #extractAllClaims(String)} and read from it.</p>
  *
+ * <p><strong>Token reason.</strong> Every token emitted by {@link JwtTokenBuilder}
+ * carries a {@code reason} claim (see {@link TokenReason}) describing its purpose.
+ * Use {@link #extractReason(String)} to read it and
+ * {@link #validateReason(String, TokenReason)} to enforce that a given token is
+ * being used only for the purpose it was issued for (e.g., reject a
+ * {@code REFRESH} token on an endpoint that expects {@code ACCESS}).</p>
+ *
  * <p><strong>Error model.</strong> Methods that parse the token throw
  * {@link JwtException} on failure (signature, structure, expiry, or wrong issuer).
  * Two validation entry points are provided:</p>
@@ -30,8 +38,17 @@ import java.util.UUID;
  *
  * @see JwtCore
  * @see JwtTokenBuilder
+ * @see TokenReason
  */
 public class JwtTokenParser extends JwtCore {
+
+    /**
+     * Name of the claim used to store the {@link TokenReason}.
+     *
+     * <p>Kept as a constant to avoid divergence between the builder and the parser;
+     * both must agree on this key.</p>
+     */
+    public static final String REASON_CLAIM = "reason";
 
     /**
      * Constructs a new {@code JwtTokenParser} with a specified character set,
@@ -60,22 +77,34 @@ public class JwtTokenParser extends JwtCore {
     }
 
     /**
-     * Validates the JWT signature, issuer, and expiration date.
+     * Validates the JWT signature, issuer, expiration date, and token reason.
      *
      * <p>This is a best-effort pre-check: it returns {@code false} for any failure
-     * (expired, tampered, malformed, or wrong issuer) without distinguishing between
-     * them. If the caller needs to know <em>why</em> validation failed, use
-     * {@link #validateTokenOrThrow(String)} instead.</p>
+     * (expired, tampered, malformed, wrong issuer, or a reason that does not match
+     * {@code expected}) without distinguishing between them. If the caller needs to
+     * know <em>why</em> validation failed, use {@link #validateTokenOrThrow(String)}
+     * followed by {@link #validateReason(String, TokenReason)} instead.</p>
+     *
+     * <p>The token is parsed exactly once: the reason is read from the already-verified
+     * {@link Claims} payload rather than through a second call to
+     * {@link #extractReason(String)}, avoiding a redundant signature verification.</p>
      *
      * <p>The method does not mutate parser state; it is safe to call concurrently.</p>
      *
-     * @param token the JWT access token string to validate; may be {@code null}
-     * @return {@code true} if the token is successfully parsed and valid; {@code false} otherwise
+     * @param token    the JWT token string to validate; may be {@code null}
+     * @param expected the required token reason; must not be {@code null}
+     * @return {@code true} if the token is successfully parsed and valid <em>and</em>
+     *         its reason matches {@code expected}; {@code false} otherwise
+     * @throws IllegalArgumentException if {@code expected} is {@code null}
      */
-    public boolean validateToken(String token) {
+    public boolean validateToken(String token, TokenReason expected) {
+        if (expected == null) {
+            throw new IllegalArgumentException("Expected reason cannot be null");
+        }
         try {
-            getParser().parseSignedClaims(token);
-            return true;
+            Claims claims = getParser().parseSignedClaims(token).getPayload();
+            String rawReason = claims.get(REASON_CLAIM, String.class);
+            return expected.name().equals(rawReason);
         } catch (JwtException | IllegalArgumentException e) {
             return false;
         }
@@ -85,13 +114,17 @@ public class JwtTokenParser extends JwtCore {
      * Validates the JWT signature, issuer, and expiration date, rethrowing the
      * original failure.
      *
-     * <p>Unlike {@link #validateToken(String)}, this method preserves the cause so
-     * the caller can map specific failures to specific HTTP responses or domain
-     * exceptions. Typical exception subtypes include
+     * <p>Unlike {@link #validateToken(String, TokenReason)}, this method preserves the
+     * cause so the caller can map specific failures to specific HTTP responses or
+     * domain exceptions. Typical exception subtypes include
      * {@link ExpiredJwtException}, {@link SignatureException},
      * {@link MalformedJwtException}, and {@link IncorrectClaimException}.</p>
      *
-     * @param token the JWT access token string to validate
+     * <p>This method does <em>not</em> check the token reason; combine it with
+     * {@link #validateReason(String, TokenReason)} when the caller must also ensure
+     * the token was issued for the expected purpose.</p>
+     *
+     * @param token the JWT token string to validate
      * @throws JwtException             if the token is invalid, expired, malformed,
      *                                  or has an unexpected issuer
      * @throws IllegalArgumentException if the token is {@code null} or blank
@@ -99,7 +132,6 @@ public class JwtTokenParser extends JwtCore {
     public void validateTokenOrThrow(String token) {
         getParser().parseSignedClaims(token);
     }
-
     /**
      * Extracts a specific claim value by its key name from the token payload.
      *
@@ -140,6 +172,70 @@ public class JwtTokenParser extends JwtCore {
             throw new IllegalArgumentException("Claim cannot be null or empty");
         }
         return extractAllClaims(token).get(claim, requiredType);
+    }
+
+    /**
+     * Extracts the token reason claim ({@link TokenReason}) from the JWT token.
+     *
+     * <p>The raw claim is read as a {@code String} and converted via
+     * {@link TokenReason#valueOf(String)}. The conversion is strict: a missing,
+     * blank, or unrecognized value results in a {@link JwtException}. The thrown
+     * exception preserves the original {@link IllegalArgumentException} as its
+     * cause when the value is unknown, so the caller can distinguish "missing
+     * reason" from "unknown reason".</p>
+     *
+     * @param token the JWT token
+     * @return the token reason; never {@code null}
+     * @throws JwtException if the token is invalid, the {@code reason} claim is
+     *                      missing or blank, or its value is not a known
+     *                      {@link TokenReason}
+     */
+    public TokenReason extractReason(String token) {
+        String raw = extractClaim(token, REASON_CLAIM, String.class);
+        if (raw == null || raw.isBlank()) {
+            throw new JwtException("Token does not contain a valid 'reason' claim.");
+        }
+        try {
+            return TokenReason.valueOf(raw);
+        } catch (IllegalArgumentException e) {
+            throw new JwtException("Unknown token reason: %s".formatted(raw), e);
+        }
+    }
+
+    /**
+     * Enforces that the token was issued for the expected {@link TokenReason}.
+     *
+     * <p>This is the primary defense against cross-purpose token reuse: a token
+     * issued with one purpose (e.g., {@code REFRESH}) must not be accepted by an
+     * endpoint that expects another (e.g., {@code ACCESS}). Call this method at
+     * every protected entry point <em>after</em> signature and expiry validation
+     * (which {@link #extractReason(String)} already performs implicitly, since it
+     * parses the token).</p>
+     *
+     * <p>Example usage:</p>
+     * <pre>{@code
+     * parser.validateReason(token, TokenReason.ACCESS);
+     * // from here on, the token is guaranteed to be an ACCESS token
+     * }</pre>
+     *
+     * @param token    the JWT token
+     * @param expected the required token reason; must not be {@code null}
+     * @throws IllegalArgumentException if {@code expected} is {@code null}
+     * @throws JwtException             if the token is invalid, the {@code reason}
+     *                                  claim is missing or unknown, or it does not
+     *                                  match {@code expected}
+     */
+    public void validateReason(String token, TokenReason expected) {
+        if (expected == null) {
+            throw new IllegalArgumentException("Expected reason cannot be null");
+        }
+        TokenReason actual = extractReason(token);
+        if (actual != expected) {
+            throw new JwtException(
+                    "Unexpected token reason: expected %s but got %s"
+                            .formatted(expected.name(), actual.name())
+            );
+        }
     }
 
     /**

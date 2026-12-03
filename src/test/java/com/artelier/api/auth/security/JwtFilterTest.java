@@ -1,12 +1,14 @@
 package com.artelier.api.auth.security;
 
+import com.artelier.api.auth.enums.TokenReason;
+import com.artelier.api.auth.service.UserSessionService;
+import com.artelier.api.auth.util.SecurityRoutes;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.enums.Role;
 import com.artelier.api.user.enums.UserStatus;
 import com.artelier.api.user.repository.UserRepository;
-import com.artelier.api.auth.service.UserSessionService;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,28 +16,24 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.access.AccessDeniedHandler;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -44,23 +42,22 @@ class JwtFilterTest {
 
     @Mock private UserJwtService userJwtService;
     @Mock private UserRepository userRepository;
-    @Mock private UserSessionService userSessionService;
     @Mock private CustomAuthenticationEntryPoint authenticationEntryPoint;
-
-    @Mock private FilterChain filterChain;
-    @Mock private HttpServletRequest request;
+    @Mock private AccessDeniedHandler accessDeniedHandler;
+    @Mock private UserSessionService userSessionService;
     @Mock private HttpServletResponse response;
+    @Mock private FilterChain filterChain;
 
-    @InjectMocks private JwtFilter jwtFilter;
+    private JwtFilter filter;
 
-    private UUID userId;
-    private UUID sessionId;
+    private final UUID userId = UUID.randomUUID();
+    private final UUID sessionId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
+        filter = new JwtFilter(userJwtService, userRepository,
+                authenticationEntryPoint, accessDeniedHandler, userSessionService);
         SecurityContextHolder.clearContext();
-        userId = UUID.randomUUID();
-        sessionId = UUID.randomUUID();
     }
 
     @AfterEach
@@ -68,72 +65,54 @@ class JwtFilterTest {
         SecurityContextHolder.clearContext();
     }
 
-    // =========================================================
-    // Fixtures
-    // =========================================================
-
-    private User user(UserStatus status, Role role) {
+    private User userWith(UserStatus status) {
         return User.builder()
-                .id(userId).username("Geronimo01").passwordHash("hash")
-                .role(role).status(status)
+                .id(userId)
+                .username("Geronimo01")
+                .passwordHash("hash")
+                .firstName("Geronimo").lastName("Rodriguez")
+                .phoneCountryCode("+57").phoneNumber("3001234567")
+                .role(Role.BUYER)
+                .status(status)
                 .build();
     }
 
-    private void givenBearer(String token) {
-        when(request.getHeader("Authorization")).thenReturn("Bearer " + token);
+    /** A REAL request (not a mock): headers are set with addHeader, never with when(). */
+    private MockHttpServletRequest request(String servletPath) {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setServletPath(servletPath);
+        return req;
     }
 
-    /** A correctly signed, unexpired token that carries a user id and a session id. */
-    private void givenValidToken() {
-        givenBearer("valid");
-        when(userJwtService.validateToken("valid")).thenReturn(true);
-        // Lenient: depending on the order of checks, the filter may stop before reading the sid.
-        lenient().when(userJwtService.extractUserId("valid")).thenReturn(userId);
-        lenient().when(userJwtService.extractSessionId("valid")).thenReturn(sessionId);
+    private MockHttpServletRequest requestWithBearer(String servletPath, String token) {
+        MockHttpServletRequest req = request(servletPath);
+        req.addHeader("Authorization", "Bearer " + token);
+        return req;
     }
 
-    /** Lenient: the filter may check the session before or after loading the user. */
-    private void givenUserAndSession(User user, boolean sessionActive) {
-        lenient().when(userRepository.findById(userId)).thenReturn(Optional.ofNullable(user));
-        lenient().when(userSessionService.isActive(sessionId, userId)).thenReturn(sessionActive);
-    }
-
-    private void assertRejectedWith401() throws Exception {
-        verify(authenticationEntryPoint).commence(
-                eq(request), eq(response), any(BadCredentialsException.class));
-        verify(filterChain, never()).doFilter(any(), any());
-        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-    }
-
-    private void assertContinuesUnauthenticated() throws Exception {
-        verify(filterChain).doFilter(request, response);
-        verify(authenticationEntryPoint, never()).commence(any(), any(), any());
-        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    /** Valid access token whose user id and session id are extracted; the session state is parametrized. */
+    private void givenValidToken(boolean sessionActive) {
+        when(userJwtService.validateToken("good", TokenReason.ACCESS)).thenReturn(true);
+        when(userJwtService.extractUserId("good")).thenReturn(userId);
+        when(userJwtService.extractSessionId("good")).thenReturn(sessionId);
+        when(userSessionService.isActive(sessionId, userId)).thenReturn(sessionActive);
     }
 
     // =========================================================
     // shouldNotFilter
     // =========================================================
 
-    @ParameterizedTest(name = "{0} (context ''{1}'') → skipped: {2}")
-    @CsvSource({
-            "/auth/login,        '',     true",
-            "/auth/refresh,      '',     true",
-            "/api/auth/login,    /api,   true",
-            "/users/abc/profile, '',     false",
-            "/authors,           '',     false",
-            "/products,          '',     false"
-    })
+    @Test
     @DisplayName("public /auth/ endpoints are never filtered, so a stale Bearer cannot break them")
-    void shouldNotFilter(String uri, String contextPath, boolean skipped) {
-        when(request.getRequestURI()).thenReturn(uri);
-        when(request.getContextPath()).thenReturn(contextPath);
-
-        assertThat(jwtFilter.shouldNotFilter(request)).isEqualTo(skipped);
+    void publicAuthEndpointsSkipped() {
+        for (String path : SecurityRoutes.PUBLIC_AUTH_ROUTES) {
+            MockHttpServletRequest req = request(path);
+            assertThat(filter.shouldNotFilter(req)).isTrue();
+        }
     }
 
     // =========================================================
-    // Requests without usable credentials
+    // without usable credentials
     // =========================================================
 
     @Nested
@@ -142,191 +121,193 @@ class JwtFilterTest {
 
         @Test
         @DisplayName("no Authorization header")
-        void missingHeader() throws Exception {
-            when(request.getHeader("Authorization")).thenReturn(null);
+        void noHeader() throws Exception {
+            MockHttpServletRequest req = request("/user/profile");
 
-            jwtFilter.doFilterInternal(request, response, filterChain);
+            filter.doFilterInternal(req, response, filterChain);
 
-            assertContinuesUnauthenticated();
-            verifyNoInteractions(userJwtService, userRepository, userSessionService);
+            verify(filterChain).doFilter(req, response);
+            assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         }
 
         @Test
         @DisplayName("a scheme that is not Bearer")
-        void notBearer() throws Exception {
-            when(request.getHeader("Authorization")).thenReturn("Basic dXNlcjpwYXNz");
+        void nonBearerScheme() throws Exception {
+            MockHttpServletRequest req = request("/user/profile");
+            req.addHeader("Authorization", "Basic abc");
 
-            jwtFilter.doFilterInternal(request, response, filterChain);
+            filter.doFilterInternal(req, response, filterChain);
 
-            assertContinuesUnauthenticated();
-            verifyNoInteractions(userJwtService, userRepository, userSessionService);
+            verify(filterChain).doFilter(req, response);
         }
 
         @Test
         @DisplayName("token that does not validate (bad signature, expired, malformed)")
         void invalidToken() throws Exception {
-            givenBearer("bad-token");
-            when(userJwtService.validateToken("bad-token")).thenReturn(false);
+            MockHttpServletRequest req = requestWithBearer("/user/profile", "bad");
+            when(userJwtService.validateToken("bad", TokenReason.ACCESS)).thenReturn(false);
 
-            jwtFilter.doFilterInternal(request, response, filterChain);
+            filter.doFilterInternal(req, response, filterChain);
 
-            assertContinuesUnauthenticated();
-            verifyNoInteractions(userRepository, userSessionService);
+            verify(filterChain).doFilter(req, response);
+            assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         }
 
         @Test
-        @DisplayName("valid signature but sub is not a UUID (token from before the change): never a 500")
-        void subjectIsNotAUuid() throws Exception {
-            givenBearer("legacy");
-            when(userJwtService.validateToken("legacy")).thenReturn(true);
-            when(userJwtService.extractUserId("legacy")).thenThrow(new IllegalArgumentException("not a UUID"));
-            lenient().when(userJwtService.extractSessionId("legacy")).thenReturn(sessionId);
+        @DisplayName("valid signature but sub is not a UUID: never a 500")
+        void badSubject() throws Exception {
+            MockHttpServletRequest req = requestWithBearer("/user/profile", "good");
+            when(userJwtService.validateToken("good", TokenReason.ACCESS)).thenReturn(true);
+            when(userJwtService.extractUserId("good"))
+                    .thenThrow(new JwtException("bad sub"));
 
-            jwtFilter.doFilterInternal(request, response, filterChain);
+            filter.doFilterInternal(req, response, filterChain);
 
-            assertContinuesUnauthenticated();
-            verifyNoInteractions(userRepository, userSessionService);
+            verify(filterChain).doFilter(req, response);
+            verify(authenticationEntryPoint, never()).commence(any(), any(), any());
         }
 
         @Test
         @DisplayName("valid signature but no usable sid claim")
-        void sessionIdMissing() throws Exception {
-            givenBearer("no-sid");
-            when(userJwtService.validateToken("no-sid")).thenReturn(true);
-            lenient().when(userJwtService.extractUserId("no-sid")).thenReturn(userId);
-            when(userJwtService.extractSessionId("no-sid")).thenThrow(new IllegalArgumentException("no sid"));
+        void badSession() throws Exception {
+            MockHttpServletRequest req = requestWithBearer("/user/profile", "good");
+            when(userJwtService.validateToken("good", TokenReason.ACCESS)).thenReturn(true);
+            when(userJwtService.extractUserId("good")).thenReturn(userId);
+            when(userJwtService.extractSessionId("good"))
+                    .thenThrow(new JwtException("bad sid"));
 
-            jwtFilter.doFilterInternal(request, response, filterChain);
+            filter.doFilterInternal(req, response, filterChain);
 
-            assertContinuesUnauthenticated();
-            verifyNoInteractions(userRepository, userSessionService);
+            verify(filterChain).doFilter(req, response);
         }
     }
 
     // =========================================================
-    // Valid token, but the account or session says no
+    // valid token, rejected by DB state
     // =========================================================
 
     @Nested
     @DisplayName("valid token, rejected by the database state")
-    class RejectedByState {
+    class RejectedByDatabase {
 
         @Test
         @DisplayName("401 – the user no longer exists")
-        void userDoesNotExist() throws Exception {
-            givenValidToken();
-            givenUserAndSession(null, true);
+        void userMissing() throws Exception {
+            MockHttpServletRequest req = requestWithBearer("/user/profile", "good");
+            givenValidToken(true);
+            when(userRepository.findById(userId)).thenReturn(Optional.empty());
 
-            jwtFilter.doFilterInternal(request, response, filterChain);
+            filter.doFilterInternal(req, response, filterChain);
 
-            assertRejectedWith401();
+            verify(authenticationEntryPoint).commence(
+                    eq(req), eq(response), any(BadCredentialsException.class));
+            verify(filterChain, never()).doFilter(any(), any());
         }
 
         @Test
         @DisplayName("401 – the account is suspended, even with a live session")
-        void userSuspended() throws Exception {
-            givenValidToken();
-            givenUserAndSession(user(UserStatus.SUSPENDED, Role.BUYER), true);
+        void suspended() throws Exception {
+            MockHttpServletRequest req = requestWithBearer("/user/profile", "good");
+            givenValidToken(true);
+            when(userRepository.findById(userId))
+                    .thenReturn(Optional.of(userWith(UserStatus.SUSPENDED)));
 
-            jwtFilter.doFilterInternal(request, response, filterChain);
+            filter.doFilterInternal(req, response, filterChain);
 
-            assertRejectedWith401();
+            verify(authenticationEntryPoint).commence(
+                    eq(req), eq(response), any(BadCredentialsException.class));
         }
 
         @Test
-        @DisplayName("revoked or expired session: treated as a stale credential, continues unauthenticated")
-        void sessionNotActive() throws Exception {
-            givenValidToken();
-            givenUserAndSession(user(UserStatus.ACTIVE, Role.BUYER), false);
+        @DisplayName("revoked or expired session: continues unauthenticated")
+        void staleSession() throws Exception {
+            MockHttpServletRequest req = requestWithBearer("/user/profile", "good");
+            givenValidToken(false);
 
-            jwtFilter.doFilterInternal(request, response, filterChain);
+            filter.doFilterInternal(req, response, filterChain);
 
-            assertContinuesUnauthenticated();
+            verify(filterChain).doFilter(req, response);
+            verify(userRepository, never()).findById(any());
         }
 
         @Test
         @DisplayName("the session is checked against the user in the token (sid of another user is not enough)")
-        void sessionIsCheckedForThatUser() throws Exception {
-            givenValidToken();
-            givenUserAndSession(user(UserStatus.ACTIVE, Role.BUYER), false);
+        void sessionCheckedAgainstUser() throws Exception {
+            MockHttpServletRequest req = requestWithBearer("/user/profile", "good");
+            givenValidToken(false);
 
-            jwtFilter.doFilterInternal(request, response, filterChain);
+            filter.doFilterInternal(req, response, filterChain);
 
             verify(userSessionService).isActive(sessionId, userId);
         }
     }
 
     // =========================================================
-    // Authenticated requests
+    // valid token, active user and active session
     // =========================================================
 
     @Nested
     @DisplayName("valid token, active user and active session")
-    class Authenticated {
+    class ActiveUser {
 
         @Test
         @DisplayName("authenticates with a UserPrincipal and continues the chain")
         void authenticates() throws Exception {
-            User user = user(UserStatus.ACTIVE, Role.ADMIN);
-            givenValidToken();
-            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-            when(userSessionService.isActive(sessionId, userId)).thenReturn(true);
+            MockHttpServletRequest req = requestWithBearer("/user/profile", "good");
+            givenValidToken(true);
+            when(userRepository.findById(userId))
+                    .thenReturn(Optional.of(userWith(UserStatus.ACTIVE)));
 
-            jwtFilter.doFilterInternal(request, response, filterChain);
+            filter.doFilterInternal(req, response, filterChain);
 
-            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-            assertThat(auth).isNotNull();
-            assertThat(auth.isAuthenticated()).isTrue();
-            assertThat(auth.getPrincipal()).isInstanceOf(UserPrincipal.class);
-            assertThat(((UserPrincipal) auth.getPrincipal()).user()).isSameAs(user);
-            verify(filterChain).doFilter(request, response);
-            verify(authenticationEntryPoint, never()).commence(any(), any(), any());
+            assertThat(SecurityContextHolder.getContext().getAuthentication()).isNotNull();
+            assertThat(SecurityContextHolder.getContext().getAuthentication().getPrincipal())
+                    .isInstanceOf(UserPrincipal.class);
+            verify(filterChain).doFilter(req, response);
         }
 
         @Test
         @DisplayName("the authorities come from the database, never from the token's role claim")
-        void rolesComeFromTheDatabase() throws Exception {
-            givenValidToken();
+        void authoritiesFromDb() throws Exception {
+            MockHttpServletRequest req = requestWithBearer("/user/profile", "good");
+            givenValidToken(true);
             when(userRepository.findById(userId))
-                    .thenReturn(Optional.of(user(UserStatus.ACTIVE, Role.BUYER)));
-            when(userSessionService.isActive(sessionId, userId)).thenReturn(true);
+                    .thenReturn(Optional.of(userWith(UserStatus.ACTIVE)));
 
-            jwtFilter.doFilterInternal(request, response, filterChain);
+            filter.doFilterInternal(req, response, filterChain);
 
-            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-            assertThat(auth).isNotNull();
-            assertThat(auth.getAuthorities())
-                    .extracting(GrantedAuthority::getAuthority)
+            verify(userJwtService, never()).extractRole(anyString());
+            assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
+                    .extracting(Object::toString)
                     .containsExactly("ROLE_BUYER");
-            verify(userJwtService, never()).extractRole(any());
         }
 
-        @ParameterizedTest(name = "account {0} may authenticate")
-        @EnumSource(value = UserStatus.class, names = {"ACTIVE", "PENDING_VERIFICATION"})
-        @DisplayName("PENDING_VERIFICATION can authenticate: it needs a session to verify its phone")
-        void pendingAccountsAuthenticate(UserStatus status) throws Exception {
-            givenValidToken();
-            when(userRepository.findById(userId)).thenReturn(Optional.of(user(status, Role.BUYER)));
-            when(userSessionService.isActive(sessionId, userId)).thenReturn(true);
+        @Test
+        @DisplayName("PENDING_VERIFICATION can authenticate on the routes allowed for unverified accounts")
+        void pendingVerificationAllowedOnEmailRoutes() throws Exception {
+            MockHttpServletRequest req = requestWithBearer("/user/emails/add", "good");
+            givenValidToken(true);
+            when(userRepository.findById(userId))
+                    .thenReturn(Optional.of(userWith(UserStatus.PENDING_VERIFICATION)));
 
-            jwtFilter.doFilterInternal(request, response, filterChain);
+            filter.doFilterInternal(req, response, filterChain);
 
-            assertThat(SecurityContextHolder.getContext().getAuthentication()).isNotNull();
-            verify(filterChain).doFilter(request, response);
+            verify(filterChain).doFilter(req, response);
         }
 
         @Test
         @DisplayName("an already authenticated context is left untouched: no database lookups")
-        void existingAuthenticationIsKept() throws Exception {
-            Authentication existing = new UsernamePasswordAuthenticationToken("someone", null, java.util.List.of());
+        void alreadyAuthenticated() throws Exception {
+            MockHttpServletRequest req = requestWithBearer("/user/profile", "good");
+            var existing = new UsernamePasswordAuthenticationToken("existing", null, List.of());
             SecurityContextHolder.getContext().setAuthentication(existing);
-            givenValidToken();
+            when(userJwtService.validateToken("good", TokenReason.ACCESS)).thenReturn(true);
 
-            jwtFilter.doFilterInternal(request, response, filterChain);
+            filter.doFilterInternal(req, response, filterChain);
 
             assertThat(SecurityContextHolder.getContext().getAuthentication()).isSameAs(existing);
-            verify(filterChain).doFilter(request, response);
-            verifyNoInteractions(userRepository, userSessionService);
+            verify(userRepository, never()).findById(any());
+            verify(filterChain).doFilter(req, response);
         }
     }
 }

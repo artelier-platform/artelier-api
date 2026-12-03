@@ -4,6 +4,7 @@ import com.artelier.api.payment.dto.request.PaymentWebhookRequest;
 import com.artelier.api.payment.dto.request.PaymentWebhookRequest.SignatureData;
 import com.artelier.api.payment.dto.request.PaymentWebhookRequest.Transaction;
 import com.artelier.api.payment.dto.request.PaymentWebhookRequest.TransactionData;
+import com.artelier.api.shared.config.properties.WompiProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -32,13 +33,10 @@ class WompiSignatureValidatorImplTest {
 
     @BeforeEach
     void setUp() {
-        validator = new WompiSignatureValidatorImpl();
+        WompiProperties wompi = new WompiProperties();
+        wompi.setEventsKey(EVENTS_KEY);
 
-        ReflectionTestUtils.setField(
-                validator,
-                "eventsKey",
-                EVENTS_KEY
-        );
+        validator = new WompiSignatureValidatorImpl(wompi);
     }
 
     @Nested

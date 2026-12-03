@@ -6,19 +6,20 @@ import org.springframework.http.HttpStatus;
 import java.util.UUID;
 
 /**
- * Exception thrown when a {@code User} identified by its primary key cannot be
- * resolved within the Artelier application.
+ * Excepción lanzada cuando un {@code User} identificado por su clave primaria no
+ * puede resolverse dentro de la aplicación Artelier.
  *
- * <p>Maps to {@link HttpStatus#NOT_FOUND} (HTTP 404). This exception is raised in
- * user-facing operations that require an existing {@code User} aggregate as a
- * precondition (e.g. adding an email, promoting a primary email, or removing a
- * secondary one) and the supplied {@code userId} does not correspond to any
- * persisted record. It is intentionally distinct from
- * {@link UserEmailNotFoundException} to keep the offending resource explicit in
- * API error responses and logs.</p>
+ * <p>Se mapea a {@link HttpStatus#NOT_FOUND} (HTTP 404). Esta excepción se lanza
+ * en operaciones orientadas al usuario que requieren un agregado {@code User}
+ * existente como precondición (p. ej. añadir un correo, promover un correo
+ * primario o eliminar uno secundario) y el {@code userId} suministrado no
+ * corresponde a ningún registro persistido. Es distinta a propósito de
+ * {@link UserEmailNotFoundException} para mantener explícito el recurso
+ * conflictivo en las respuestas de error de la API y en los logs.</p>
  *
- * <p>The offending identifier is exposed via {@link #getUserId()} for programmatic
- * handling in {@code GlobalExceptionHandler}, tests, or audit logging.</p>
+ * <p>El identificador conflictivo se expone vía {@link #getUserId()} para su
+ * manejo programático en {@code GlobalExceptionHandler}, tests o logging de
+ * auditoría.</p>
  *
  * @see ArtelierException
  * @see com.artelier.api.user.entity.User
@@ -26,20 +27,33 @@ import java.util.UUID;
 public class UserNotFoundException extends ArtelierException {
 
     /**
-     * The identifier of the user that could not be resolved.
+     * El identificador del usuario que no pudo resolverse.
      */
     private final UUID userId;
 
     /**
-     * Creates a new {@code UserNotFoundException} for the specified user identifier.
+     * Crea una nueva {@code UserNotFoundException} para el identificador de usuario
+     * especificado.
      *
-     * <p>The generated message follows the pattern
-     * {@code "User with ID <userId> not found"}, preserving the wording already used
-     * by the existing service layer to keep error responses stable for clients.</p>
+     * <p>El mensaje generado sigue el patrón
+     * {@code "User with ID <userId> not found"}, preservando el wording ya usado
+     * por la capa de servicio existente para mantener estables las respuestas de
+     * error para los clientes.</p>
      *
-     * @param userId the identifier of the missing user; must not be {@code null}
+     * @param userId el identificador del usuario ausente; no debe ser {@code null}
      */
     public UserNotFoundException(UUID userId) {
+        this(userId, null);
+    }
+
+    /**
+     * Crea una nueva {@code UserNotFoundException} para el identificador de usuario
+     * especificado, encadenando la causa subyacente.
+     *
+     * @param userId el identificador del usuario ausente; no debe ser {@code null}
+     * @param cause  la causa subyacente; puede ser {@code null}
+     */
+    public UserNotFoundException(UUID userId, Throwable cause) {
         super(
                 "User with ID " + userId + " not found",
                 HttpStatus.NOT_FOUND,
@@ -48,9 +62,9 @@ public class UserNotFoundException extends ArtelierException {
     }
 
     /**
-     * Returns the identifier of the user that could not be resolved.
+     * Devuelve el identificador del usuario que no pudo resolverse.
      *
-     * @return the offending user identifier
+     * @return el identificador del usuario conflictivo
      */
     public UUID getUserId() {
         return userId;

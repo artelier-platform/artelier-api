@@ -1,5 +1,6 @@
 package com.artelier.api.shared.util;
 
+import com.artelier.api.shared.exception.jwt.InvalidJwtSecretException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -30,8 +31,7 @@ class JwtCoreTest {
     @DisplayName("rejects a secret of 31 bytes")
     void tooShort() {
         assertThatThrownBy(() -> new JwtCore("a".repeat(31), EXPIRATION, ISSUER) {})
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("256 bits");
+                .isInstanceOf(InvalidJwtSecretException.class);
     }
 
     @Test
@@ -44,7 +44,7 @@ class JwtCoreTest {
                 .isNotNull();
         assertThatThrownBy(() ->
                 new JwtCore(sixteenChars, StandardCharsets.ISO_8859_1, EXPIRATION, ISSUER) {})
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(InvalidJwtSecretException.class);
     }
 
     @Test

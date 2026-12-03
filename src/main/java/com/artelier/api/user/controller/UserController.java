@@ -1,5 +1,6 @@
 package com.artelier.api.user.controller;
 
+import com.artelier.api.auth.security.UserPrincipal;
 import com.artelier.api.shared.dto.AppResponse;
 import com.artelier.api.user.dto.request.UpdateUserProfileRequest;
 import com.artelier.api.user.dto.response.UserProfileResponse;
@@ -15,8 +16,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -141,26 +145,16 @@ public class UserController {
     @ApiResponse(responseCode = "403", description = DESC_FORBIDDEN)
     @ApiResponse(responseCode = "404", description = DESC_NOT_FOUND)
     @ApiResponse(responseCode = "500", description = DESC_SERVER_ERROR)
-    @GetMapping(
-            value = "/{userId}/profile",
-            produces = MediaType.APPLICATION_JSON_VALUE
-    )
+    @GetMapping(value = "/{userId}/profile", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<AppResponse<UserProfileResponse>> getProfile(
-            @Parameter(
-                    description = "Identifier of the user whose profile is requested",
-                    required = true,
-                    example = "550e8400-e29b-41d4-a716-446655440000"
-            )
-            @PathVariable String userId
+            @PathVariable UUID userId,
+            @AuthenticationPrincipal UserPrincipal principal
     ) {
-        UserProfileResponse profile =
-                userService.getProfile(UUID.fromString(userId));
-        return ResponseEntity.ok(
-                AppResponse.success(
-                        "User profile retrieved successfully",
-                        profile
-                )
-        );
+        if (!isOwner(principal, userId) && !isAdmin(principal)) {
+            throw new AccessDeniedException("Not allowed to read this profile");
+        }
+        return ResponseEntity.ok(AppResponse.success(
+                "User profile retrieved successfully", userService.getProfile(userId)));
     }
 
     /**
@@ -236,27 +230,26 @@ public class UserController {
     @ApiResponse(responseCode = "403", description = DESC_FORBIDDEN)
     @ApiResponse(responseCode = "404", description = DESC_NOT_FOUND)
     @ApiResponse(responseCode = "500", description = DESC_SERVER_ERROR)
-    @PutMapping(
-            value = "/{userId}/profile",
-            consumes = MediaType.APPLICATION_JSON_VALUE,
-            produces = MediaType.APPLICATION_JSON_VALUE
-    )
+    @PutMapping(value = "/{userId}/profile",
+            consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<AppResponse<UserProfileResponse>> updateProfile(
-            @Parameter(
-                    description = "Identifier of the user whose profile is updated",
-                    required = true,
-                    example = "550e8400-e29b-41d4-a716-446655440000"
-            )
-            @PathVariable String userId,
+            @PathVariable UUID userId,
+            @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody UpdateUserProfileRequest request
     ) {
-        UserProfileResponse updatedProfile =
-                userService.updateProfile(UUID.fromString(userId), request);
-        return ResponseEntity.ok(
-                AppResponse.success(
-                        "User profile updated successfully",
-                        updatedProfile
-                )
-        );
+        if (!isOwner(principal, userId)) {   // un ADMIN tampoco puede editar datos ajenos
+            throw new AccessDeniedException("Not allowed to update this profile");
+        }
+        return ResponseEntity.ok(AppResponse.success(
+                "User profile updated successfully", userService.updateProfile(userId, request)));
+    }
+
+    private static boolean isOwner(UserPrincipal p, UUID userId) {
+        return p != null && userId.equals(p.getUser().getId());
+    }
+
+    private static boolean isAdmin(UserPrincipal p) {
+        return p != null && p.getAuthorities().stream()
+                .anyMatch(a -> Objects.equals(a.getAuthority(), "ROLE_ADMIN"));
     }
 }

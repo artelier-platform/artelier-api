@@ -5,246 +5,150 @@ import jakarta.persistence.criteria.Expression;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
+
+import java.util.Locale;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-@DisplayName("SearchTerms Unit Tests")
+/**
+ * Specification of {@link SearchTerms}: user input becomes a safe, lowercase, accent-free
+ * {@code %term%} pattern in which the user can never inject LIKE wildcards.
+ */
+@DisplayName("SearchTerms")
 class SearchTermsTest {
 
+    private static final String SOURCE = "com.artelier.api.catalog.util.SearchTermsTest#";
+
+    static Stream<Arguments> normalizationCases() {
+        return Stream.of(
+                arguments("  artelier  ", "%artelier%"),
+                arguments("ARTELIER", "%artelier%"),
+                arguments("camión", "%camion%"),
+                arguments("DISEÑO ARTESANÁL", "%diseno artesanal%"),
+                arguments("Crème Brûlée", "%creme brulee%"),
+                arguments("NIÑO", "%nino%"),
+                arguments("e\u0301", "%e%"),
+                arguments("  Arte Hecho A Mano  ", "%arte hecho a mano%"),
+                arguments("Hello, World.!-+", "%hello, world.!-+%"),
+                arguments("東京", "%東京%")
+        );
+    }
+
+    static Stream<Arguments> escapingCases() {
+        return Stream.of(
+                arguments("50%", "%50\\%%"),
+                arguments("product_name", "%product\\_name%"),
+                arguments("folder\\name", "%folder\\\\name%"),
+                arguments("%%", "%\\%\\%%"),
+                arguments("__", "%\\_\\_%"),
+                arguments("a%b_c\\d", "%a\\%b\\_c\\\\d%"),
+                arguments("\\%\\_", "%\\\\\\%\\\\\\_%"),
+                arguments("Canción_50%", "%cancion\\_50\\%%")
+        );
+    }
+
     @Nested
-    @DisplayName("LIKE Pattern Normalization")
-    class LikePatternNormalizationTests {
+    @DisplayName("toLikePattern – empty input")
+    class EmptyInput {
 
-        @Test
-        @DisplayName("Should return null when the input is null")
-        void shouldReturnNullWhenInputIsNull() {
-            assertNull(SearchTerms.toLikePattern(null));
-        }
-
-        @Test
-        @DisplayName("Should return null when the input is empty")
-        void shouldReturnNullWhenInputIsEmpty() {
-            assertNull(SearchTerms.toLikePattern(""));
-        }
-
-        @Test
-        @DisplayName("Should return null when the input contains only whitespace")
-        void shouldReturnNullWhenInputContainsOnlyWhitespace() {
-            assertNull(SearchTerms.toLikePattern("   \t\n  "));
-        }
-
-        @Test
-        @DisplayName("Should trim whitespace and wrap the term with percent signs")
-        void shouldTrimWhitespaceAndWrapTerm() {
-            assertEquals(
-                    "%artelier%",
-                    SearchTerms.toLikePattern("  artelier  ")
-            );
-        }
-
-        @Test
-        @DisplayName("Should convert uppercase characters to lowercase")
-        void shouldConvertTextToLowercase() {
-            assertEquals(
-                    "%artelier%",
-                    SearchTerms.toLikePattern("ARTELIER")
-            );
-        }
-
-        @Test
-        @DisplayName("Should remove accents from characters")
-        void shouldRemoveAccents() {
-            assertEquals(
-                    "%camion%",
-                    SearchTerms.toLikePattern("camión")
-            );
-        }
-
-        @Test
-        @DisplayName("Should remove multiple accents from a term")
-        void shouldRemoveMultipleAccents() {
-            assertEquals(
-                    "%diseno artesanal%",
-                    SearchTerms.toLikePattern("DISEÑO ARTESANÁL")
-            );
-        }
-
-        @Test
-        @DisplayName("Should preserve internal whitespace")
-        void shouldPreserveInternalWhitespace() {
-            assertEquals(
-                    "%arte hecho a mano%",
-                    SearchTerms.toLikePattern("  Arte Hecho A Mano  ")
-            );
-        }
-
-        @Test
-        @DisplayName("Should preserve punctuation that does not require escaping")
-        void shouldPreserveUnescapedPunctuation() {
-            assertEquals(
-                    "%hello, world.!-+%",
-                    SearchTerms.toLikePattern("Hello, World.!-+")
-            );
-        }
-
-        @Test
-        @DisplayName("Should preserve non-Latin characters")
-        void shouldPreserveNonLatinCharacters() {
-            assertEquals(
-                    "%東京%",
-                    SearchTerms.toLikePattern("東京")
-            );
+        @ParameterizedTest(name = "[{0}] -> null")
+        @NullSource
+        @ValueSource(strings = {"", " ", "   \t\n  "})
+        @DisplayName("null and blank input produce no pattern")
+        void noPattern(String raw) {
+            assertNull(SearchTerms.toLikePattern(raw));
         }
     }
 
     @Nested
-    @DisplayName("LIKE Wildcard Escaping")
-    class LikeWildcardEscapingTests {
+    @DisplayName("toLikePattern – normalization")
+    class Normalization {
 
-        @Test
-        @DisplayName("Should escape percent signs")
-        void shouldEscapePercentSigns() {
-            assertEquals(
-                    "%50\\%%",
-                    SearchTerms.toLikePattern("50%")
-            );
+        @ParameterizedTest(name = "\"{0}\" -> \"{1}\"")
+        @MethodSource(SOURCE + "normalizationCases")
+        @DisplayName("trims, lowercases, strips accents and wraps with %")
+        void normalizes(String raw, String expected) {
+            assertEquals(expected, SearchTerms.toLikePattern(raw));
         }
 
         @Test
-        @DisplayName("Should escape underscores")
-        void shouldEscapeUnderscores() {
-            assertEquals(
-                    "%product\\_name%",
-                    SearchTerms.toLikePattern("product_name")
-            );
+        @DisplayName("lowercasing does not depend on the JVM default locale (Turkish dotless i)")
+        void localeIndependent() {
+            Locale previous = Locale.getDefault();
+            try {
+                Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+                assertEquals("%title%", SearchTerms.toLikePattern("TITLE"));
+                assertEquals("%istanbul%", SearchTerms.toLikePattern("İSTANBUL"));
+            } finally {
+                Locale.setDefault(previous);
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("toLikePattern – wildcard escaping")
+    class Escaping {
+
+        @ParameterizedTest(name = "\"{0}\" -> \"{1}\"")
+        @MethodSource(SOURCE + "escapingCases")
+        @DisplayName("%, _ and the escape character are matched literally")
+        void escapes(String raw, String expected) {
+            assertEquals(expected, SearchTerms.toLikePattern(raw));
         }
 
         @Test
-        @DisplayName("Should escape backslashes")
-        void shouldEscapeBackslashes() {
-            assertEquals(
-                    "%folder\\\\name%",
-                    SearchTerms.toLikePattern("folder\\name")
-            );
-        }
-
-        @Test
-        @DisplayName("Should escape consecutive percent signs")
-        void shouldEscapeConsecutivePercentSigns() {
-            assertEquals(
-                    "%\\%\\%%",
-                    SearchTerms.toLikePattern("%%")
-            );
-        }
-
-        @Test
-        @DisplayName("Should escape consecutive underscores")
-        void shouldEscapeConsecutiveUnderscores() {
-            assertEquals(
-                    "%\\_\\_%",
-                    SearchTerms.toLikePattern("__")
-            );
-        }
-
-        @Test
-        @DisplayName("Should escape mixed SQL LIKE special characters")
-        void shouldEscapeMixedSpecialCharacters() {
-            assertEquals(
-                    "%a\\%b\\_c\\\\d%",
-                    SearchTerms.toLikePattern("a%b_c\\d")
-            );
-        }
-
-        @Test
-        @DisplayName("Should escape backslashes before escaping wildcard characters")
-        void shouldEscapeBackslashesBeforeWildcards() {
-            assertEquals(
-                    "%\\\\\\%\\\\\\_%",
-                    SearchTerms.toLikePattern("\\%\\_")
-            );
-        }
-
-        @Test
-        @DisplayName("Should escape special characters after normalization")
-        void shouldEscapeSpecialCharactersAfterNormalization() {
-            assertEquals(
-                    "%cancion\\_50\\%%",
-                    SearchTerms.toLikePattern("Canción_50%")
-            );
-        }
-
-        @Test
-        @DisplayName("Should expose the backslash escape character")
-        void shouldExposeBackslashEscapeCharacter() {
+        @DisplayName("the escape character is a single backslash")
+        void escapeCharacter() {
             assertEquals('\\', SearchTerms.ESCAPE);
         }
+
+        @Test
+        @DisplayName("the user can never add an unescaped wildcard inside the term")
+        void noUnescapedWildcardInside() {
+            String pattern = SearchTerms.toLikePattern("100%_%");
+
+            String inner = pattern.substring(1, pattern.length() - 1);
+            assertEquals("100\\%\\_\\%", inner);
+        }
     }
 
     @Nested
-    @DisplayName("Criteria Expression Normalization")
-    class CriteriaExpressionNormalizationTests {
+    @DisplayName("normalized(criteriaBuilder, expression)")
+    class CriteriaExpression {
 
         @Test
-        @DisplayName("Should create a lowercase expression before applying unaccent")
-        void shouldApplyLowercaseBeforeUnaccent() {
-            CriteriaBuilder criteriaBuilder = mock(CriteriaBuilder.class);
-            Expression<String> originalExpression = mock(Expression.class);
-            Expression<String> lowercaseExpression = mock(Expression.class);
-            Expression<String> normalizedExpression = mock(Expression.class);
+        @DisplayName("builds unaccent(lower(expression)) and nothing else")
+        @SuppressWarnings("unchecked")
+        void lowerThenUnaccent() {
+            CriteriaBuilder cb = mock(CriteriaBuilder.class);
+            Expression<String> original = mock(Expression.class);
+            Expression<String> lowered = mock(Expression.class);
+            Expression<String> unaccented = mock(Expression.class);
 
-            when(criteriaBuilder.lower(originalExpression))
-                    .thenReturn(lowercaseExpression);
+            when(cb.lower(original)).thenReturn(lowered);
+            when(cb.function("unaccent", String.class, lowered)).thenReturn(unaccented);
 
-            when(criteriaBuilder.function(
-                    "unaccent",
-                    String.class,
-                    lowercaseExpression
-            )).thenReturn(normalizedExpression);
+            Expression<String> result = SearchTerms.normalized(cb, original);
 
-            Expression<String> result = SearchTerms.normalized(
-                    criteriaBuilder,
-                    originalExpression
-            );
-
-            assertSame(normalizedExpression, result);
-
-            verify(criteriaBuilder).lower(originalExpression);
-            verify(criteriaBuilder).function(
-                    "unaccent",
-                    String.class,
-                    lowercaseExpression
-            );
-        }
-
-        @Test
-        @DisplayName("Should use the unaccent database function")
-        void shouldUseUnaccentDatabaseFunction() {
-            CriteriaBuilder criteriaBuilder = mock(CriteriaBuilder.class);
-            Expression<String> originalExpression = mock(Expression.class);
-            Expression<String> lowercaseExpression = mock(Expression.class);
-            Expression<String> normalizedExpression = mock(Expression.class);
-
-            when(criteriaBuilder.lower(originalExpression))
-                    .thenReturn(lowercaseExpression);
-
-            when(criteriaBuilder.function(
-                    "unaccent",
-                    String.class,
-                    lowercaseExpression
-            )).thenReturn(normalizedExpression);
-
-            SearchTerms.normalized(criteriaBuilder, originalExpression);
-
-            verify(criteriaBuilder).function(
-                    "unaccent",
-                    String.class,
-                    lowercaseExpression
-            );
+            assertSame(unaccented, result);
+            InOrder order = inOrder(cb);
+            order.verify(cb).lower(original);
+            order.verify(cb).function("unaccent", String.class, lowered);
+            verifyNoMoreInteractions(cb);
         }
     }
 }

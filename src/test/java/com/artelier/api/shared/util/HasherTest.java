@@ -72,10 +72,10 @@ class HasherTest {
     }
 
     @Test
-    @DisplayName("null data is rejected with NullPointerException")
+    @DisplayName("null data is rejected with IllegalArgumentException")
     void nullData() {
         assertThatThrownBy(() -> Hasher.hash("SHA-256", null, StandardCharsets.UTF_8))
-                .isInstanceOf(NullPointerException.class);
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

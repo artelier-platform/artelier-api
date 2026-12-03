@@ -1,26 +1,27 @@
 package com.artelier.api.payment.controller;
 
-import com.artelier.api.shared.config.SecurityConfig;
+import com.artelier.api.auth.security.UserPrincipal;
 import com.artelier.api.config.WithSecurity;
-import com.artelier.api.payment.dto.request.PaymentRequest;
-import com.artelier.api.payment.dto.request.PaymentWebhookRequest;
-import com.artelier.api.payment.dto.response.PaymentResponse;
-import com.artelier.api.user.entity.User;
-import com.artelier.api.order.enums.OrderStatus;
-import com.artelier.api.user.enums.Role;
-import com.artelier.api.user.enums.UserStatus;
-import com.artelier.api.shared.exception.ArtelierException;
-import com.artelier.api.order.exception.InvalidOrderStateException;
-import com.artelier.api.payment.exception.PaymentNotFoundException;
 import com.artelier.api.integration.wompi.dto.request.CardPaymentMethod;
 import com.artelier.api.integration.wompi.dto.request.NequiPaymentMethod;
 import com.artelier.api.integration.wompi.dto.request.PsePaymentMethod;
 import com.artelier.api.integration.wompi.dto.response.WompiFinancialInstitutionsResponse;
 import com.artelier.api.integration.wompi.enums.PaymentMethod;
 import com.artelier.api.integration.wompi.enums.PaymentStatus;
+import com.artelier.api.integration.wompi.exception.WompiException;
 import com.artelier.api.integration.wompi.service.WompiSignatureValidator;
-import com.artelier.api.auth.security.UserPrincipal;
+import com.artelier.api.order.enums.OrderStatus;
+import com.artelier.api.order.exception.InvalidOrderStateException;
+import com.artelier.api.payment.dto.request.PaymentRequest;
+import com.artelier.api.payment.dto.request.PaymentWebhookRequest;
+import com.artelier.api.payment.dto.response.PaymentResponse;
+import com.artelier.api.payment.exception.PaymentNotFoundException;
 import com.artelier.api.payment.service.PaymentService;
+import com.artelier.api.shared.config.SecurityConfig;
+import com.artelier.api.shared.exception.ArtelierException;
+import com.artelier.api.user.entity.User;
+import com.artelier.api.user.enums.Role;
+import com.artelier.api.user.enums.UserStatus;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -42,20 +43,12 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.ArgumentMatchers.same;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
  * Tests for {@link PaymentController} with the real {@link SecurityConfig} (filters enabled).
