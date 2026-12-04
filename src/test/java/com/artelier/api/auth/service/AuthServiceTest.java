@@ -12,6 +12,7 @@ import com.artelier.api.auth.enums.SessionRevocationReason;
 import com.artelier.api.user.enums.UserStatus;
 import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.user.mapper.UserMapper;
+import com.artelier.api.user.repository.UserEmailRepository;
 import com.artelier.api.user.repository.UserRepository;
 import com.artelier.api.auth.security.UserJwtService;
 import com.artelier.api.auth.service.impl.AuthServiceImpl;
@@ -39,6 +40,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -55,6 +57,7 @@ class AuthServiceTest {
     private static final long EXPIRATION_MS = 900_000L;
 
     @Mock private UserRepository userRepository;
+    @Mock private UserEmailRepository userEmailRepository;
     @Mock private UserEmailService userEmailService;
     @Mock private UserSessionService userSessionService;
     @Mock private UserJwtService UserJwtService;
@@ -115,6 +118,11 @@ class AuthServiceTest {
         when(userMapper.toProfileResponse(user)).thenReturn(profileOf(user));
     }
 
+    /** The repository lookup is case-insensitive; the test must not depend on how the service normalizes. */
+    private static String sameUsername(String expected) {
+        return argThat(actual -> expected.equalsIgnoreCase(actual));
+    }
+
     private static void assertStatus(Runnable action, HttpStatus expected) {
         assertThatThrownBy(action::run)
                 .isInstanceOfSatisfying(ArtelierException.class,
@@ -130,11 +138,9 @@ class AuthServiceTest {
     class Register {
 
         @Test
-        @DisplayName("creates a PENDING_VERIFICATION BUYER, adds the email and opens a session, in that order")
+        @DisplayName("creates a PENDING_VERIFICATION BUYER and adds the email, in that order; no session is opened")
         void createsUserEmailAndSession() {
             UUID userId = UUID.randomUUID();
-            UserSession session = UserSession.builder().id(UUID.randomUUID())
-                    .refreshTokenHash("hash").expiresAt(Instant.now().plusSeconds(3600)).build();
 
             when(userRepository.existsByUsernameIgnoreCase("Geronimo01")).thenReturn(false);
             when(passwordEncoder.encode(PASSWORD)).thenReturn("encoded");
@@ -143,10 +149,6 @@ class AuthServiceTest {
                 u.setId(userId);
                 return u;
             });
-            when(userSessionService.create(any(User.class)))
-                    .thenReturn(new IssuedSession(session, "refresh-1"));
-            when(UserJwtService.generateAccessToken(userId, session.getId(), Role.BUYER)).thenReturn("access-token");
-            when(UserJwtService.getAccessExpirationMs()).thenReturn(EXPIRATION_MS);
             when(userMapper.toProfileResponse(any(User.class)))
                     .thenAnswer(inv -> profileOf(inv.getArgument(0)));
 
@@ -166,11 +168,13 @@ class AuthServiceTest {
 
             assertThat(response).isEqualTo(profileOf(user));
 
-            // The FK needs the user first; the session needs the user too.
-            InOrder order = inOrder(userRepository, userEmailService, userSessionService);
+            // The email FK needs the user persisted first.
+            InOrder order = inOrder(userRepository, userEmailService);
             order.verify(userRepository).saveAndFlush(any(User.class));
             order.verify(userEmailService).addEmail(userId, "geronimo@example.com");
-            order.verify(userSessionService).create(user);
+
+            // Register returns the profile only; the client signs in afterwards.
+            verifyNoInteractions(userSessionService, UserJwtService);
         }
 
         @Test
@@ -237,7 +241,7 @@ class AuthServiceTest {
 
             // The attempts key is lowercase so MimiRandomS / mimirandoms share one bucket.
             when(loginAttemptService.tryConsume("geronimo01")).thenReturn(true);
-            when(userRepository.findByUsernameIgnoreCase("Geronimo01")).thenReturn(Optional.of(user));
+            when(userRepository.findByUsernameIgnoreCase(sameUsername("Geronimo01"))).thenReturn(Optional.of(user));
             when(passwordEncoder.matches(PASSWORD, "hashed")).thenReturn(true);
             when(userSessionService.create(user)).thenReturn(issued);
             stubTokens(user, issued);
@@ -303,7 +307,7 @@ class AuthServiceTest {
         void wrongPassword() {
             User user = userWithStatus(UserStatus.ACTIVE);
             when(loginAttemptService.tryConsume("geronimo01")).thenReturn(true);
-            when(userRepository.findByUsernameIgnoreCase("Geronimo01")).thenReturn(Optional.of(user));
+            when(userRepository.findByUsernameIgnoreCase(sameUsername("Geronimo01"))).thenReturn(Optional.of(user));
             when(passwordEncoder.matches("wrong-password", "hashed")).thenReturn(false);
 
             assertStatus(() -> authService.login(new LoginRequest("Geronimo01", "wrong-password")),
@@ -318,7 +322,7 @@ class AuthServiceTest {
         void suspendedWithCorrectPassword() {
             User user = userWithStatus(UserStatus.SUSPENDED);
             when(loginAttemptService.tryConsume("geronimo01")).thenReturn(true);
-            when(userRepository.findByUsernameIgnoreCase("Geronimo01")).thenReturn(Optional.of(user));
+            when(userRepository.findByUsernameIgnoreCase(sameUsername("Geronimo01"))).thenReturn(Optional.of(user));
             when(passwordEncoder.matches(PASSWORD, "hashed")).thenReturn(true);
 
             assertStatus(() -> authService.login(new LoginRequest("Geronimo01", PASSWORD)),
@@ -332,7 +336,7 @@ class AuthServiceTest {
         void suspendedWithWrongPassword() {
             User user = userWithStatus(UserStatus.SUSPENDED);
             when(loginAttemptService.tryConsume("geronimo01")).thenReturn(true);
-            when(userRepository.findByUsernameIgnoreCase("Geronimo01")).thenReturn(Optional.of(user));
+            when(userRepository.findByUsernameIgnoreCase(sameUsername("Geronimo01"))).thenReturn(Optional.of(user));
             when(passwordEncoder.matches("wrong-password", "hashed")).thenReturn(false);
 
             assertStatus(() -> authService.login(new LoginRequest("Geronimo01", "wrong-password")),
@@ -340,12 +344,12 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("400 – rate limit exceeded: nothing else is touched")
+        @DisplayName("429 – rate limit exceeded: nothing else is touched")
         void rateLimited() {
             when(loginAttemptService.tryConsume("geronimo01")).thenReturn(false);
 
             assertStatus(() -> authService.login(new LoginRequest("Geronimo01", PASSWORD)),
-                    HttpStatus.BAD_REQUEST);
+                    HttpStatus.TOO_MANY_REQUESTS);
 
             verifyNoInteractions(userRepository, userEmailService, passwordEncoder,
                     userSessionService, UserJwtService);
