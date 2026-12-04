@@ -1,12 +1,15 @@
 package com.artelier.api.user.service;
 
 import com.artelier.api.shared.exception.ArtelierException;
+import com.artelier.api.shared.exception.InvalidPaginationException;
+import com.artelier.api.shared.exception.NullArgumentException;
 import com.artelier.api.user.dto.request.UpdateUserProfileRequest;
 import com.artelier.api.user.dto.response.UserProfileResponse;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.enums.Role;
 import com.artelier.api.user.enums.UserStatus;
 import com.artelier.api.user.exception.UserNotFoundException;
+import com.artelier.api.user.exception.UserSuspendedException;
 import com.artelier.api.user.mapper.UserMapper;
 import com.artelier.api.user.repository.UserRepository;
 import com.artelier.api.user.service.impl.UserServiceImpl;
@@ -47,13 +50,16 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Contract tests for UserService. They assert observable behaviour (state of the
- * entity, what the caller receives, what must NOT happen), not how the
- * implementation gets there. Lenient stubs on purpose: the order of internal
- * checks is the implementer's call.
+ * Contract tests for {@link UserService}.
  *
- * Persistence of the mutated entity (dirty checking / @Transactional) cannot be
- * proven with mocks: it belongs to a @DataJpaTest, not to this class.
+ * <p>They assert observable behaviour (state of the entity, what the caller
+ * receives, what must NOT happen), not how the implementation gets there.
+ * Lenient stubs on purpose: the order of internal checks is the implementer's
+ * call.</p>
+ *
+ * <p>Persistence of the mutated entity (dirty checking / {@code @Transactional})
+ * cannot be proven with mocks: it belongs to a {@code @DataJpaTest}, not to this
+ * class.</p>
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -182,6 +188,7 @@ class UserServiceTest {
         @DisplayName("null userId is a caller error, not a lookup")
         void nullId() {
             assertThatThrownBy(() -> userService.getProfile(null))
+                    .isInstanceOf(NullArgumentException.class) // ← era IllegalArgumentException
                     .isInstanceOf(IllegalArgumentException.class);
 
             verifyNoInteractions(userRepository, userMapper);
@@ -266,10 +273,12 @@ class UserServiceTest {
         void suspendedAccountIsRejected() {
             User user = givenUser(UserStatus.SUSPENDED);
 
-            thrown(ArtelierException.class, HttpStatus.FORBIDDEN, () ->
+            // El servicio lanza UserSuspendedException (subclase de ArtelierException → 403).
+            UserSuspendedException ex = thrown(UserSuspendedException.class, HttpStatus.FORBIDDEN, () ->
                     userService.updateProfile(user.getId(),
                             new UpdateUserProfileRequest("Nuevo", "Apellido", "https://img.test/p.jpg")));
 
+            assertThat(ex.getUserId()).isEqualTo(user.getId());
             assertThat(user.getFirstName()).isEqualTo(BASE_FIRST);
             assertThat(user.getLastName()).isEqualTo(BASE_LAST);
             assertThat(user.getProfileImageUrl()).isEqualTo(BASE_URL);
@@ -296,11 +305,16 @@ class UserServiceTest {
 
             assertThatThrownBy(() -> userService.updateProfile(null,
                     new UpdateUserProfileRequest("Nuevo", null, null)))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(NullArgumentException.class)     // ← añadido
+                    .isInstanceOf(IllegalArgumentException.class); // ← se mantiene
             assertThatThrownBy(() -> userService.updateProfile(user.getId(), null))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(NullArgumentException.class)     // ← añadido
+                    .isInstanceOf(IllegalArgumentException.class); // ← se mantiene
 
+            // Nada se mutó: el fallo fue antes de tocar la entidad.
             assertThat(user.getFirstName()).isEqualTo(BASE_FIRST);
+            assertThat(user.getLastName()).isEqualTo(BASE_LAST);
+            assertThat(user.getProfileImageUrl()).isEqualTo(BASE_URL);
         }
     }
 
@@ -361,7 +375,8 @@ class UserServiceTest {
         @DisplayName("null userId is a caller error")
         void nullId() {
             assertThatThrownBy(() -> userService.suspend(null))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(NullArgumentException.class)     // ← añadido
+                    .isInstanceOf(IllegalArgumentException.class); // ← se mantiene
             verifyNoInteractions(userRepository);
         }
     }
@@ -422,7 +437,8 @@ class UserServiceTest {
         @DisplayName("null userId is a caller error")
         void nullId() {
             assertThatThrownBy(() -> userService.activate(null))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(NullArgumentException.class)     // ← añadido
+                    .isInstanceOf(IllegalArgumentException.class); // ← se mantiene
             verifyNoInteractions(userRepository);
         }
     }
@@ -436,20 +452,20 @@ class UserServiceTest {
     class ListUsers {
 
         @Test
-        @DisplayName("negative page is a caller error (IllegalArgumentException), repository never hit")
+        @DisplayName("negative page is rejected (InvalidPaginationException), repository never hit")
         void negativePageIsRejected() {
             assertThatThrownBy(() -> userService.listUsers(-1, 10))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(InvalidPaginationException.class);
 
             verifyNoInteractions(userRepository, userMapper);
         }
 
         @ParameterizedTest(name = "size {0} is rejected")
         @ValueSource(ints = {0, -1, 101, Integer.MAX_VALUE})
-        @DisplayName("size outside 1..100 is a caller error (IllegalArgumentException)")
+        @DisplayName("size outside 1..100 is rejected (InvalidPaginationException)")
         void invalidSizeIsRejected(int size) {
             assertThatThrownBy(() -> userService.listUsers(0, size))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(InvalidPaginationException.class);
 
             verifyNoInteractions(userRepository, userMapper);
         }

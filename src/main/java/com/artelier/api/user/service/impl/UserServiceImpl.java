@@ -1,15 +1,26 @@
 package com.artelier.api.user.service.impl;
 
+import com.artelier.api.shared.exception.ArtelierException;
+import com.artelier.api.shared.exception.InvalidPaginationException;
 import com.artelier.api.user.dto.request.UpdateUserProfileRequest;
 import com.artelier.api.user.dto.response.UserProfileResponse;
+import com.artelier.api.user.entity.User;
+import com.artelier.api.user.enums.UserStatus;
+import com.artelier.api.user.exception.UserNotFoundException;
+import com.artelier.api.user.exception.UserSuspendedException;
 import com.artelier.api.user.mapper.UserMapper;
 import com.artelier.api.user.repository.UserRepository;
 import com.artelier.api.user.service.UserService;
+import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
+import java.util.Objects;
 import java.util.UUID;
+
+import static com.artelier.api.shared.util.Arguments.requireNonNull;
 
 /**
  * Default implementation of {@link UserService}.
@@ -66,15 +77,14 @@ public class UserServiceImpl implements UserService {
      * @throws com.artelier.api.user.exception.UserNotFoundException if no user
      *         exists with the given {@code userId}
      */
+    @Transactional
     @Override
     public void suspend(UUID userId) {
-        // TODO: load the user via userRepository.findById(userId)
-        //       orElseThrow(() -> new UserNotFoundException(userId));
-        // TODO: enforce legal status transition (e.g. only ACTIVE -> SUSPENDED,
-        //       or treat already-SUSPENDED as a no-op for idempotency);
-        // TODO: user.setStatus(UserStatus.SUSPENDED) and persist;
-        // TODO: annotate with @Transactional.
-        throw new UnsupportedOperationException("TODO");
+        requireNonNull(userId, "userId");
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException(userId));
+        user.setStatus(UserStatus.SUSPENDED);
+        userRepository.save(user);
     }
 
     /**
@@ -92,12 +102,11 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     public void activate(UUID userId) {
-        // TODO: load the user orElseThrow UserNotFoundException(userId);
-        // TODO: enforce legal status transition (e.g. SUSPENDED -> ACTIVE,
-        //       or treat already-ACTIVE as a no-op);
-        // TODO: user.setStatus(UserStatus.ACTIVE) and persist;
-        // TODO: annotate with @Transactional.
-        throw new UnsupportedOperationException("TODO");
+        requireNonNull(userId, "userId");
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException(userId));
+        user.setStatus(UserStatus.ACTIVE);
+        userRepository.save(user);
     }
 
     /**
@@ -114,10 +123,11 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     public Page<UserProfileResponse> listUsers(int page, int size) {
-        // TODO: build a Pageable (PageRequest.of(page, size, sort)) — validate
-        //       page >= 0 and size > 0;
-        // TODO: userRepository.findAll(pageable).map(userMapper::toResponse);
-        throw new UnsupportedOperationException("TODO");
+        if (page < 0 || size <= 0 || size > 100) {
+            throw new InvalidPaginationException(page, size);
+        }
+
+        return userRepository.findAll(PageRequest.of(page, size)).map(userMapper::toProfileResponse);
     }
 
     /**
@@ -134,10 +144,10 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     public UserProfileResponse getProfile(UUID userId) {
-        // TODO: userRepository.findById(userId)
-        //       .map(userMapper::toResponse)
-        //       .orElseThrow(() -> new UserNotFoundException(userId));
-        throw new UnsupportedOperationException("TODO");
+        requireNonNull(userId, "userId");
+        return userRepository.findById(userId)
+                .map(userMapper::toProfileResponse)
+                .orElseThrow(() -> new UserNotFoundException(userId));
     }
 
     /**
@@ -157,13 +167,23 @@ public class UserServiceImpl implements UserService {
      * @throws com.artelier.api.user.exception.UserNotFoundException if no user
      *         exists with the given {@code userId}
      */
-    @Override
-    public UserProfileResponse updateProfile(UUID userId, UpdateUserProfileRequest request) {
-        // TODO: load the user orElseThrow UserNotFoundException(userId);
-        // TODO: apply only non-null fields from request onto the entity;
-        // TODO: enforce business invariants (uniqueness, allowed values, ...);
-        // TODO: persist and return userMapper.toResponse(user);
-        // TODO: annotate with @Transactional.
-        throw new UnsupportedOperationException("TODO");
-    }
+     @Transactional
+     @Override
+     public UserProfileResponse updateProfile(UUID userId, UpdateUserProfileRequest request) {
+     requireNonNull(userId, "userId");
+     requireNonNull(request, "UpdateUserProfileRequest");
+
+     User user = userRepository.findById(userId)
+     .orElseThrow(() -> new UserNotFoundException(userId));
+
+     if (user.getStatus() == UserStatus.SUSPENDED) throw new UserSuspendedException(userId);
+
+     user.setFirstName(request.firstName() != null ? request.firstName() : user.getFirstName());
+     user.setLastName(request.lastName() != null ? request.lastName() : user.getLastName());
+     user.setProfileImageUrl(request.profileImageUrl() != null
+     ? request.profileImageUrl() : user.getProfileImageUrl());
+
+     userRepository.save(user);
+     return userMapper.toProfileResponse(user);
+     }
 }
