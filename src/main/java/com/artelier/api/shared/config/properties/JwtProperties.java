@@ -39,6 +39,21 @@ import org.springframework.validation.annotation.Validated;
 public class JwtProperties {
 
     /**
+     * Issuer identifier embedded in issued tokens and used as base URL
+     * when building absolute links (e.g. email verification links).
+     *
+     * <p>Expected to be an absolute URL with no trailing slash (e.g.
+     * {@code https://app.artelier.com}). The verification link is built
+     * by concatenating this value with {@link AppProperties.Mail#getVerificationPath()}
+     * without inserting a separator, so a trailing slash here would
+     * produce a double slash in the resulting URL. No validation enforces
+     * this convention; it is documented because it is easy to break
+     * silently.</p>
+     */
+    @NotBlank
+    private String issuer;
+
+    /**
      * Symmetric secret used to sign and verify JWTs. Must be kept out of source
      * control and provided via environment variables in every environment.
      *

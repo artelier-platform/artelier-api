@@ -337,7 +337,7 @@ public class BannerServiceImpl implements BannerService {
      */
     private Banner findBanner(UUID bannerId) {
         return bannerRepository.findById(bannerId)
-                .orElseThrow(() -> new BannerNotFoundException(bannerId));
+                .orElseThrow(() -> BannerNotFoundException.byId(bannerId));
     }
 
     /**
@@ -348,7 +348,7 @@ public class BannerServiceImpl implements BannerService {
      */
     private Banner findBannerForUpdate(UUID bannerId) {
         return bannerRepository.findByIdForUpdate(bannerId)
-                .orElseThrow(() -> new BannerNotFoundException(bannerId));
+                .orElseThrow(() -> BannerNotFoundException.byId(bannerId));
     }
 
     /**
@@ -359,7 +359,7 @@ public class BannerServiceImpl implements BannerService {
         return items.stream()
                 .filter(candidate -> Objects.equals(candidate.getId(), itemId))
                 .findFirst()
-                .orElseThrow(() -> new BannerItemNotFoundException(bannerId, itemId));
+                .orElseThrow(() -> BannerItemNotFoundException.of(bannerId, itemId));
     }
 
     /**
@@ -388,7 +388,7 @@ public class BannerServiceImpl implements BannerService {
      */
     private void validateMoveOrder(int order, int totalItems) {
         if (order < 1 || order > totalItems) {
-            throw new BannerItemOrderOutOfRangeException(order, totalItems);
+            throw BannerItemOrderOutOfRangeException.of(order, totalItems);
         }
     }
 
@@ -400,7 +400,7 @@ public class BannerServiceImpl implements BannerService {
      */
     private void validateInsertionOrder(int order, int totalItems) {
         if (order < 1 || order > totalItems + 1) {
-            throw new BannerItemOrderOutOfRangeException(order, totalItems + 1);
+            throw BannerItemOrderOutOfRangeException.of(order, totalItems + 1);
         }
     }
 

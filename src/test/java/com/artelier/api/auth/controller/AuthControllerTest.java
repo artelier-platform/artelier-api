@@ -161,7 +161,7 @@ class AuthControllerTest {
         @DisplayName("403 – suspended account")
         void suspendedAccount() throws Exception {
             given(authService.login(any(LoginRequest.class)))
-                    .willThrow(new UserSuspendedException(USER_ID));
+                    .willThrow(UserSuspendedException.of(USER_ID));
 
             mockMvc.perform(post("/auth/login")
                             .contentType(MediaType.APPLICATION_JSON)
@@ -237,7 +237,7 @@ class AuthControllerTest {
         @DisplayName("409 – username or email already in use")
         void conflict() throws Exception {
             given(authService.register(any(RegisterRequest.class)))
-                    .willThrow(new UsernameAlreadyTakenException("Geronimo01"));
+                    .willThrow(UsernameAlreadyTakenException.of("Geronimo01"));
 
             mockMvc.perform(post("/auth/register")
                             .contentType(MediaType.APPLICATION_JSON)
@@ -310,7 +310,7 @@ class AuthControllerTest {
         @DisplayName("403 – suspended account cannot refresh")
         void suspended() throws Exception {
             given(authService.refresh(anyString()))
-                    .willThrow(new UserSuspendedException(USER_ID));
+                    .willThrow(UserSuspendedException.of(USER_ID));
 
             mockMvc.perform(post("/auth/refresh")
                             .contentType(MediaType.APPLICATION_JSON)

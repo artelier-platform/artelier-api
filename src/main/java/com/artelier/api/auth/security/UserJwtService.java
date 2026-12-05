@@ -96,7 +96,7 @@ public class UserJwtService {
      * and {@link AppProperties}, and initializes the underlying token parser.
      *
      * <p>The signing secret, key id, and per-purpose lifetimes are sourced from
-     * {@link JwtProperties}. The issuer is sourced from {@link AppProperties}
+     * {@link JwtProperties}. The issuer is sourced from {@link JwtProperties}
      * because it is shared across the application (not exclusive to JWT) and
      * therefore has a single source of truth there.</p>
      *
@@ -107,13 +107,11 @@ public class UserJwtService {
      * is passed as a nominal value.</p>
      *
      * @param jwt           the strongly-typed JWT configuration bean; must not be {@code null}
-     * @param appProperties the application-level configuration providing the issuer;
-     *                      must not be {@code null}
      */
-    public UserJwtService(JwtProperties jwt, AppProperties appProperties) {
+    public UserJwtService(JwtProperties jwt) {
         this.secret = jwt.getSecret();
         this.keyId = jwt.getKeyId();
-        this.issuer = appProperties.getJwt().getIssuer();   // ← issuer desde AppProperties
+        this.issuer = jwt.getIssuer();
 
         this.accessExpirationMs = jwt.getAccessExpirationMs();
         this.refreshExpirationMs = jwt.getRefreshExpirationMs();

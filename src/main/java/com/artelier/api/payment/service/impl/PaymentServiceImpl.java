@@ -126,10 +126,10 @@ public class PaymentServiceImpl implements PaymentService {
      */
     private PaymentResponse createNewPaymentAttempt(UUID orderId, PaymentRequest request, String clientIp) {
         Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new OrderNotFoundException(orderId));
+                .orElseThrow(() -> OrderNotFoundException.byId(orderId));
 
         if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
-            throw new InvalidOrderStateException(order.getStatus());
+            throw InvalidOrderStateException.forPayment(order.getStatus());
         }
 
         String reference = REFERENCE_PREFIX + orderId + "-" + System.currentTimeMillis();
@@ -140,7 +140,7 @@ public class PaymentServiceImpl implements PaymentService {
 
         String customerEmail = order.getUser().getPrimaryEmail()
                 .filter(email -> !email.isBlank())
-                .orElseThrow(() -> new OrderMissingPrimaryEmailException(
+                .orElseThrow(() -> OrderMissingPrimaryEmailException.forOrderAndUser(
                         orderId,
                         order.getUser().getId()
                 ));
@@ -270,7 +270,7 @@ public class PaymentServiceImpl implements PaymentService {
         var tx = request.data().transaction();
 
         Payment payment = paymentRepository.findByReference(tx.reference())
-                .orElseThrow(() -> new PaymentNotFoundException(tx.reference()));
+                .orElseThrow(() -> PaymentNotFoundException.byReference(tx.reference()));
 
         if (isFinalStatus(payment.getStatus())) {
             log.info("Webhook ignored — payment {} already {}", payment.getId(), payment.getStatus());
@@ -279,7 +279,7 @@ public class PaymentServiceImpl implements PaymentService {
 
         Order order = payment.getOrder();
         if (order.getStatus() != OrderStatus.PROCESSING) {
-            throw new InvalidOrderStateException(order.getStatus());
+            throw InvalidOrderStateException.forPayment(order.getStatus());
         }
 
         payment.setWompiTransactionId(tx.id());
@@ -322,7 +322,7 @@ public class PaymentServiceImpl implements PaymentService {
 
         return paymentRepository.findByOrderId(orderId)
                 .map(paymentMapper::toResponse)
-                .orElseThrow(() -> new PaymentNotFoundException(orderId));
+                .orElseThrow(() -> PaymentNotFoundException.byOrderId(orderId));
     }
 
     /**

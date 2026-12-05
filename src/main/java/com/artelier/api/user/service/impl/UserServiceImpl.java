@@ -1,6 +1,5 @@
 package com.artelier.api.user.service.impl;
 
-import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.shared.exception.InvalidPaginationException;
 import com.artelier.api.user.dto.request.UpdateUserProfileRequest;
 import com.artelier.api.user.dto.response.UserProfileResponse;
@@ -17,7 +16,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
-import java.util.Objects;
 import java.util.UUID;
 
 import static com.artelier.api.shared.util.Arguments.requireNonNull;
@@ -25,7 +23,7 @@ import static com.artelier.api.shared.util.Arguments.requireNonNull;
 /**
  * Default implementation of {@link UserService}.
  *
- * <p>Exposes administrative and self-service operations over {@link com.artelier.api.user.entity.User}
+ * <p>Exposes administrative and self-service operations over {@link User}
  * accounts: lifecycle transitions ({@link #suspend(UUID)}, {@link #activate(UUID)}),
  * paginated listing, and profile retrieval/update.</p>
  *
@@ -36,7 +34,7 @@ import static com.artelier.api.shared.util.Arguments.requireNonNull;
  * <p>Expected cross-cutting behavior once implemented:</p>
  * <ul>
  *   <li>Methods that load a user by {@code userId} throw
- *       {@link com.artelier.api.user.exception.UserNotFoundException} when no user
+ *       {@link UserNotFoundException} when no user
  *       exists with that identifier.</li>
  *   <li>Mutating methods ({@link #suspend(UUID)}, {@link #activate(UUID)},
  *       {@link #updateProfile(UUID, UpdateUserProfileRequest)}) are expected to be
@@ -47,7 +45,7 @@ import static com.artelier.api.shared.util.Arguments.requireNonNull;
  * </ul>
  *
  * @see UserService
- * @see com.artelier.api.user.entity.User
+ * @see User
  * @see UserMapper
  */
 @AllArgsConstructor
@@ -64,6 +62,7 @@ public class UserServiceImpl implements UserService {
      */
     private final UserMapper userMapper;
 
+    private final String userIdNotNullParameter = "User ID";
 
     /**
      * Suspends the account identified by {@code userId}.
@@ -74,15 +73,15 @@ public class UserServiceImpl implements UserService {
      * (suspending an already-suspended user must not fail) and transactional.</p>
      *
      * @param userId the identifier of the user to suspend; must not be {@code null}
-     * @throws com.artelier.api.user.exception.UserNotFoundException if no user
+     * @throws UserNotFoundException if no user
      *         exists with the given {@code userId}
      */
     @Transactional
     @Override
     public void suspend(UUID userId) {
-        requireNonNull(userId, "userId");
+        requireNonNull(userId, userIdNotNullParameter);
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFoundException(userId));
+                .orElseThrow(() -> UserNotFoundException.of(userId));
         user.setStatus(UserStatus.SUSPENDED);
         userRepository.save(user);
     }
@@ -97,14 +96,14 @@ public class UserServiceImpl implements UserService {
      * must not fail) and transactional.</p>
      *
      * @param userId the identifier of the user to activate; must not be {@code null}
-     * @throws com.artelier.api.user.exception.UserNotFoundException if no user
+     * @throws UserNotFoundException if no user
      *         exists with the given {@code userId}
      */
     @Override
     public void activate(UUID userId) {
-        requireNonNull(userId, "userId");
+        requireNonNull(userId, userIdNotNullParameter);
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFoundException(userId));
+                .orElseThrow(() -> UserNotFoundException.of(userId));
         user.setStatus(UserStatus.ACTIVE);
         userRepository.save(user);
     }
@@ -124,7 +123,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public Page<UserProfileResponse> listUsers(int page, int size) {
         if (page < 0 || size <= 0 || size > 100) {
-            throw new InvalidPaginationException(page, size);
+            throw InvalidPaginationException.of(page, size);
         }
 
         return userRepository.findAll(PageRequest.of(page, size)).map(userMapper::toProfileResponse);
@@ -139,15 +138,15 @@ public class UserServiceImpl implements UserService {
      * @param userId the identifier of the user whose profile is requested; must
      *               not be {@code null}
      * @return the user's profile; never {@code null}
-     * @throws com.artelier.api.user.exception.UserNotFoundException if no user
+     * @throws UserNotFoundException if no user
      *         exists with the given {@code userId}
      */
     @Override
     public UserProfileResponse getProfile(UUID userId) {
-        requireNonNull(userId, "userId");
+        requireNonNull(userId, userIdNotNullParameter);
         return userRepository.findById(userId)
                 .map(userMapper::toProfileResponse)
-                .orElseThrow(() -> new UserNotFoundException(userId));
+                .orElseThrow(() -> UserNotFoundException.of(userId));
     }
 
     /**
@@ -164,19 +163,20 @@ public class UserServiceImpl implements UserService {
      * @param userId  the identifier of the user to update; must not be {@code null}
      * @param request the partial update payload; must not be {@code null}
      * @return the user's profile after the update; never {@code null}
-     * @throws com.artelier.api.user.exception.UserNotFoundException if no user
+     * @throws UserNotFoundException if no user
      *         exists with the given {@code userId}
      */
      @Transactional
      @Override
      public UserProfileResponse updateProfile(UUID userId, UpdateUserProfileRequest request) {
-     requireNonNull(userId, "userId");
-     requireNonNull(request, "UpdateUserProfileRequest");
+     requireNonNull(userId, userIdNotNullParameter);
+         String updateUserProfileRequestNullParameter = "Update User Profile Request";
+         requireNonNull(request, updateUserProfileRequestNullParameter);
 
      User user = userRepository.findById(userId)
-     .orElseThrow(() -> new UserNotFoundException(userId));
+     .orElseThrow(() -> UserNotFoundException.of(userId));
 
-     if (user.getStatus() == UserStatus.SUSPENDED) throw new UserSuspendedException(userId);
+     if (user.getStatus() == UserStatus.SUSPENDED) throw UserSuspendedException.of(userId);
 
      user.setFirstName(request.firstName() != null ? request.firstName() : user.getFirstName());
      user.setLastName(request.lastName() != null ? request.lastName() : user.getLastName());

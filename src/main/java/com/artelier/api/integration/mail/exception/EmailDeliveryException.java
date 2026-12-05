@@ -1,6 +1,7 @@
 package com.artelier.api.integration.mail.exception;
 
 import com.artelier.api.shared.exception.ArtelierException;
+import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -26,43 +27,47 @@ import org.springframework.http.HttpStatus;
  * recipient address with a 4xx), a more specific, non-retryable subclass
  * should be thrown instead so that the retry budget is not wasted.</p>
  */
+@Getter
 public class EmailDeliveryException extends ArtelierException {
 
     private static final String DEFAULT_MESSAGE = "The email could not be sent";
 
     /**
-     * Constructs a new {@code EmailDeliveryException} with a default,
-     * user-facing message and the given underlying cause.
-     *
-     * <p>Prefer this constructor when the cause already carries enough
-     * diagnostic detail (e.g. a {@code FeignException} with status and body)
-     * and the message is meant to be surfaced to end users as-is.</p>
+     * Creates an {@code EmailDeliveryException} with the default user-facing
+     * message and the given underlying cause.
      *
      * @param cause the underlying exception that triggered this error; must
-     *              not be {@code null}, as it is the primary source of
-     *              diagnostic information for this exception
+     *              not be {@code null}
+     * @return a new {@code EmailDeliveryException} with HTTP 502
      */
-    public EmailDeliveryException(Throwable cause) {
-        super(DEFAULT_MESSAGE, HttpStatus.BAD_GATEWAY, cause);
+    public static EmailDeliveryException of(Throwable cause) {
+        return new EmailDeliveryException(DEFAULT_MESSAGE, cause);
     }
 
     /**
-     * Constructs a new {@code EmailDeliveryException} with the specified
-     * detail message and underlying cause.
+     * Creates an {@code EmailDeliveryException} with the specified detail
+     * message and underlying cause.
      *
-     * <p>Use this constructor when the call site can provide context that the
-     * cause alone does not convey (e.g. the kind of email being sent, the
-     * recipient, or the operation that triggered the send). The message is
-     * intended for logs and diagnostics; it should not leak secrets or
-     * internal identifiers beyond what the global handler is willing to
-     * expose.</p>
+     * @param message the detail message explaining the reason for the
+     *                exception; should be concise and safe to log
+     * @param cause   the underlying exception that triggered this error; must
+     *                not be {@code null}
+     * @return a new {@code EmailDeliveryException} with HTTP 502
+     */
+    public static EmailDeliveryException of(String message, Throwable cause) {
+        return new EmailDeliveryException(message, cause);
+    }
+
+    /**
+     * Creates a new {@code EmailDeliveryException} with the specified detail
+     * message and underlying cause.
      *
      * @param message the detail message explaining the reason for the
      *                exception; should be concise and safe to log
      * @param cause   the underlying exception that triggered this error; must
      *                not be {@code null}
      */
-    public EmailDeliveryException(String message, Throwable cause) {
+    private EmailDeliveryException(String message, Throwable cause) {
         super(message, HttpStatus.BAD_GATEWAY, cause);
     }
 }

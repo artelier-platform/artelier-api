@@ -281,6 +281,119 @@ public class UserEmailController {
     }
 
     // =========================================================
+    // RESEND VERIFICATION EMAIL
+    // =========================================================
+
+    /**
+     * Resends the verification email for an unverified address owned by the
+     * authenticated user.
+     *
+     * <p>Ownership is enforced by resolving the target through
+     * {@code emailId} together with the authenticated {@code userId}; a
+     * mismatched pair is reported as {@code 404} rather than succeeding, so the
+     * caller cannot probe for other users' email identifiers.</p>
+     *
+     * <p>Only <strong>unverified</strong> addresses can be re-verified. Calling
+     * this endpoint on an already-verified address is a no-op that returns
+     * {@code 200} with the current state, mirroring the idempotency of
+     * {@link #verifyEmail(String)}.</p>
+     *
+     * <p>Each call issues a <strong>fresh</strong> token (claim
+     * {@code purpose=email_verify}) whose lifetime is independent of the
+     * access-token lifetime, so expired or lost links can be recovered by
+     * simply requesting a new one. A per-address rate limit
+     * ({@link UserEmailService#RESEND_MIN_INTERVAL}) protects the mail provider
+     * and the recipient from abuse; violating it yields {@code 429}.</p>
+     *
+     * @param principal the authenticated user; injected by Spring Security
+     * @param emailId   the identifier of the unverified email to re-verify
+     * @return {@code 200 OK} with the email record (still unverified) and a
+     *         {@code Retry-After} hint derived from the rate-limit window
+     */
+    @Operation(
+            summary = "Resend verification email",
+            description = """
+                    Issues a new verification token and queues a new verification
+                    email for an **unverified** address owned by the authenticated
+                    user.
+
+                    ## Behavior
+
+                    - Ownership is enforced by `emailId` + authenticated `userId`;
+                      a mismatch returns `404`, never a successful resend.
+                    - Only unverified addresses can be re-verified. Resending for
+                      an already-verified address is a no-op (`200`).
+                    - A **fresh** token is issued on every call, with
+                      `purpose=email_verify` and an expiry independent of the
+                      access token, so expired links can be recovered.
+                    - Rate limited per address to one request every
+                      `UserEmailService.RESEND_MIN_INTERVAL` (default 60s).
+
+                    ## Errors
+
+                    - `404 Not Found` — no email with that `emailId` belongs to
+                      the authenticated user.
+                    - `429 Too Many Requests` — a verification email was requested
+                      too recently; see the `Retry-After` header.
+                    """,
+            security = @SecurityRequirement(name = "bearerAuth")
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "Verification email queued",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = AppResponse.class),
+                    examples = @ExampleObject(
+                            value = """
+                                    {
+                                      "success": true,
+                                      "message": "Verification email queued",
+                                      "data": {
+                                        "id": "550e8400-e29b-41d4-a716-446655440000",
+                                        "email": "secondary@example.com",
+                                        "isPrimary": false,
+                                        "isVerified": false,
+                                        "verifiedAt": null,
+                                        "createdAt": "2026-11-05T18:00:00Z"
+                                      }
+                                    }
+                                    """
+                    )
+            )
+    )
+    @ApiResponse(responseCode = "401", description = DESC_UNAUTHORIZED)
+    @ApiResponse(responseCode = "404", description = DESC_NOT_FOUND)
+    @ApiResponse(responseCode = "429", description = "Too many requests: wait before requesting another verification email")
+    @ApiResponse(responseCode = "500", description = DESC_SERVER_ERROR)
+    @PostMapping(
+            value = "/emails/{emailId}/resend",
+            produces = MediaType.APPLICATION_JSON_VALUE
+    )
+    public ResponseEntity<AppResponse<UserEmailResponse>> resend(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @Parameter(
+                    description = "Identifier of the unverified email to re-verify",
+                    required = true,
+                    example = "550e8400-e29b-41d4-a716-446655440000"
+            )
+            @PathVariable UUID emailId
+    ) {
+
+        UUID userId = principal.getUser().getId();
+
+        UserEmailResponse response =
+                userEmailService.resendVerificationEmail(userId, emailId);
+
+        return ResponseEntity.ok(
+                AppResponse.success(
+                        "Verification email queued",
+                        response
+                )
+        );
+    }
+
+    // =========================================================
     // SET PRIMARY EMAIL
     // =========================================================
 
@@ -435,31 +548,5 @@ public class UserEmailController {
         userEmailService.removeEmail(userId, emailId);
 
         return ResponseEntity.noContent().build();
-    }
-
-    @Operation(
-            summary = "Resend verification email",
-            description = """
-                Queues a new verification email for an unverified address of the
-                authenticated user. Limited to one request per address every 60 seconds.
-
-                - `404` — the email does not belong to the user.
-                - `429` — a verification email was requested too recently.
-                """,
-            security = @SecurityRequirement(name = "bearerAuth")
-    )
-    @ApiResponse(responseCode = "202", description = "Verification email queued")
-    @ApiResponse(responseCode = "404", description = DESC_NOT_FOUND)
-    @ApiResponse(responseCode = "429", description = "Too many requests")
-    @PostMapping(value = "/emails/{emailId}/verification", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<AppResponse<Void>> resendVerification(
-            @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable UUID emailId
-    ) {
-        userEmailService.resendVerification(principal.getUser().getId(), emailId);
-
-        return ResponseEntity.accepted().body(
-                AppResponse.success("Verification email queued", null)
-        );
     }
 }

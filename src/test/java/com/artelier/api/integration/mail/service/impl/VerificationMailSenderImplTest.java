@@ -51,9 +51,8 @@ class VerificationMailSenderImplTest {
 
     @BeforeEach
     void setUp() {
-        // The configuration now lives in @ConfigurationProperties beans, built by hand here.
         AppProperties app = new AppProperties();
-        app.getJwt().setIssuer(BASE_URL); // verificationPath defaults to /user/emails/verify
+        app.getMail().setFrontendUrl(BASE_URL);
 
         BrevoProperties brevo = new BrevoProperties();
         brevo.getSender().setName(SENDER_NAME);

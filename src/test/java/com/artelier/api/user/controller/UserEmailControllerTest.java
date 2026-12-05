@@ -31,11 +31,10 @@ import java.util.stream.Stream;
 
 import static com.artelier.api.config.TestAuth.buyer;
 import static com.artelier.api.config.TestAuth.pendingBuyer;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -62,16 +61,14 @@ class UserEmailControllerTest {
 
     @MockitoBean private UserEmailService userEmailService;
 
-    // =========================================================
-    // Fixtures
-    // =========================================================
+    // --- Fixtures ---
 
     private static final UUID USER_ID = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
     private static final UUID EMAIL_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final Instant T = Instant.parse("2026-11-05T18:00:00Z");
 
-    private static UserEmailResponse pending(String address) {
-        return new UserEmailResponse(EMAIL_ID, address, false, false, null, T);
+    private static UserEmailResponse pending() {
+        return new UserEmailResponse(EMAIL_ID, "second@example.com", false, false, null, T);
     }
 
     private static UserEmailResponse primary(String address) {
@@ -96,9 +93,7 @@ class UserEmailControllerTest {
         );
     }
 
-    // =========================================================
-    // POST /user/emails
-    // =========================================================
+    // --- POST /user/emails ---
 
     @Nested
     @DisplayName("POST /user/emails")
@@ -108,7 +103,7 @@ class UserEmailControllerTest {
         @DisplayName("200 – adds the email for the AUTHENTICATED user, in the standard envelope")
         void adds() throws Exception {
             when(userEmailService.addEmail(USER_ID, "second@example.com"))
-                    .thenReturn(pending("second@example.com"));
+                    .thenReturn(pending());
 
             mockMvc.perform(post("/user/emails").with(buyer(USER_ID))
                             .contentType(MediaType.APPLICATION_JSON)
@@ -128,7 +123,7 @@ class UserEmailControllerTest {
         @DisplayName("the service receives the NORMALIZED address (trimmed, lowercase)")
         void normalizedBeforeTheService() throws Exception {
             when(userEmailService.addEmail(USER_ID, "second@example.com"))
-                    .thenReturn(pending("second@example.com"));
+                    .thenReturn(pending());
 
             mockMvc.perform(post("/user/emails").with(buyer(USER_ID))
                             .contentType(MediaType.APPLICATION_JSON)
@@ -143,7 +138,7 @@ class UserEmailControllerTest {
         @DisplayName("a PENDING_VERIFICATION account is allowed (it is how it gets activated)")
         void pendingAccountAllowed(String accountStatus) throws Exception {
             when(userEmailService.addEmail(USER_ID, "second@example.com"))
-                    .thenReturn(pending("second@example.com"));
+                    .thenReturn(pending());
 
             mockMvc.perform(post("/user/emails")
                             .with("ACTIVE".equals(accountStatus) ? buyer(USER_ID) : pendingBuyer(USER_ID))
@@ -207,7 +202,7 @@ class UserEmailControllerTest {
         @DisplayName("409 – the address is already registered")
         void alreadyRegistered() throws Exception {
             when(userEmailService.addEmail(USER_ID, "taken@example.com"))
-                    .thenThrow(new UserEmailAlreadyRegisteredException("taken@example.com"));
+                    .thenThrow(UserEmailAlreadyRegisteredException.of("taken@example.com"));
 
             mockMvc.perform(post("/user/emails").with(buyer(USER_ID))
                             .contentType(MediaType.APPLICATION_JSON)
@@ -222,7 +217,7 @@ class UserEmailControllerTest {
         @DisplayName("409 – the account already holds the maximum number of emails")
         void maxReached() throws Exception {
             when(userEmailService.addEmail(USER_ID, "fourth@example.com"))
-                    .thenThrow(new EmailCollectionPolicyViolationException(USER_ID));
+                    .thenThrow(EmailCollectionPolicyViolationException.maxEmailsReached(USER_ID));
 
             mockMvc.perform(post("/user/emails").with(buyer(USER_ID))
                             .contentType(MediaType.APPLICATION_JSON)
@@ -235,7 +230,7 @@ class UserEmailControllerTest {
         @DisplayName("403 – suspended account")
         void suspended() throws Exception {
             when(userEmailService.addEmail(USER_ID, "second@example.com"))
-                    .thenThrow(new UserSuspendedException(USER_ID));
+                    .thenThrow(UserSuspendedException.of(USER_ID));
 
             mockMvc.perform(post("/user/emails").with(buyer(USER_ID))
                             .contentType(MediaType.APPLICATION_JSON)
@@ -248,7 +243,7 @@ class UserEmailControllerTest {
         @DisplayName("404 – the authenticated user no longer exists")
         void userGone() throws Exception {
             when(userEmailService.addEmail(USER_ID, "second@example.com"))
-                    .thenThrow(new UserNotFoundException(USER_ID));
+                    .thenThrow(UserNotFoundException.of(USER_ID));
 
             mockMvc.perform(post("/user/emails").with(buyer(USER_ID))
                             .contentType(MediaType.APPLICATION_JSON)
@@ -257,9 +252,7 @@ class UserEmailControllerTest {
         }
     }
 
-    // =========================================================
-    // GET /user/emails/verify  (public)
-    // =========================================================
+    // --- GET /user/emails/verify (public) ---
 
     @Nested
     @DisplayName("GET /user/emails/verify")
@@ -305,7 +298,7 @@ class UserEmailControllerTest {
         @DisplayName("400 – invalid or expired token; the token is never echoed back")
         void invalidToken() throws Exception {
             when(userEmailService.verifyEmail("secret-bearer-token"))
-                    .thenThrow(new InvalidEmailVerificationTokenException());
+                    .thenThrow(InvalidEmailVerificationTokenException.invalidOrExpired(null));
 
             mockMvc.perform(get("/user/emails/verify").param("token", "secret-bearer-token"))
                     .andExpect(status().isBadRequest())
@@ -318,7 +311,7 @@ class UserEmailControllerTest {
         @DisplayName("404 – the email was removed after the token was issued")
         void emailGone() throws Exception {
             when(userEmailService.verifyEmail("the-token"))
-                    .thenThrow(new UserEmailNotFoundException(EMAIL_ID));
+                    .thenThrow(UserEmailNotFoundException.byId(EMAIL_ID));
 
             mockMvc.perform(get("/user/emails/verify").param("token", "the-token"))
                     .andExpect(status().isNotFound())
@@ -335,9 +328,7 @@ class UserEmailControllerTest {
         }
     }
 
-    // =========================================================
-    // PUT /user/emails/{emailId}/primary
-    // =========================================================
+    // --- PUT /user/emails/{emailId}/primary ---
 
     @Nested
     @DisplayName("PUT /user/emails/{emailId}/primary")
@@ -363,7 +354,7 @@ class UserEmailControllerTest {
         void usesPrincipalId() throws Exception {
             UUID attacker = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
             when(userEmailService.setPrimary(attacker, EMAIL_ID))
-                    .thenThrow(new UserEmailNotFoundException(EMAIL_ID, attacker));
+                    .thenThrow(UserEmailNotFoundException.byIdAndUserId(EMAIL_ID, attacker));
 
             mockMvc.perform(put("/user/emails/{emailId}/primary", EMAIL_ID).with(buyer(attacker)))
                     .andExpect(status().isNotFound());
@@ -394,7 +385,7 @@ class UserEmailControllerTest {
         @DisplayName("404 – unknown email or one that belongs to another account")
         void notFound() throws Exception {
             when(userEmailService.setPrimary(USER_ID, EMAIL_ID))
-                    .thenThrow(new UserEmailNotFoundException(EMAIL_ID, USER_ID));
+                    .thenThrow(UserEmailNotFoundException.byIdAndUserId(EMAIL_ID, USER_ID));
 
             mockMvc.perform(put("/user/emails/{emailId}/primary", EMAIL_ID).with(buyer(USER_ID)))
                     .andExpect(status().isNotFound())
@@ -405,7 +396,7 @@ class UserEmailControllerTest {
         @DisplayName("409 – an unverified email cannot be primary")
         void notVerified() throws Exception {
             when(userEmailService.setPrimary(USER_ID, EMAIL_ID))
-                    .thenThrow(new UserEmailNotVerifiedException(EMAIL_ID));
+                    .thenThrow(UserEmailNotVerifiedException.of(EMAIL_ID));
 
             mockMvc.perform(put("/user/emails/{emailId}/primary", EMAIL_ID).with(buyer(USER_ID)))
                     .andExpect(status().isConflict())
@@ -416,16 +407,14 @@ class UserEmailControllerTest {
         @DisplayName("403 – suspended account")
         void suspended() throws Exception {
             when(userEmailService.setPrimary(USER_ID, EMAIL_ID))
-                    .thenThrow(new UserSuspendedException(USER_ID));
+                    .thenThrow(UserSuspendedException.of(USER_ID));
 
             mockMvc.perform(put("/user/emails/{emailId}/primary", EMAIL_ID).with(buyer(USER_ID)))
                     .andExpect(status().isForbidden());
         }
     }
 
-    // =========================================================
-    // DELETE /user/emails/{emailId}
-    // =========================================================
+    // --- DELETE /user/emails/{emailId} ---
 
     @Nested
     @DisplayName("DELETE /user/emails/{emailId}")
@@ -463,9 +452,7 @@ class UserEmailControllerTest {
         @Test
         @DisplayName("409 – the primary email cannot be removed")
         void primaryNotRemovable() throws Exception {
-            doThrow(new EmailCollectionPolicyViolationException(
-                    EmailCollectionPolicyViolationException.Reason.PRIMARY_EMAIL_NOT_REMOVABLE,
-                    USER_ID, EMAIL_ID))
+            doThrow(EmailCollectionPolicyViolationException.primaryEmailNotRemovable(USER_ID, EMAIL_ID))
                     .when(userEmailService).removeEmail(USER_ID, EMAIL_ID);
 
             mockMvc.perform(delete("/user/emails/{emailId}", EMAIL_ID).with(buyer(USER_ID)))
@@ -477,9 +464,7 @@ class UserEmailControllerTest {
         @Test
         @DisplayName("409 – the last email cannot be removed")
         void lastNotRemovable() throws Exception {
-            doThrow(new EmailCollectionPolicyViolationException(
-                    EmailCollectionPolicyViolationException.Reason.LAST_EMAIL_NOT_REMOVABLE,
-                    USER_ID, null))
+            doThrow(EmailCollectionPolicyViolationException.lastEmailNotRemovable(USER_ID, null))
                     .when(userEmailService).removeEmail(USER_ID, EMAIL_ID);
 
             mockMvc.perform(delete("/user/emails/{emailId}", EMAIL_ID).with(buyer(USER_ID)))
@@ -490,7 +475,7 @@ class UserEmailControllerTest {
         @Test
         @DisplayName("404 – unknown email or one that belongs to another account")
         void notFound() throws Exception {
-            doThrow(new UserEmailNotFoundException(EMAIL_ID, USER_ID))
+            doThrow(UserEmailNotFoundException.byIdAndUserId(EMAIL_ID, USER_ID))
                     .when(userEmailService).removeEmail(USER_ID, EMAIL_ID);
 
             mockMvc.perform(delete("/user/emails/{emailId}", EMAIL_ID).with(buyer(USER_ID)))
@@ -500,7 +485,7 @@ class UserEmailControllerTest {
         @Test
         @DisplayName("403 – suspended account")
         void suspended() throws Exception {
-            doThrow(new UserSuspendedException(USER_ID))
+            doThrow(UserSuspendedException.of(USER_ID))
                     .when(userEmailService).removeEmail(USER_ID, EMAIL_ID);
 
             mockMvc.perform(delete("/user/emails/{emailId}", EMAIL_ID).with(buyer(USER_ID)))
@@ -508,37 +493,39 @@ class UserEmailControllerTest {
         }
     }
 
-    // =========================================================
-    // POST /user/emails/{emailId}/verification  (resend)
-    // =========================================================
+    // --- POST /user/emails/{emailId}/resend (resend) ---
 
     @Nested
-    @DisplayName("POST /user/emails/{emailId}/verification")
-    class ResendVerification {
+    @DisplayName("POST /user/emails/{emailId}/resend")
+    class resendVerificationEmail {
 
         @Test
-        @DisplayName("202 – queues a new verification email; the envelope carries no data")
+        @DisplayName("200 – queues a new verification email")
         void queues() throws Exception {
-            mockMvc.perform(post("/user/emails/{emailId}/verification", EMAIL_ID).with(buyer(USER_ID)))
-                    .andExpect(status().isAccepted())
+            when(userEmailService.resendVerificationEmail(USER_ID, EMAIL_ID)).thenReturn(pending());
+
+            mockMvc.perform(post("/user/emails/{emailId}/resend", EMAIL_ID).with(buyer(USER_ID)))
+                    .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true))
                     .andExpect(jsonPath("$.message").value("Verification email queued"))
-                    .andExpect(jsonPath("$.data").doesNotExist());
+                    .andExpect(jsonPath("$.data.id").value(EMAIL_ID.toString()));
 
-            verify(userEmailService).resendVerification(USER_ID, EMAIL_ID);
+            verify(userEmailService).resendVerificationEmail(USER_ID, EMAIL_ID);
         }
 
         @Test
         @DisplayName("a PENDING_VERIFICATION account can ask for a new email")
         void pendingAccountAllowed() throws Exception {
-            mockMvc.perform(post("/user/emails/{emailId}/verification", EMAIL_ID).with(pendingBuyer(USER_ID)))
-                    .andExpect(status().isAccepted());
+            when(userEmailService.resendVerificationEmail(USER_ID, EMAIL_ID)).thenReturn(pending());
+
+            mockMvc.perform(post("/user/emails/{emailId}/resend", EMAIL_ID).with(pendingBuyer(USER_ID)))
+                    .andExpect(status().isOk());
         }
 
         @Test
         @DisplayName("401 – unauthenticated request")
         void unauthenticated() throws Exception {
-            mockMvc.perform(post("/user/emails/{emailId}/verification", EMAIL_ID))
+            mockMvc.perform(post("/user/emails/{emailId}/resend", EMAIL_ID))
                     .andExpect(status().isUnauthorized());
 
             verifyNoInteractions(userEmailService);
@@ -547,7 +534,7 @@ class UserEmailControllerTest {
         @Test
         @DisplayName("400 – emailId is not a UUID")
         void invalidUuid() throws Exception {
-            mockMvc.perform(post("/user/emails/{emailId}/verification", "not-a-uuid").with(buyer(USER_ID)))
+            mockMvc.perform(post("/user/emails/{emailId}/resend", "not-a-uuid").with(buyer(USER_ID)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Invalid value for parameter 'emailId'"));
 
@@ -557,10 +544,10 @@ class UserEmailControllerTest {
         @Test
         @DisplayName("429 – requested too soon, and the message tells how long to wait")
         void tooSoon() throws Exception {
-            doThrow(new VerificationResendTooSoonException(42))
-                    .when(userEmailService).resendVerification(USER_ID, EMAIL_ID);
+            doThrow(VerificationResendTooSoonException.retryAfterSeconds(42))
+                    .when(userEmailService).resendVerificationEmail(USER_ID, EMAIL_ID);
 
-            mockMvc.perform(post("/user/emails/{emailId}/verification", EMAIL_ID).with(buyer(USER_ID)))
+            mockMvc.perform(post("/user/emails/{emailId}/resend", EMAIL_ID).with(buyer(USER_ID)))
                     .andExpect(status().isTooManyRequests())
                     .andExpect(jsonPath("$.success").value(false))
                     .andExpect(jsonPath("$.message")
@@ -570,20 +557,20 @@ class UserEmailControllerTest {
         @Test
         @DisplayName("404 – unknown email or one that belongs to another account")
         void notFound() throws Exception {
-            doThrow(new UserEmailNotFoundException(EMAIL_ID, USER_ID))
-                    .when(userEmailService).resendVerification(USER_ID, EMAIL_ID);
+            doThrow(UserEmailNotFoundException.byIdAndUserId(EMAIL_ID, USER_ID))
+                    .when(userEmailService).resendVerificationEmail(USER_ID, EMAIL_ID);
 
-            mockMvc.perform(post("/user/emails/{emailId}/verification", EMAIL_ID).with(buyer(USER_ID)))
+            mockMvc.perform(post("/user/emails/{emailId}/resend", EMAIL_ID).with(buyer(USER_ID)))
                     .andExpect(status().isNotFound());
         }
 
         @Test
         @DisplayName("403 – suspended account")
         void suspended() throws Exception {
-            doThrow(new UserSuspendedException(USER_ID))
-                    .when(userEmailService).resendVerification(USER_ID, EMAIL_ID);
+            doThrow(UserSuspendedException.of(USER_ID))
+                    .when(userEmailService).resendVerificationEmail(USER_ID, EMAIL_ID);
 
-            mockMvc.perform(post("/user/emails/{emailId}/verification", EMAIL_ID).with(buyer(USER_ID)))
+            mockMvc.perform(post("/user/emails/{emailId}/resend", EMAIL_ID).with(buyer(USER_ID)))
                     .andExpect(status().isForbidden());
         }
     }

@@ -1,69 +1,74 @@
 package com.artelier.api.user.exception;
 
 import com.artelier.api.shared.exception.ArtelierException;
+import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
 import java.util.UUID;
 
 /**
- * Excepción lanzada cuando se intenta una operación mutadora de estado sobre un
- * {@code User} cuyo estado es {@code SUSPENDED}.
+ * Exception thrown when a state-mutating operation is attempted on a
+ * {@code User} whose status is {@code SUSPENDED}.
  *
- * <p>Se mapea a {@link HttpStatus#FORBIDDEN} (HTTP 403). La suspensión es una
- * acción administrativa deliberada que congela la cuenta; cualquier intento por
- * parte del propietario (o de cualquier llamador actuando en su nombre) de mutar
- * el estado de sus correos debe rechazarse aunque la identidad esté autenticada.
- * Esta excepción hace explícita esa intención y la distingue de un error de
- * permisos genérico.</p>
+ * <p>Maps to {@link HttpStatus#FORBIDDEN} (HTTP 403). Suspension is a
+ * deliberate administrative action that freezes the account; any attempt by
+ * the owner (or a caller acting on their behalf) to mutate email state must be
+ * rejected even when the identity is authenticated. This exception makes that
+ * intent explicit and distinguishes it from a generic permission error.</p>
  *
- * <p>El identificador conflictivo se expone vía {@link #getUserId()} para su
- * manejo programático.</p>
+ * <p>The target identifier is exposed via Lombok {@code @Getter}
+ * ({@link #getUserId()}) for programmatic inspection.</p>
  *
  * @see ArtelierException
  * @see com.artelier.api.user.enums.UserStatus#SUSPENDED
  */
+@Getter
 public class UserSuspendedException extends ArtelierException {
 
     /**
-     * El identificador del usuario suspendido.
+     * Identifier of the suspended user.
      */
     private final UUID userId;
 
     /**
-     * Crea una nueva {@code UserSuspendedException} para el usuario suspendido
-     * especificado.
+     * Creates a {@code UserSuspendedException} for the specified suspended
+     * user identifier.
      *
-     * <p>El mensaje generado sigue el patrón
-     * {@code "User with ID <userId> is suspended"}, preservando el wording ya usado
-     * por la capa de servicio existente.</p>
-     *
-     * @param userId el identificador del usuario suspendido; no debe ser {@code null}
+     * @param userId the suspended user identifier; must not be {@code null}
+     * @return a new {@code UserSuspendedException} with HTTP 403
      */
-    public UserSuspendedException(UUID userId) {
-        this(userId, null);
+    public static UserSuspendedException of(UUID userId) {
+        return new UserSuspendedException(userId, null);
     }
 
     /**
-     * Crea una nueva {@code UserSuspendedException} para el usuario suspendido
-     * especificado, encadenando la causa subyacente.
+     * Creates a {@code UserSuspendedException} for the specified suspended
+     * user identifier, chaining an underlying cause.
      *
-     * @param userId el identificador del usuario suspendido; no debe ser {@code null}
-     * @param cause  la causa subyacente; puede ser {@code null}
+     * @param userId the suspended user identifier; must not be {@code null}
+     * @param cause  the underlying cause; may be {@code null}
+     * @return a new {@code UserSuspendedException} with HTTP 403
      */
-    public UserSuspendedException(UUID userId, Throwable cause) {
+    public static UserSuspendedException of(UUID userId, Throwable cause) {
+        return new UserSuspendedException(userId, cause);
+    }
+
+    /**
+     * Creates a new {@code UserSuspendedException} for the specified suspended
+     * user identifier, chaining an underlying cause.
+     *
+     * <p>The generated message follows
+     * {@code "User with ID <userId> is suspended"}, preserving existing
+     * service-layer wording.</p>
+     *
+     * @param userId the suspended user identifier; must not be {@code null}
+     * @param cause  the underlying cause; may be {@code null}
+     */
+    private UserSuspendedException(UUID userId, Throwable cause) {
         super(
                 "User with ID " + userId + " is suspended",
                 HttpStatus.FORBIDDEN,
                 cause);
         this.userId = userId;
-    }
-
-    /**
-     * Devuelve el identificador del usuario suspendido.
-     *
-     * @return el identificador del usuario conflictivo
-     */
-    public UUID getUserId() {
-        return userId;
     }
 }

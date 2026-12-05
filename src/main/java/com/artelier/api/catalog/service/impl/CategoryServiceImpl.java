@@ -55,7 +55,7 @@ public class CategoryServiceImpl implements CategoryService {
     @Transactional
     public CategoryResponse create(CategoryRequest request) {
         if (categoryRepository.existsBySlug(request.slug())) {
-            throw new DuplicateSlugException(request.slug());
+            throw DuplicateSlugException.of(request.slug());
         }
 
         Category category = new Category();
@@ -66,7 +66,7 @@ public class CategoryServiceImpl implements CategoryService {
         try {
             return categoryMapper.toResponse(categoryRepository.save(category));
         } catch (DataIntegrityViolationException e) {
-            throw new DuplicateSlugException(request.slug());
+            throw DuplicateSlugException.of(request.slug());
         }
     }
 }

@@ -11,7 +11,6 @@ import com.artelier.api.auth.security.UserJwtService;
 import com.artelier.api.auth.service.AuthService;
 import com.artelier.api.auth.service.LoginAttemptService;
 import com.artelier.api.auth.service.UserSessionService;
-import com.artelier.api.auth.util.RefreshTokenHasher;
 import com.artelier.api.shared.util.StringNormalizer;
 import com.artelier.api.user.dto.response.UserProfileResponse;
 import com.artelier.api.user.entity.User;
@@ -20,10 +19,9 @@ import com.artelier.api.user.enums.UserStatus;
 import com.artelier.api.user.exception.UserSuspendedException;
 import com.artelier.api.user.exception.UsernameAlreadyTakenException;
 import com.artelier.api.user.mapper.UserMapper;
-import com.artelier.api.user.repository.UserEmailRepository;
 import com.artelier.api.user.repository.UserRepository;
 import com.artelier.api.user.service.UserEmailService;
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -36,7 +34,7 @@ import java.util.UUID;
  * {@link AuthService} implementation handling user authentication, registration, token
  * refresh, and logout.
  */
-@AllArgsConstructor
+@RequiredArgsConstructor
 @Service
 public class AuthServiceImpl implements AuthService {
 
@@ -44,11 +42,6 @@ public class AuthServiceImpl implements AuthService {
      * Repository for querying and persisting {@link User} entities.
      */
     private final UserRepository userRepository;
-
-    /**
-     * Repository for user email records.
-     */
-    private final UserEmailRepository userEmailRepository;
 
     /**
      * Service for resolving verified email owners and registering user emails.
@@ -81,11 +74,6 @@ public class AuthServiceImpl implements AuthService {
     private final UserMapper userMapper;
 
     /**
-     * Utility for hashing refresh tokens.
-     */
-    private final RefreshTokenHasher refreshTokenHasher;
-
-    /**
      * Authenticates a user by normalized email or username identifier and password, enforces
      * login attempt limits, issues a new session and access token, and returns authentication
      * details.
@@ -103,17 +91,19 @@ public class AuthServiceImpl implements AuthService {
         String password = loginRequest.password();
 
         if (!loginAttemptService.tryConsume(identifier)) {
-            throw new RateLimitExceededException();
+            throw RateLimitExceededException.exceeded();
         }
 
         User user = resolveUser(identifier)
-                .orElseThrow(InvalidCredentialsException::new);
+                .orElseThrow(InvalidCredentialsException::invalid);
 
         UUID userId = user.getId();
 
         passwordMatch(user, password);
 
-        if (user.getStatus() == UserStatus.SUSPENDED) throw new UserSuspendedException(userId);
+        if (user.getStatus() == UserStatus.SUSPENDED) {
+            throw UserSuspendedException.of(userId);
+        }
 
         loginAttemptService.reset(identifier);
 
@@ -143,7 +133,7 @@ public class AuthServiceImpl implements AuthService {
     public UserProfileResponse register(RegisterRequest registerRequest) {
 
         if (userRepository.existsByUsernameIgnoreCase(registerRequest.username())) {
-            throw new UsernameAlreadyTakenException(registerRequest.username());
+            throw UsernameAlreadyTakenException.of(registerRequest.username());
         }
 
         User user = User.builder()
@@ -161,7 +151,7 @@ public class AuthServiceImpl implements AuthService {
         try {
             saved = userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
-            throw new UsernameAlreadyTakenException(registerRequest.username());
+            throw UsernameAlreadyTakenException.of(registerRequest.username(), e);
         }
 
         userEmailService.addEmail(
@@ -186,7 +176,7 @@ public class AuthServiceImpl implements AuthService {
         User user = session.session().getUser();
 
         if (user.getStatus() == UserStatus.SUSPENDED) {
-            throw new UserSuspendedException(user.getId());
+            throw UserSuspendedException.of(user.getId());
         }
 
         return AuthResponse.of(
@@ -216,7 +206,7 @@ public class AuthServiceImpl implements AuthService {
      */
     private void passwordMatch(User user, String password) {
         if (!passwordEncoder.matches(password, user.getPasswordHash())) {
-            throw new InvalidCredentialsException();
+            throw InvalidCredentialsException.invalid();
         }
     }
 

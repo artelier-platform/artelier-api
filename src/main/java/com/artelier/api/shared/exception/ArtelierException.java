@@ -158,6 +158,29 @@ public class ArtelierException extends RuntimeException {
         return new ArtelierException(String.format(message, args), HttpStatus.FORBIDDEN);
     }
 
+    // --- TOO MANY REQUESTS (429) ---
+
+    /**
+     * Creates an {@code ArtelierException} representing a rate-limited request (HTTP 429).
+     *
+     * @param message the detail message
+     * @return a new {@code ArtelierException} with status {@link HttpStatus#TOO_MANY_REQUESTS}
+     */
+    public static ArtelierException tooManyRequests(String message) {
+        return new ArtelierException(message, HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    /**
+     * Creates a formatted {@code ArtelierException} representing a rate-limited request (HTTP 429).
+     *
+     * @param message the format string message
+     * @param args    arguments referenced by the format specifiers in the message string
+     * @return a new formatted {@code ArtelierException} with status {@link HttpStatus#TOO_MANY_REQUESTS}
+     */
+    public static ArtelierException tooManyRequests(String message, Object... args) {
+        return new ArtelierException(String.format(message, args), HttpStatus.TOO_MANY_REQUESTS);
+    }
+
     // --- INTERNAL SERVER ERROR (500) ---
 
     /**

@@ -34,17 +34,15 @@ class UserJwtServiceTest {
 
     @BeforeEach
     void setUp() {
-        AppProperties appProperties = new AppProperties();
-        appProperties.getJwt().setIssuer(ISSUER);
-
         JwtProperties jwtProperties = new JwtProperties();
         jwtProperties.setSecret(SECRET);
         jwtProperties.setKeyId(KEY_ID);
+        jwtProperties.setIssuer(ISSUER);
         jwtProperties.setAccessExpirationMinutes(15);
         jwtProperties.setRefreshExpirationDays(7);
         jwtProperties.setVerificationExpirationHours(24);
 
-        userJwtService = new UserJwtService(jwtProperties, appProperties);
+        userJwtService = new UserJwtService(jwtProperties);
 
         signingKey = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
         userId = UUID.randomUUID();

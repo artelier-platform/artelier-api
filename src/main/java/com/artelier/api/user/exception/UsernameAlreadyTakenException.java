@@ -1,73 +1,79 @@
 package com.artelier.api.user.exception;
 
 import com.artelier.api.shared.exception.ArtelierException;
+import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
 /**
- * Excepción lanzada cuando un intento de registro utiliza un nombre de usuario
- * que ya está tomado por un {@code User} existente.
+ * Exception thrown when a registration attempt uses a username that is already
+ * taken by an existing {@code User}.
  *
- * <p>Se mapea a {@link HttpStatus#CONFLICT} (HTTP 409). Los nombres de usuario son
- * globalmente únicos en Artelier y constituyen la credencial principal durante la
- * autenticación, por lo que una colisión es un conflicto de estado con una
- * identidad existente y no una solicitud malformada. Esta excepción es distinta a
- * propósito de {@code UserEmailAlreadyRegisteredException} (que vive en el dominio
- * {@code user}) porque concierne a una invariante de autenticación, no a una
- * invariante del recurso perfil de usuario.</p>
+ * <p>Maps to {@link HttpStatus#CONFLICT} (HTTP 409). Usernames are globally
+ * unique in Artelier and serve as the primary credential during authentication,
+ * so a collision is a state conflict with an existing identity rather than a
+ * malformed request. This exception is intentionally distinct from
+ * {@code UserEmailAlreadyRegisteredException} because it concerns an
+ * authentication-credential invariant rather than a secondary contact-email
+ * invariant.</p>
  *
- * <p>La comparación de nombres de usuario se realiza de forma insensible a
- * mayúsculas por el llamador ({@code UserRepository#findByUsernameIgnoreCase}),
- * reflejando que Artelier trata {@code "Alice"} y {@code "alice"} como la misma
- * credencial. El valor crudo suministrado por el cliente se preserva vía
- * {@link #getUsername()} para logging y auditoría; <strong>no</strong> se repite
- * literalmente en el mensaje para mantener el wording orientado al cliente
- * estable y amigable para i18n.</p>
+ * <p>Username comparisons are performed case-insensitively by the caller
+ * ({@code UserRepository#findByUsernameIgnoreCase}), reflecting that Artelier
+ * treats {@code "Alice"} and {@code "alice"} as the same credential. The raw
+ * value supplied by the client is preserved via Lombok {@code @Getter}
+ * ({@link #getUsername()}) for logging and auditing; it is <strong>not</strong>
+ * echoed literally in the message so client-facing wording remains stable and
+ * i18n-friendly.</p>
  *
  * @see ArtelierException
  * @see com.artelier.api.user.repository.UserRepository#findByUsernameIgnoreCase(String)
  */
+@Getter
 public class UsernameAlreadyTakenException extends ArtelierException {
 
     /**
-     * El nombre de usuario que ya está tomado, tal como lo suministró el cliente.
+     * The username that is already taken, as supplied by the client.
      */
     private final String username;
 
     /**
-     * Crea una nueva {@code UsernameAlreadyTakenException} para el nombre de
-     * usuario especificado.
+     * Creates a {@code UsernameAlreadyTakenException} for the specified
+     * username.
      *
-     * <p>El mensaje generado sigue el patrón {@code "Username is already taken."},
-     * preservando el wording ya utilizado por el flujo de registro existente para
-     * mantener estables las respuestas de error de la API para los clientes.</p>
-     *
-     * @param username el nombre de usuario conflictivo; no debe ser {@code null}
+     * @param username the conflicting username; must not be {@code null}
+     * @return a new {@code UsernameAlreadyTakenException} with HTTP 409
      */
-    public UsernameAlreadyTakenException(String username) {
-        this(username, null);
+    public static UsernameAlreadyTakenException of(String username) {
+        return new UsernameAlreadyTakenException(username, null);
     }
 
     /**
-     * Crea una nueva {@code UsernameAlreadyTakenException} para el nombre de
-     * usuario especificado, encadenando la causa subyacente.
+     * Creates a {@code UsernameAlreadyTakenException} for the specified
+     * username, chaining an underlying cause.
      *
-     * @param username el nombre de usuario conflictivo; no debe ser {@code null}
-     * @param cause    la causa subyacente; puede ser {@code null}
+     * @param username the conflicting username; must not be {@code null}
+     * @param cause    the underlying cause; may be {@code null}
+     * @return a new {@code UsernameAlreadyTakenException} with HTTP 409
      */
-    public UsernameAlreadyTakenException(String username, Throwable cause) {
+    public static UsernameAlreadyTakenException of(String username, Throwable cause) {
+        return new UsernameAlreadyTakenException(username, cause);
+    }
+
+    /**
+     * Creates a new {@code UsernameAlreadyTakenException} for the specified
+     * username, chaining an underlying cause.
+     *
+     * <p>The generated message is {@code "Username is already taken."},
+     * preserving existing registration-flow wording for stable client API
+     * responses.</p>
+     *
+     * @param username the conflicting username; must not be {@code null}
+     * @param cause    the underlying cause; may be {@code null}
+     */
+    private UsernameAlreadyTakenException(String username, Throwable cause) {
         super(
                 "Username is already taken.",
                 HttpStatus.CONFLICT,
                 cause);
         this.username = username;
-    }
-
-    /**
-     * Devuelve el nombre de usuario que ya está tomado.
-     *
-     * @return el nombre de usuario conflictivo
-     */
-    public String getUsername() {
-        return username;
     }
 }

@@ -192,7 +192,7 @@ class UserControllerTest {
         @Test
         @DisplayName("404 – the user does not exist")
         void notFound() throws Exception {
-            when(userService.getProfile(OWNER_ID)).thenThrow(new UserNotFoundException(OWNER_ID));
+            when(userService.getProfile(OWNER_ID)).thenThrow(UserNotFoundException.of(OWNER_ID));
 
             mockMvc.perform(get(PROFILE_URL, OWNER_ID).with(admin()))
                     .andExpect(status().isNotFound())
@@ -360,7 +360,7 @@ class UserControllerTest {
         @DisplayName("403 – suspended account (the service rejects it)")
         void suspendedAccount() throws Exception {
             when(userService.updateProfile(OWNER_ID, new UpdateUserProfileRequest("Nuevo", null, null)))
-                    .thenThrow(new UserSuspendedException(OWNER_ID));
+                    .thenThrow(UserSuspendedException.of(OWNER_ID));
 
             mockMvc.perform(put(PROFILE_URL, OWNER_ID).with(buyer(OWNER_ID))
                             .contentType(MediaType.APPLICATION_JSON)
@@ -374,7 +374,7 @@ class UserControllerTest {
         @DisplayName("404 – the user does not exist")
         void notFound() throws Exception {
             when(userService.updateProfile(OWNER_ID, new UpdateUserProfileRequest("Nuevo", null, null)))
-                    .thenThrow(new UserNotFoundException(OWNER_ID));
+                    .thenThrow(UserNotFoundException.of(OWNER_ID));
 
             mockMvc.perform(put(PROFILE_URL, OWNER_ID).with(buyer(OWNER_ID))
                             .contentType(MediaType.APPLICATION_JSON)

@@ -60,11 +60,42 @@ public class InvalidEmailVerificationTokenException extends ArtelierException {
      * Creates a new {@code InvalidEmailVerificationTokenException} for an invalid
      * or expired token.
      *
-     * <p>The generated message follows the pattern
-     * {@code "Invalid or expired email verification token."}.</p>
+     * @return a new {@code InvalidEmailVerificationTokenException} with {@link Reason#INVALID_OR_EXPIRED}
      */
-    public InvalidEmailVerificationTokenException() {
-        this(Reason.INVALID_OR_EXPIRED, null);
+    public static InvalidEmailVerificationTokenException invalidOrExpired() {
+        return new InvalidEmailVerificationTokenException(Reason.INVALID_OR_EXPIRED, null);
+    }
+
+    /**
+     * Creates a new {@code InvalidEmailVerificationTokenException} for an invalid
+     * or expired token with an underlying cause.
+     *
+     * @param cause the underlying library exception; may be {@code null}
+     * @return a new {@code InvalidEmailVerificationTokenException} with {@link Reason#INVALID_OR_EXPIRED}
+     */
+    public static InvalidEmailVerificationTokenException invalidOrExpired(Throwable cause) {
+        return new InvalidEmailVerificationTokenException(Reason.INVALID_OR_EXPIRED, cause);
+    }
+
+    /**
+     * Creates a new {@code InvalidEmailVerificationTokenException} when the token
+     * subject is not a valid UUID.
+     *
+     * @return a new {@code InvalidEmailVerificationTokenException} with {@link Reason#MALFORMED_SUBJECT}
+     */
+    public static InvalidEmailVerificationTokenException malformedSubject() {
+        return new InvalidEmailVerificationTokenException(Reason.MALFORMED_SUBJECT, null);
+    }
+
+    /**
+     * Creates a new {@code InvalidEmailVerificationTokenException} when the token
+     * subject is not a valid UUID, preserving the underlying cause.
+     *
+     * @param cause the underlying exception; may be {@code null}
+     * @return a new {@code InvalidEmailVerificationTokenException} with {@link Reason#MALFORMED_SUBJECT}
+     */
+    public static InvalidEmailVerificationTokenException malformedSubject(Throwable cause) {
+        return new InvalidEmailVerificationTokenException(Reason.MALFORMED_SUBJECT, cause);
     }
 
     /**
@@ -74,7 +105,7 @@ public class InvalidEmailVerificationTokenException extends ArtelierException {
      * @param reason the specific failure reason; must not be {@code null}
      * @param cause  the underlying library exception; may be {@code null}
      */
-    public InvalidEmailVerificationTokenException(@NonNull Reason reason, Throwable cause) {
+    private InvalidEmailVerificationTokenException(@NonNull Reason reason, Throwable cause) {
         super(buildMessage(reason), HttpStatus.BAD_REQUEST, cause);
         this.reason = reason;
     }

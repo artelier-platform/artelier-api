@@ -302,7 +302,7 @@ public class JwtTokenBuilder extends JwtCore {
         return KEY_CACHE.computeIfAbsent(secret, s -> {
             byte[] bytes = s.getBytes(StandardCharsets.UTF_8);
             if (bytes.length < InvalidJwtSecretException.MIN_SECRET_BYTES) {
-                throw new InvalidJwtSecretException(bytes.length);
+                throw InvalidJwtSecretException.tooShort(bytes.length);
             }
             return Keys.hmacShaKeyFor(bytes);
         });

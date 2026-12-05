@@ -342,7 +342,7 @@ class CategoryControllerTest {
         @DisplayName("409 – slug already in use: conflict envelope")
         @WithMockUser(roles = "ADMIN")
         void duplicatedSlug() throws Exception {
-            when(categoryService.create(any(CategoryRequest.class))).thenThrow(new DuplicateSlugException("ceramics"));
+            when(categoryService.create(any(CategoryRequest.class))).thenThrow(DuplicateSlugException.of("ceramics"));
 
             mockMvc.perform(post("/categories").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
                     .andExpect(status().isConflict())

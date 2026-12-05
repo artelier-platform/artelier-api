@@ -29,6 +29,7 @@ import org.springframework.http.HttpStatus;
  * @see ArtelierException
  * @see com.artelier.api.shared.util.Hasher
  */
+@Getter
 public class HashingException extends ArtelierException {
 
     /**
@@ -37,8 +38,33 @@ public class HashingException extends ArtelierException {
      *
      * <p>Exposed for diagnostics and testing. Never contains user data.</p>
      */
-    @Getter
     private final String algorithm;
+
+    /**
+     * Creates a {@code HashingException} for an unavailable hashing algorithm.
+     *
+     * @param algorithm the JCA algorithm name that could not be resolved (e.g.
+     *                  {@code "SHA-256"}); must not be {@code null}
+     * @return a new {@code HashingException} with HTTP 500
+     */
+    public static HashingException unavailableAlgorithm(String algorithm) {
+        return new HashingException(algorithm, null);
+    }
+
+    /**
+     * Creates a {@code HashingException} for an unavailable hashing algorithm,
+     * chaining an underlying cause.
+     *
+     * @param algorithm the JCA algorithm name that could not be resolved (e.g.
+     *                  {@code "SHA-256"}); must not be {@code null}
+     * @param cause     the underlying exception (e.g.
+     *                  {@link java.security.NoSuchAlgorithmException}); may be
+     *                  {@code null}
+     * @return a new {@code HashingException} with HTTP 500
+     */
+    public static HashingException unavailableAlgorithm(String algorithm, Throwable cause) {
+        return new HashingException(algorithm, cause);
+    }
 
     /**
      * Creates a new {@code HashingException} for a hashing algorithm that is not
@@ -53,7 +79,7 @@ public class HashingException extends ArtelierException {
      *                  {@link java.security.NoSuchAlgorithmException}); may be
      *                  {@code null}
      */
-    public HashingException(String algorithm, Throwable cause) {
+    private HashingException(String algorithm, Throwable cause) {
         super(
                 "Hashing algorithm not available: " + algorithm,
                 HttpStatus.INTERNAL_SERVER_ERROR,

@@ -1,5 +1,8 @@
 package com.artelier.api.order.dto.projection;
 
+import com.artelier.api.order.repository.OrderItemRepository;
+import org.springframework.data.domain.Pageable;
+
 import java.util.UUID;
 
 /**
@@ -8,7 +11,7 @@ import java.util.UUID;
  * <p>Spring Data JPA maps the {@code SELECT ... AS <alias>} columns from the
  * aggregate query to the getter methods declared here by alias name.</p>
  *
- * @see com.artelier.api.order.repository.OrderItemRepository#findTopSellingProducts(org.springframework.data.domain.Pageable)
+ * @see OrderItemRepository#findTopSellingProducts(Pageable)
  */
 public interface TopProductProjection {
 
@@ -18,6 +21,7 @@ public interface TopProductProjection {
      * @return the product UUID
      */
     UUID getId();
+
 
     /**
      * Returns the product name.

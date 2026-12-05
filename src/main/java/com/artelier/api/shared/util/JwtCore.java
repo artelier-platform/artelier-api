@@ -94,7 +94,7 @@ public abstract class JwtCore {
 
         byte[] keyBytes = secret.getBytes(effectiveCharset);
         if (keyBytes.length < InvalidJwtSecretException.MIN_SECRET_BYTES) {
-            throw new InvalidJwtSecretException(keyBytes.length);
+            throw InvalidJwtSecretException.tooShort(keyBytes.length);
         }
         this.secretKey = Keys.hmacShaKeyFor(keyBytes);
     }
