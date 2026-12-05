@@ -10,6 +10,18 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * PSE bank transfer payment method payload for a Wompi transaction.
+ *
+ * <p>PSE is an asynchronous payment method: the transaction creation response
+ * carries an {@code async_payment_url} that the customer must be redirected to
+ * in order to complete the transfer through their bank.</p>
+ *
+ * <p>The {@code referenceOne}, {@code referenceTwo} and {@code referenceThree}
+ * fields are optional anti-fraud fields used by some financial institutions.
+ * The service layer injects the client IP into {@code referenceOne} when it is
+ * not supplied by the caller.</p>
+ */
 @Data
 @Builder
 @NoArgsConstructor

@@ -1,26 +1,28 @@
 package com.artelier.api.integration.wompi.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.artelier.api.shared.config.properties.WompiProperties;
 import feign.RequestInterceptor;
 import feign.RequestTemplate;
-import feign.codec.ErrorDecoder;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
-@Configuration
+/**
+ * Feign request interceptor that injects the Wompi private key as a Bearer
+ * token into every outgoing request to the Wompi API.
+ *
+ * <p>The private key is sourced from {@link WompiProperties}.</p>
+ */
+@Component
+@RequiredArgsConstructor
 public class WompiAuthRequestInterceptor implements RequestInterceptor {
 
-    @Value("${wompi.private-key}")
-    private String privateKey;
+    private final WompiProperties wompi;
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void apply(RequestTemplate template) {
-        template.header("Authorization", "Bearer " + privateKey);
-    }
-
-    @Bean
-    public ErrorDecoder wompiErrorDecoder() {
-        return new WompiErrorDecoder(new ObjectMapper());
+        template.header("Authorization", "Bearer " + wompi.getPrivateKey());
     }
 }

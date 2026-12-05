@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+		 xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.0.5</version>
+		<version>4.0.10</version>
 		<relativePath/>
 	</parent>
 	<groupId>com.artelier</groupId>
@@ -13,21 +13,9 @@
 	<version>1.0.0</version>
 
 	<name>Artelier API</name>
-
 	<description>
 		Artelier API is the backend for an e-commerce platform focused on handmade
 		and artisanal products.
-
-		This MVP release provides a complete, production-deployed REST API covering:
-		JWT authentication with refresh-token rotation, role-based access control
-		(ADMIN / BUYER), a full product catalog with Cloudinary image management,
-		category organization, order management with stock validation and status
-		transitions, Wompi payment gateway integration (CARD, PSE, NEQUI) with
-		webhook signature validation, user moderation (ban / unban), and an admin
-		statistics dashboard.
-
-		CI/CD is fully configured with SonarCloud quality gates. The API is deployed
-		at https://artelier-api-djt4.onrender.com.
 	</description>
 
 	<url>https://github.com/artelier-platform/artelier-api</url>
@@ -44,7 +32,7 @@
 		<developer>
 			<id>geronimo</id>
 			<name>Geronimo Martinez Nuñez</name>
-			<url>https://github.com/MimiRandomS</url>
+			<url>https://github.com/MimiRandomDev</url>
 			<roles>
 				<role>Full Stack Developer</role>
 				<role>Backend Engineer</role>
@@ -62,6 +50,11 @@
 
 	<properties>
 		<java.version>21</java.version>
+		<!-- Spring Cloud 2025.1.x is compatible with Spring Boot 4.0.x -->
+		<spring-cloud.version>2025.1.5</spring-cloud.version>
+		<!-- springdoc 3.x is the line that supports Spring Boot 4 -->
+		<springdoc.version>3.2.0</springdoc.version>
+
 		<sonar.projectKey>artelier-platform_artelier-api</sonar.projectKey>
 		<sonar.projectName>Artelier API</sonar.projectName>
 		<sonar.organization>artelier-platform</sonar.organization>
@@ -70,10 +63,12 @@
 			${project.build.directory}/site/jacoco/jacoco.xml
 		</sonar.coverage.jacoco.xmlReportPaths>
 		<sonar.java.source>21</sonar.java.source>
+		<!-- Unified exclusions: use the same set for analysis and coverage -->
 		<sonar.exclusions>
 			**/dto/**,
 			**/entity/**,
 			**/config/**,
+			**/mapper/**,
 			**/exception/ArtelierException.java,
 			**/*Application.java
 		</sonar.exclusions>
@@ -82,46 +77,35 @@
 			**/entity/**,
 			**/config/**,
 			**/mapper/**,
+			**/exception/ArtelierException.java,
 			**/*Application.java
 		</sonar.coverage.exclusions>
 	</properties>
 
-
 	<dependencyManagement>
 		<dependencies>
-			<!-- Force upgrade of vulnerable transitive dependencies from OpenFeign -->
+			<!-- Spring Cloud BOM: manages all Spring Cloud module versions -->
+			<dependency>
+				<groupId>org.springframework.cloud</groupId>
+				<artifactId>spring-cloud-dependencies</artifactId>
+				<version>${spring-cloud.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<!-- Security overrides for vulnerable transitive dependencies -->
 			<dependency>
 				<groupId>commons-fileupload</groupId>
 				<artifactId>commons-fileupload</artifactId>
 				<version>1.6.0</version>
 			</dependency>
-			<dependency>
-				<groupId>org.bouncycastle</groupId>
-				<artifactId>bcprov-jdk18on</artifactId>
-				<version>1.84</version>
-			</dependency>
 		</dependencies>
 	</dependencyManagement>
 
 	<dependencies>
+		<!-- ===== Spring Boot Starters (Spring Boot 4 modularized: web -> webmvc) ===== -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-actuator</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-cache</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>com.github.ben-manes.caffeine</groupId>
-			<artifactId>caffeine</artifactId>
-		</dependency>
-		<!-- Source: https://mvnrepository.com/artifact/org.springframework.cloud/spring-cloud-starter-openfeign -->
-		<dependency>
-			<groupId>org.springframework.cloud</groupId>
-			<artifactId>spring-cloud-starter-openfeign</artifactId>
-			<version>5.0.1</version>
-			<scope>compile</scope>
+			<artifactId>spring-boot-starter-webmvc</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -141,53 +125,136 @@
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-webmvc</artifactId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
 		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-cache</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-redis</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.kafka</groupId>
+			<artifactId>spring-kafka</artifactId>
+		</dependency>
+
+		<!-- ===== OpenFeign (version managed by Spring Cloud BOM) ===== -->
+		<dependency>
+			<groupId>org.springframework.cloud</groupId>
+			<artifactId>spring-cloud-starter-openfeign</artifactId>
+			<exclusions>
+				<!-- Only used by Spring Cloud's encrypt/decrypt support, which this project does not use -->
+				<exclusion>
+					<groupId>org.bouncycastle</groupId>
+					<artifactId>bcprov-jdk18on</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+
+		<!-- ===== Database ===== -->
 		<dependency>
 			<groupId>org.flywaydb</groupId>
 			<artifactId>flyway-database-postgresql</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>org.springdoc</groupId>
-			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-			<version>3.0.2</version>
-		</dependency>
-
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-devtools</artifactId>
-			<scope>runtime</scope>
-			<optional>true</optional>
 		</dependency>
 		<dependency>
 			<groupId>org.postgresql</groupId>
 			<artifactId>postgresql</artifactId>
 			<scope>runtime</scope>
 		</dependency>
+
+		<!-- ===== API Docs ===== -->
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<version>${springdoc.version}</version>
+		</dependency>
+
+		<!-- ===== Caching ===== -->
+		<dependency>
+			<groupId>com.github.ben-manes.caffeine</groupId>
+			<artifactId>caffeine</artifactId>
+		</dependency>
+
+		<!-- ===== JWT ===== -->
+		<dependency>
+			<groupId>io.jsonwebtoken</groupId>
+			<artifactId>jjwt-api</artifactId>
+			<version>0.12.6</version>
+		</dependency>
+		<dependency>
+			<groupId>io.jsonwebtoken</groupId>
+			<artifactId>jjwt-impl</artifactId>
+			<version>0.12.6</version>
+			<scope>runtime</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.jsonwebtoken</groupId>
+			<artifactId>jjwt-jackson</artifactId>
+			<version>0.12.6</version>
+			<scope>runtime</scope>
+		</dependency>
+
+		<!-- ===== Cloudinary ===== -->
+		<dependency>
+			<groupId>com.cloudinary</groupId>
+			<artifactId>cloudinary-http5</artifactId>
+			<version>2.3.2</version>
+		</dependency>
+
+		<!-- ===== Rate Limiting ===== -->
+		<dependency>
+			<groupId>com.bucket4j</groupId>
+			<artifactId>bucket4j_jdk17-core</artifactId>
+			<version>8.18.0</version>
+		</dependency>
+
+		<!-- ===== Mapping ===== -->
+		<dependency>
+			<groupId>org.mapstruct</groupId>
+			<artifactId>mapstruct</artifactId>
+			<version>1.6.3</version>
+		</dependency>
+
+		<!-- ===== Jackson (version managed by Boot parent) ===== -->
+		<dependency>
+			<groupId>com.fasterxml.jackson.core</groupId>
+			<artifactId>jackson-databind</artifactId>
+		</dependency>
+
+		<!-- ===== .env loader ===== -->
+		<dependency>
+			<groupId>me.paulschwarz</groupId>
+			<artifactId>springboot3-dotenv</artifactId>
+			<version>5.0.1</version>
+			<optional>true</optional>
+		</dependency>
+
+		<!-- ===== Brevo SDK ===== -->
+		<dependency>
+			<groupId>com.brevo</groupId>
+			<artifactId>brevo</artifactId>
+			<version>1.1.11</version>
+			<scope>compile</scope>
+		</dependency>
+
+		<!-- ===== Lombok ===== -->
 		<dependency>
 			<groupId>org.projectlombok</groupId>
 			<artifactId>lombok</artifactId>
 			<optional>true</optional>
 		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-actuator-test</artifactId>
-			<scope>test</scope>
-		</dependency>
 
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-cache-test</artifactId>
-			<scope>test</scope>
-		</dependency>
+		<!-- ===== Test Dependencies (Spring Boot 4 modularized test starters) ===== -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-test</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
-			<groupId>org.springframework.security</groupId>
-			<artifactId>spring-security-test</artifactId>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-webmvc-test</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
@@ -212,64 +279,32 @@
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-webmvc-test</artifactId>
+			<artifactId>spring-boot-starter-actuator-test</artifactId>
 			<scope>test</scope>
 		</dependency>
-
 		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-api</artifactId>
-			<version>0.12.6</version>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-cache-test</artifactId>
+			<scope>test</scope>
 		</dependency>
 		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-impl</artifactId>
-			<version>0.12.6</version>
-			<scope>runtime</scope>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-test</artifactId>
+			<scope>test</scope>
 		</dependency>
-		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-jackson</artifactId>
-			<version>0.12.6</version>
-			<scope>runtime</scope>
-		</dependency>
-
-		<dependency>
-			<groupId>com.cloudinary</groupId>
-			<artifactId>cloudinary-http5</artifactId>
-			<version>2.3.2</version>
-		</dependency>
-
-		<dependency>
-			<groupId>com.bucket4j</groupId>
-			<artifactId>bucket4j_jdk17-core</artifactId>
-			<version>8.18.0</version>
-		</dependency>
-
-		<dependency>
-			<groupId>org.mapstruct</groupId>
-			<artifactId>mapstruct</artifactId>
-			<version>1.6.3</version>
-		</dependency>
-
-		<dependency>
-			<groupId>com.fasterxml.jackson.core</groupId>
-			<artifactId>jackson-databind</artifactId>
-		</dependency>
-
-		<dependency>
-			<groupId>me.paulschwarz</groupId>
-			<artifactId>springboot3-dotenv</artifactId>
-			<version>5.0.1</version>
-			<optional>true</optional>
-		</dependency>
-
 		<dependency>
 			<groupId>com.h2database</groupId>
 			<artifactId>h2</artifactId>
 			<scope>test</scope>
 		</dependency>
 
+		<!-- ===== DevTools (dev profile only) ===== -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-devtools</artifactId>
+			<scope>runtime</scope>
+			<optional>true</optional>
+		</dependency>
 	</dependencies>
 
 	<build>
@@ -279,6 +314,7 @@
 				<artifactId>sonar-maven-plugin</artifactId>
 				<version>5.0.0.4389</version>
 			</plugin>
+
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
@@ -302,7 +338,6 @@
 							<goal>prepare-agent</goal>
 						</goals>
 					</execution>
-
 					<execution>
 						<id>report</id>
 						<phase>test</phase>
@@ -317,12 +352,13 @@
 						<format>HTML</format>
 					</formats>
 					<excludes>
-						<exclude>**/config/**</exclude>
-						<exclude>**/security/**</exclude>
+						<exclude>com/artelier/api/config/CorsConfig.class</exclude>
+						<exclude>com/artelier/api/config/AppConfig.class</exclude>
+						<exclude>com/artelier/api/config/OpenApiConfig.class</exclude>
+						<exclude>com/artelier/api/integration/cloudinary/config/CloudinaryConfig.class</exclude>
 						<exclude>**/mapper/**</exclude>
 						<exclude>**/dto/**</exclude>
 						<exclude>**/entity/**</exclude>
-						<exclude>**/exception/**</exclude>
 						<exclude>**/repository/**</exclude>
 						<exclude>**/ArtelierApiApplication*</exclude>
 					</excludes>
@@ -333,21 +369,15 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-compiler-plugin</artifactId>
 				<version>3.13.0</version>
-
 				<configuration>
-					<source>21</source>
-					<target>21</target>
-					<compilerArgs>
-						<arg>--enable-preview</arg>
-					</compilerArgs>
-
+					<useIncrementalCompilation>false</useIncrementalCompilation>
+					<release>21</release>
 					<annotationProcessorPaths>
 						<path>
 							<groupId>org.projectlombok</groupId>
 							<artifactId>lombok</artifactId>
-							<version>${lombok.version}</version>
+							<!-- Let the Boot parent manage the version -->
 						</path>
-
 						<path>
 							<groupId>org.mapstruct</groupId>
 							<artifactId>mapstruct-processor</artifactId>
@@ -358,5 +388,4 @@
 			</plugin>
 		</plugins>
 	</build>
-
 </project>

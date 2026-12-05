@@ -2,21 +2,28 @@ package com.artelier.api.integration.wompi.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import lombok.Builder;
-import lombok.Data;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import lombok.Builder;
+import lombok.Data;
 
-
+/**
+ * Request payload used to create a transaction on Wompi.
+ *
+ * <p>Only the fields that must be sent to Wompi are modelled. Optional fields
+ * ({@code acceptPersonalAuth}, {@code customerData}, {@code redirectUrl},
+ * {@code ip}) are omitted from the JSON when {@code null} thanks to
+ * {@link JsonInclude.Include#NON_NULL}.</p>
+ */
 @Data
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @Schema(description = "Request used to create a Wompi transaction.")
-public class WompiTransactionRequest  {
+public class WompiTransactionRequest {
 
     @NotBlank
     @JsonProperty("acceptance_token")
@@ -106,6 +113,13 @@ public class WompiTransactionRequest  {
     )
     private String ip;
 
+    /**
+     * Optional customer information sent along with the transaction.
+     *
+     * <p>Currently only used for the PSE flow, which requires at least the
+     * customer's full name and phone number. Other fields are included for
+     * completeness but are not required by the API.</p>
+     */
     @Data
     @Builder
     @JsonInclude(JsonInclude.Include.NON_NULL)
