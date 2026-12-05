@@ -172,7 +172,7 @@ public class OrderServiceImpl implements OrderService {
     @Transactional
     public OrderResponse updateOrderStatus(UUID orderId, OrderStatus newStatus, User requester) {
         Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new OrderNotFoundException(orderId));
+                .orElseThrow(() -> OrderNotFoundException.byId(orderId));
 
         boolean isAdmin = requester.getRole() == Role.ADMIN;
 
@@ -190,14 +190,14 @@ public class OrderServiceImpl implements OrderService {
      * {@inheritDoc}
      *
      * <p>Bypasses the role guard: this method is reserved for the payment flow
-     * (which is not performed by an end user). Cancelled orders cannot be
+     * (which is not performed by an end user). Canceled orders cannot be
      * modified.</p>
      */
     @Override
     @Transactional
     public void updateOrderStatusInternal(UUID orderId, OrderStatus newStatus) {
         Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new OrderNotFoundException(orderId));
+                .orElseThrow(() -> OrderNotFoundException.byId(orderId));
 
         if (order.getStatus() == OrderStatus.CANCELLED) {
             throw ArtelierException.badRequest("Cannot modify a cancelled order");
@@ -214,7 +214,7 @@ public class OrderServiceImpl implements OrderService {
     @Transactional(readOnly = true)
     public OrderResponse getOrderById(UUID orderId, User requester) {
         Order order = orderRepository.findById(orderId)
-                .orElseThrow(() -> new OrderNotFoundException(orderId));
+                .orElseThrow(() -> OrderNotFoundException.byId(orderId));
 
         boolean isAdmin = requester.getRole() == Role.ADMIN;
         if (!isAdmin && !order.getUser().getId().equals(requester.getId())) {

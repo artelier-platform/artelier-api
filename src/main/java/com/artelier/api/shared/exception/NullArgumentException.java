@@ -24,38 +24,76 @@ import org.springframework.http.HttpStatus;
  * @see ArtelierException
  * @see HttpStatus#BAD_REQUEST
  */
+@Getter
 public class NullArgumentException extends IllegalArgumentException {
 
     /**
      * The HTTP status associated with this exception (always {@link HttpStatus#BAD_REQUEST}).
      */
-    @Getter
     private final HttpStatus status = HttpStatus.BAD_REQUEST;
 
     /**
      * The name of the argument that was {@code null}.
      */
-    @Getter
     private final String argumentName;
 
     /**
-     * Constructs a new {@code NullArgumentException} for the given argument name.
+     * Creates a {@code NullArgumentException} for the given argument name.
      *
-     * @param argumentName the name of the argument that was {@code null}; used in the message
+     * @param argumentName the name of the argument that was {@code null}; must not be {@code null}
+     * @return a new {@code NullArgumentException} with HTTP 400
      */
-    public NullArgumentException(String argumentName) {
-        super(argumentName + " must not be null");
+    public static NullArgumentException forArgument(String argumentName) {
+        return new NullArgumentException(argumentName, null, null);
+    }
+
+    /**
+     * Creates a {@code NullArgumentException} with a custom detail message.
+     *
+     * @param message the detail message explaining the null argument violation
+     * @return a new {@code NullArgumentException} with HTTP 400
+     */
+    public static NullArgumentException withMessage(String message) {
+        return new NullArgumentException(null, message, null);
+    }
+
+    /**
+     * Creates a {@code NullArgumentException} with a custom detail message and
+     * an underlying cause.
+     *
+     * @param message the detail message explaining the null argument violation
+     * @param cause   the underlying cause; may be {@code null}
+     * @return a new {@code NullArgumentException} with HTTP 400
+     */
+    public static NullArgumentException withMessage(String message, Throwable cause) {
+        return new NullArgumentException(null, message, cause);
+    }
+
+    /**
+     * Creates a new {@code NullArgumentException} either from an argument name
+     * or from an explicit detail message and optional cause.
+     *
+     * @param argumentName the name of the null argument, or {@code null} when using a custom message
+     * @param message      the explicit detail message, or {@code null} to format from {@code argumentName}
+     * @param cause        the underlying cause; may be {@code null}
+     */
+    private NullArgumentException(String argumentName, String message, Throwable cause) {
+        super(resolveMessage(argumentName, message), cause);
         this.argumentName = argumentName;
     }
 
     /**
-     * Constructs a new {@code NullArgumentException} with a custom message.
+     * Resolves the exception detail message from an explicit message or from
+     * the offending argument name.
      *
-     * @param message the detail message
-     * @param cause   the underlying cause, if any
+     * @param argumentName the name of the null argument, if available
+     * @param message      the explicit detail message, if available
+     * @return the formatted detail message
      */
-    public NullArgumentException(String message, Throwable cause) {
-        super(message, cause);
-        this.argumentName = null;
+    private static String resolveMessage(String argumentName, String message) {
+        if (message != null) {
+            return message;
+        }
+        return argumentName + " must not be null";
     }
 }

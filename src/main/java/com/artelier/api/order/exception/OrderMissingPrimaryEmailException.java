@@ -47,29 +47,69 @@ public class OrderMissingPrimaryEmailException extends ArtelierException {
     private final UUID userId;
 
     /**
-     * Creates a new {@code OrderMissingPrimaryEmailException} for the specified order.
+     * Creates an {@code OrderMissingPrimaryEmailException} for the specified order.
+     *
+     * @param orderId the order that cannot be paid; must not be {@code null}
+     * @return a new {@code OrderMissingPrimaryEmailException} with HTTP 422
+     */
+    public static OrderMissingPrimaryEmailException forOrder(UUID orderId) {
+        return new OrderMissingPrimaryEmailException(orderId, null, null);
+    }
+
+    /**
+     * Creates an {@code OrderMissingPrimaryEmailException} for the specified order,
+     * chaining an underlying cause.
+     *
+     * @param orderId the order that cannot be paid; must not be {@code null}
+     * @param cause   the underlying cause; may be {@code null}
+     * @return a new {@code OrderMissingPrimaryEmailException} with HTTP 422
+     */
+    public static OrderMissingPrimaryEmailException forOrder(UUID orderId, Throwable cause) {
+        return new OrderMissingPrimaryEmailException(orderId, null, cause);
+    }
+
+    /**
+     * Creates an {@code OrderMissingPrimaryEmailException} for the specified order
+     * and user.
+     *
+     * @param orderId the order that cannot be paid; must not be {@code null}
+     * @param userId  the owner of the order; may be {@code null}
+     * @return a new {@code OrderMissingPrimaryEmailException} with HTTP 422
+     */
+    public static OrderMissingPrimaryEmailException forOrderAndUser(UUID orderId, UUID userId) {
+        return new OrderMissingPrimaryEmailException(orderId, userId, null);
+    }
+
+    /**
+     * Creates an {@code OrderMissingPrimaryEmailException} for the specified order
+     * and user, chaining an underlying cause.
+     *
+     * @param orderId the order that cannot be paid; must not be {@code null}
+     * @param userId  the owner of the order; may be {@code null}
+     * @param cause   the underlying cause; may be {@code null}
+     * @return a new {@code OrderMissingPrimaryEmailException} with HTTP 422
+     */
+    public static OrderMissingPrimaryEmailException forOrderAndUser(UUID orderId, UUID userId, Throwable cause) {
+        return new OrderMissingPrimaryEmailException(orderId, userId, cause);
+    }
+
+    /**
+     * Creates a new {@code OrderMissingPrimaryEmailException} for the specified
+     * order and optional user and cause.
      *
      * <p>The generated message follows the pattern
      * {@code "User has no primary email for payment on order <orderId>"},
      * preserving the wording already used by the existing payment flow.</p>
      *
      * @param orderId the order that cannot be paid; must not be {@code null}
-     */
-    public OrderMissingPrimaryEmailException(UUID orderId) {
-        this(orderId, null);
-    }
-
-    /**
-     * Creates a new {@code OrderMissingPrimaryEmailException} for the specified
-     * order and user.
-     *
-     * @param orderId the order that cannot be paid; must not be {@code null}
      * @param userId  the owner of the order; may be {@code null}
+     * @param cause   the underlying cause; may be {@code null}
      */
-    public OrderMissingPrimaryEmailException(UUID orderId, UUID userId) {
+    private OrderMissingPrimaryEmailException(UUID orderId, UUID userId, Throwable cause) {
         super(
                 "User has no primary email for payment on order " + orderId,
-                HttpStatus.UNPROCESSABLE_CONTENT
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                cause
         );
         this.orderId = orderId;
         this.userId = userId;

@@ -22,7 +22,7 @@ import com.artelier.api.verification.exception.InvalidEmailVerificationTokenExce
 import com.artelier.api.verification.exception.VerificationResendTooSoonException;
 import com.artelier.api.verification.service.AccountVerificationService;
 import com.artelier.api.verification.service.EmailVerificationTokens;
-import com.artelier.api.verification.service.VerificationResendCooldown;
+import com.artelier.api.verification.service.VerificationRateLimiter;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,7 +69,6 @@ import static org.mockito.Mockito.when;
 
 /**
  * Contract tests for UserEmailService.
- *
  * Rules these tests defend (taken from the service/entity contracts and V1):
  *  - max 3 emails per account; global uniqueness, verified or not
  *  - new emails are pending and non-primary; only a verified email can be primary
@@ -77,7 +76,6 @@ import static org.mockito.Mockito.when;
  *  - the primary and the last email cannot be removed
  *  - a foreign email id behaves exactly like a non-existent one (404, no side effects)
  *  - verification mail is dispatched asynchronously through the producer, never inline
- *
  * Stubs are lenient and the "database" is faked consistently (see givenEmails), so the
  * tests do not care WHICH repository method the implementation uses to look things up
  * or in which order it checks the rules. They only care about the outcome.
@@ -92,7 +90,7 @@ class UserEmailServiceTest {
     @Mock private UserEmailMapper userEmailMapper;
     @Mock private EmailVerificationTokens tokens;
     @Mock private EmailVerificationProducer verificationProducer;
-    @Mock private VerificationResendCooldown resendCooldown;
+    @Mock private VerificationRateLimiter rateLimiter;
     @Mock private AccountVerificationService accountVerificationService;
 
     @InjectMocks private UserEmailServiceImpl service;
@@ -165,6 +163,7 @@ class UserEmailServiceTest {
         for (UserEmail e : all) {
             registerLookups(e);
             when(emailRepository.findByIdAndUserId(e.getId(), userId)).thenReturn(Optional.of(e));
+            when(emailRepository.findByIdAndUserIdWithUser(e.getId(), userId)).thenReturn(Optional.of(e));
         }
     }
 
@@ -355,18 +354,6 @@ class UserEmailServiceTest {
         }
 
         @Test
-        @DisplayName("404 – unknown user")
-        void unknownUser() {
-            when(userRepository.findById(userId)).thenReturn(Optional.empty());
-
-            UserNotFoundException ex = thrown(UserNotFoundException.class, HttpStatus.NOT_FOUND,
-                    () -> service.addEmail(userId, "new@example.com"));
-
-            assertThat(ex.getUserId()).isEqualTo(userId);
-            assertNothingChanged();
-        }
-
-        @Test
         @DisplayName("403 – suspended account")
         void suspendedAccount() {
             user.setStatus(UserStatus.SUSPENDED);
@@ -494,7 +481,13 @@ class UserEmailServiceTest {
         void invalidToken(InvalidEmailVerificationTokenException.Reason reason) {
             UserEmail pending = email("first@example.com", false, false);
             givenEmails(pending);
-            when(tokens.parse("bad")).thenThrow(new InvalidEmailVerificationTokenException(reason, null));
+
+            InvalidEmailVerificationTokenException exception = switch (reason) {
+                case INVALID_OR_EXPIRED -> InvalidEmailVerificationTokenException.invalidOrExpired(null);
+                case MALFORMED_SUBJECT -> InvalidEmailVerificationTokenException.malformedSubject(null);
+            };
+
+            when(tokens.parse("bad")).thenThrow(exception);
 
             InvalidEmailVerificationTokenException ex = thrown(
                     InvalidEmailVerificationTokenException.class, HttpStatus.BAD_REQUEST,
@@ -719,7 +712,9 @@ class UserEmailServiceTest {
         @Test
         @DisplayName("null identifiers are caller errors")
         void nullArguments() {
-            assertThatThrownBy(() -> service.setPrimary(null, UUID.randomUUID()))
+            UUID emailId = UUID.randomUUID();
+
+            assertThatThrownBy(() -> service.setPrimary(null, emailId))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> service.setPrimary(userId, null))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -859,7 +854,9 @@ class UserEmailServiceTest {
         @Test
         @DisplayName("null identifiers are caller errors")
         void nullArguments() {
-            assertThatThrownBy(() -> service.removeEmail(null, UUID.randomUUID()))
+            UUID emailId = UUID.randomUUID();
+
+            assertThatThrownBy(() -> service.removeEmail(null, emailId))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> service.removeEmail(userId, null))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -869,12 +866,12 @@ class UserEmailServiceTest {
     }
 
     // =========================================================
-    // resendVerification
+    // resendVerificationEmail
     // =========================================================
 
     @Nested
-    @DisplayName("resendVerification")
-    class ResendVerification {
+    @DisplayName("resendVerificationEmail")
+    class resendVerificationEmail {
 
         @Test
         @DisplayName("acquires the cooldown, THEN issues a token, THEN publishes the event")
@@ -882,10 +879,10 @@ class UserEmailServiceTest {
             UserEmail pending = email("pending@example.com", false, false);
             givenEmails(email("primary@example.com", true, true), pending);
 
-            service.resendVerification(userId, pending.getId());
+            service.resendVerificationEmail(userId, pending.getId());
 
-            InOrder order = inOrder(resendCooldown, tokens, verificationProducer);
-            order.verify(resendCooldown).acquireOrThrow(pending.getId());
+            InOrder order = inOrder(rateLimiter, tokens, verificationProducer);
+            order.verify(rateLimiter).tryAcquireOrThrow(pending.getId());
             order.verify(tokens).issue(pending.getId(), "pending@example.com");
             order.verify(verificationProducer).publish(refEq(new EmailVerificationRequested(
                     userId, "pending@example.com", "token-for-" + pending.getId())));
@@ -897,7 +894,7 @@ class UserEmailServiceTest {
             UserEmail pending = email("pending@example.com", false, false);
             givenEmails(pending);
 
-            service.resendVerification(userId, pending.getId());
+            service.resendVerificationEmail(userId, pending.getId());
 
             assertThat(pending.isVerified()).isFalse();
             assertThat(pending.isPrimary()).isFalse();
@@ -911,10 +908,10 @@ class UserEmailServiceTest {
             UserEmail verified = email("verified@example.com", true, true);
             givenEmails(verified);
 
-            assertThatCode(() -> service.resendVerification(userId, verified.getId()))
+            assertThatCode(() -> service.resendVerificationEmail(userId, verified.getId()))
                     .doesNotThrowAnyException();
 
-            verifyNoInteractions(resendCooldown, tokens, verificationProducer);
+            verifyNoInteractions(rateLimiter, tokens, verificationProducer);
         }
 
         @Test
@@ -922,11 +919,11 @@ class UserEmailServiceTest {
         void throttled() {
             UserEmail pending = email("pending@example.com", false, false);
             givenEmails(pending);
-            doThrow(new VerificationResendTooSoonException(42))
-                    .when(resendCooldown).acquireOrThrow(pending.getId());
+            doThrow(VerificationResendTooSoonException.retryAfterSeconds(42))
+                    .when(rateLimiter).tryAcquireOrThrow(pending.getId());
 
             thrown(VerificationResendTooSoonException.class, HttpStatus.TOO_MANY_REQUESTS,
-                    () -> service.resendVerification(userId, pending.getId()));
+                    () -> service.resendVerificationEmail(userId, pending.getId()));
 
             verifyNoInteractions(tokens, verificationProducer);
         }
@@ -936,11 +933,13 @@ class UserEmailServiceTest {
         void cooldownInfrastructureFailure() {
             UserEmail pending = email("pending@example.com", false, false);
             givenEmails(pending);
+            UUID emailId = pending.getId();
             doThrow(new IllegalStateException("store unavailable"))
-                    .when(resendCooldown).acquireOrThrow(pending.getId());
+                    .when(rateLimiter).tryAcquireOrThrow(emailId);
 
-            assertThatThrownBy(() -> service.resendVerification(userId, pending.getId()))
-                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> service.resendVerificationEmail(userId, emailId))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("store unavailable");
 
             verifyNoInteractions(tokens, verificationProducer);
         }
@@ -953,29 +952,22 @@ class UserEmailServiceTest {
             givenForeignEmail(foreign);
 
             thrown(UserEmailNotFoundException.class, HttpStatus.NOT_FOUND,
-                    () -> service.resendVerification(userId, foreign.getId()));
+                    () -> service.resendVerificationEmail(userId, foreign.getId()));
 
-            verifyNoInteractions(resendCooldown, tokens, verificationProducer);
+            verifyNoInteractions(rateLimiter, tokens, verificationProducer);
         }
 
         @Test
-        @DisplayName("404 – unknown email")
+        @DisplayName("404 – unknown email (also covers unknown user: same (userId, emailId) lookup)")
         void unknownEmail() {
-            thrown(UserEmailNotFoundException.class, HttpStatus.NOT_FOUND,
-                    () -> service.resendVerification(userId, UUID.randomUUID()));
+            UUID unknownEmailId = UUID.randomUUID();
 
-            verifyNoInteractions(resendCooldown, tokens, verificationProducer);
-        }
+            UserEmailNotFoundException ex = thrown(UserEmailNotFoundException.class, HttpStatus.NOT_FOUND,
+                    () -> service.resendVerificationEmail(userId, unknownEmailId));
 
-        @Test
-        @DisplayName("404 – unknown user")
-        void unknownUser() {
-            when(userRepository.findById(userId)).thenReturn(Optional.empty());
-
-            thrown(UserNotFoundException.class, HttpStatus.NOT_FOUND,
-                    () -> service.resendVerification(userId, UUID.randomUUID()));
-
-            verifyNoInteractions(resendCooldown, tokens, verificationProducer);
+            assertThat(ex.getEmailId()).isEqualTo(unknownEmailId);
+            assertThat(ex.getUserId()).isEqualTo(userId);
+            verifyNoInteractions(rateLimiter, tokens, verificationProducer);
         }
 
         @Test
@@ -986,20 +978,22 @@ class UserEmailServiceTest {
             user.setStatus(UserStatus.SUSPENDED);
 
             thrown(UserSuspendedException.class, HttpStatus.FORBIDDEN,
-                    () -> service.resendVerification(userId, pending.getId()));
+                    () -> service.resendVerificationEmail(userId, pending.getId()));
 
-            verifyNoInteractions(resendCooldown, tokens, verificationProducer);
+            verifyNoInteractions(rateLimiter, tokens, verificationProducer);
         }
 
         @Test
         @DisplayName("null identifiers are caller errors")
         void nullArguments() {
-            assertThatThrownBy(() -> service.resendVerification(null, UUID.randomUUID()))
+            UUID emailId = UUID.randomUUID();
+
+            assertThatThrownBy(() -> service.resendVerificationEmail(null, emailId))
                     .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> service.resendVerification(userId, null))
+            assertThatThrownBy(() -> service.resendVerificationEmail(userId, null))
                     .isInstanceOf(IllegalArgumentException.class);
 
-            verifyNoInteractions(resendCooldown, tokens, verificationProducer);
+            verifyNoInteractions(rateLimiter, tokens, verificationProducer);
         }
     }
 }

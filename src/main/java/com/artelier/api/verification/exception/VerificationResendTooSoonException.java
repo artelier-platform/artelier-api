@@ -1,6 +1,7 @@
 package com.artelier.api.verification.exception;
 
 import com.artelier.api.shared.exception.ArtelierException;
+import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -14,36 +15,52 @@ import org.springframework.http.HttpStatus;
  * <h2>Retry-after semantics</h2>
  * <p>The remaining wait time is embedded in the message so that clients
  * without a structured {@code Retry-After} header can still surface a
- * meaningful message to the user (e.g. "Please wait 42 seconds..."). If the
- * global exception handler ever needs to emit a standards-compliant
- * {@code Retry-After} header, it will need access to the raw
- * {@code retryAfterSeconds} value; consider exposing it as a field if that
- * becomes necessary.</p>
+ * meaningful message to the user (e.g. "Please wait 42 seconds..."). The raw
+ * {@code retryAfterSeconds} value is also exposed via {@link #getRetryAfterSeconds()}
+ * so the global exception handler can emit a standards-compliant
+ * {@code Retry-After} header.</p>
  *
  * <p>This is a business-rule violation, not a transient failure: retrying
  * immediately will always fail, so the exception is not retryable in the
  * Kafka sense and is intended for the synchronous request path only.</p>
+ *
+ * @see ArtelierException
  */
+@Getter
 public class VerificationResendTooSoonException extends ArtelierException {
+
+    /**
+     * Remaining cooldown time in whole seconds (rounded up) before a new
+     * verification email can be requested.
+     */
+    private final long retryAfterSeconds;
+
+    /**
+     * Creates a new {@code VerificationResendTooSoonException} indicating how
+     * long the client must wait before requesting another verification email.
+     *
+     * @param retryAfterSeconds whole seconds remaining in the cooldown window,
+     *                          rounded up; must be positive
+     * @return a new {@code VerificationResendTooSoonException} with HTTP 429
+     */
+    public static VerificationResendTooSoonException retryAfterSeconds(long retryAfterSeconds) {
+        return new VerificationResendTooSoonException(retryAfterSeconds);
+    }
 
     /**
      * Constructs a new {@code VerificationResendTooSoonException} with a
      * message indicating how long the client must wait before retrying.
      *
-     * <p>The constructed message is of the form
-     * {@code "Please wait <N> seconds before requesting another verification email."}.
-     * The value is expected to be the number of whole seconds remaining in
-     * the cooldown, rounded up, so that the client never sees a value that
-     * would allow it to retry too early.</p>
-     *
      * @param retryAfterSeconds the number of seconds the client must wait
      *                          before requesting another verification email;
      *                          must be positive
      */
-    public VerificationResendTooSoonException(long retryAfterSeconds) {
-        super("Please wait " + retryAfterSeconds
-                        + " seconds before requesting another verification email.",
+    private VerificationResendTooSoonException(long retryAfterSeconds) {
+        super(
+                "Please wait " + retryAfterSeconds + " seconds before requesting another verification email.",
                 HttpStatus.TOO_MANY_REQUESTS,
-                (Throwable) null);
+                null
+        );
+        this.retryAfterSeconds = retryAfterSeconds;
     }
 }

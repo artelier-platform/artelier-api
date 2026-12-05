@@ -6,29 +6,29 @@ import com.artelier.api.user.dto.response.UserEmailResponse;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.entity.UserEmail;
 import com.artelier.api.user.enums.UserStatus;
-import com.artelier.api.user.exception.EmailCollectionPolicyViolationException;
-import com.artelier.api.user.exception.UserEmailAlreadyRegisteredException;
-import com.artelier.api.user.exception.UserEmailNotFoundException;
-import com.artelier.api.user.exception.UserEmailNotVerifiedException;
-import com.artelier.api.user.exception.UserNotFoundException;
-import com.artelier.api.user.exception.UserSuspendedException;
+import com.artelier.api.user.exception.*;
 import com.artelier.api.user.mapper.UserEmailMapper;
 import com.artelier.api.user.repository.UserEmailRepository;
 import com.artelier.api.user.repository.UserRepository;
+import com.artelier.api.user.service.UserEmailService;
+import com.artelier.api.verification.exception.VerificationRateLimitedException;
 import com.artelier.api.verification.service.AccountVerificationService;
 import com.artelier.api.verification.service.EmailVerificationTokens;
-import com.artelier.api.user.service.UserEmailService;
-import com.artelier.api.verification.service.VerificationResendCooldown;
+import com.artelier.api.verification.service.VerificationRateLimiter;
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+
+import static com.artelier.api.shared.util.Arguments.requireNonNull;
 
 /**
  * Default implementation of {@link UserEmailService}.
@@ -54,7 +54,9 @@ import java.util.regex.Pattern;
  * <p>All mutating operations reject users in {@link UserStatus#SUSPENDED}
  * with {@link UserSuspendedException}, and verify that the target
  * {@code emailId} belongs to the given {@code userId} (via
- * {@link UserEmailRepository#findByIdAndUserId(UUID, UUID)}) so that a
+ * ownership-scoped lookups such as
+ * {@link UserEmailRepository#findByIdAndUserId(UUID, UUID)} or
+ * {@link UserEmailRepository#findByIdAndUserIdWithUser(UUID, UUID)}) so that a
  * caller cannot mutate a foreign email by guessing its identifier.</p>
  *
  * <p>Email addresses are normalized (trimmed and lower-cased using
@@ -70,18 +72,18 @@ import java.util.regex.Pattern;
  *
  * <h2>Asynchronous verification dispatch</h2>
  * <p>Verification emails are never sent inline. Both
- * {@link #addEmail(UUID, String)} and {@link #resendVerification(UUID, UUID)}
+ * {@link #addEmail(UUID, String)} and {@link #resendVerificationEmail(UUID, UUID)}
  * publish an {@link EmailVerificationRequested} event through
  * {@link EmailVerificationProducer}, which (per its own contract) defers the
- * publish until after the surrounding transaction commits and swallows any
+ * publishing until after the surrounding transaction commits and swallows any
  * publish failure. As a result:</p>
  * <ul>
  *   <li>A successful return from a mutating method means the database state
  *       was updated; it does <em>not</em> mean the verification email was
  *       delivered.</li>
- *   <li>If the publish is lost, the user can recover via
- *       {@link #resendVerification(UUID, UUID)}, which is rate-limited by
- *       {@link VerificationResendCooldown}.</li>
+ *   <li>If the publishing is lost, the user can recover via
+ *       {@link #resendVerificationEmail(UUID, UUID)}, which is rate-limited by
+ *       {@link VerificationRateLimiter}.</li>
  * </ul>
  *
  * @see UserEmailService
@@ -98,9 +100,24 @@ public class UserEmailServiceImpl implements UserEmailService {
      */
     private static final int MAX_EMAILS_PER_USER = 3;
 
+    /**
+     * Maximum allowed length (in characters) of a normalized email address.
+     */
     private static final int MAX_EMAIL_LENGTH = 254;
 
-    /** Deliberately loose shape check: exactly one '@', no whitespace, text on both sides. */
+    /**
+     * Parameter label used when validating non-null {@code userId} arguments.
+     */
+    private static final String USER_ID_PARAM = "userId";
+
+    /**
+     * Parameter label used when validating non-null {@code emailId} arguments.
+     */
+    private static final String EMAIL_ID_PARAM = "emailId";
+
+    /**
+     * Deliberately loose shape check: exactly one '@', no whitespace, text on both sides.
+     */
     private static final Pattern EMAIL_SHAPE = Pattern.compile("^[^@\\s]+@[^@\\s]+$");
 
     /**
@@ -127,7 +144,7 @@ public class UserEmailServiceImpl implements UserEmailService {
      * {@link EmailVerificationTokens}; this service only decides <em>when</em>
      * a token is issued or parsed.
      */
-    private final EmailVerificationTokens tokens;
+    private final EmailVerificationTokens emailVerificationTokens;
 
     /**
      * Publishes {@link EmailVerificationRequested} events to Kafka for
@@ -137,18 +154,35 @@ public class UserEmailServiceImpl implements UserEmailService {
     private final EmailVerificationProducer verificationProducer;
 
     /**
-     * Rate limiter for {@link #resendVerification(UUID, UUID)}. Prevents a
-     * caller from spamming a recipient with verification emails by repeatedly
-     * requesting a resend. Acquiring the slot and issuing the token happen in
-     * the same call, so a throttled request never invalidates the previous
-     * token.
-     */
-    private final VerificationResendCooldown resendCooldown;
-
-    /**
      * Applies the account-activation rule after an email is verified.
      */
     private final AccountVerificationService accountVerificationService;
+
+    /**
+     * Enforces per-email cooldowns on verification email resends.
+     */
+    private final VerificationRateLimiter verificationRateLimiter;
+
+    /**
+     * Trims and lower-cases with {@link Locale#ROOT} (never the JVM default locale:
+     * under {@code tr-TR} {@code "I"} would become the dotless {@code "ı"}) and
+     * rejects null, blank or malformed addresses.
+     *
+     * @param raw raw email string to normalize and validate
+     * @return canonical trimmed, lower-cased email address
+     * @throws IllegalArgumentException if {@code raw} is null, blank, exceeds
+     *                                  {@value #MAX_EMAIL_LENGTH}, or fails {@link #EMAIL_SHAPE}
+     */
+    private static String normalizeAddress(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException("Email cannot be null or blank");
+        }
+        String normalized = raw.trim().toLowerCase(Locale.ROOT);
+        if (normalized.length() > MAX_EMAIL_LENGTH || !EMAIL_SHAPE.matcher(normalized).matches()) {
+            throw new IllegalArgumentException("Email address is malformed");
+        }
+        return normalized;
+    }
 
     /**
      * Adds a new email address to the specified user account.
@@ -173,34 +207,36 @@ public class UserEmailServiceImpl implements UserEmailService {
      * @param email  the new email address to add; must not be {@code null} or
      *               blank
      * @return a {@link UserEmailResponse} describing the newly added,
-     *         unverified email; never {@code null}
-     * @throws UserNotFoundException              if no user exists with
-     *         {@code userId}
-     * @throws UserSuspendedException             if the user is suspended
-     * @throws UserEmailAlreadyRegisteredException if the address is already
-     *         registered (to this or any other user)
+     * unverified email; never {@code null}
+     * @throws UserNotFoundException                   if no user exists with
+     *                                                 {@code userId}
+     * @throws UserSuspendedException                  if the user is suspended
+     * @throws UserEmailAlreadyRegisteredException     if the address is already
+     *                                                 registered (to this or any other user)
      * @throws EmailCollectionPolicyViolationException if the user already
-     *         holds {@value #MAX_EMAILS_PER_USER} emails
+     *                                                 holds {@value #MAX_EMAILS_PER_USER} emails
      */
     @Override
     public UserEmailResponse addEmail(UUID userId, String email) {
 
-        requireId(userId, "userId");
+        requireNonNull(userId, USER_ID_PARAM);
+        requireNonNull(email, "email");
+
         String normalizedEmail = normalizeAddress(email);
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFoundException(userId));
+                .orElseThrow(() -> UserNotFoundException.of(userId));
 
         if (user.getStatus() == UserStatus.SUSPENDED) {
-            throw new UserSuspendedException(userId);
+            throw UserSuspendedException.of(userId);
         }
 
         if (userEmailRepository.existsByEmail(normalizedEmail)) {
-            throw new UserEmailAlreadyRegisteredException(normalizedEmail);
+            throw UserEmailAlreadyRegisteredException.of(normalizedEmail);
         }
 
         if (userEmailRepository.countByUserId(userId) >= MAX_EMAILS_PER_USER) {
-            throw new EmailCollectionPolicyViolationException(userId);
+            throw EmailCollectionPolicyViolationException.maxEmailsReached(userId);
         }
 
         UserEmail userEmail = UserEmail.builder()
@@ -212,15 +248,12 @@ public class UserEmailServiceImpl implements UserEmailService {
                 .build();
 
         try {
-
             userEmail = userEmailRepository.saveAndFlush(userEmail);
-
         } catch (DataIntegrityViolationException ex) {
-
-            throw new UserEmailAlreadyRegisteredException(normalizedEmail);
+            throw UserEmailAlreadyRegisteredException.of(normalizedEmail, ex);
         }
 
-        String verificationToken = tokens.issue(userEmail.getId(), userEmail.getEmail());
+        String verificationToken = emailVerificationTokens.issue(userEmail.getId(), userEmail.getEmail());
 
         verificationProducer.publish(new EmailVerificationRequested(
                 user.getId(),
@@ -242,8 +275,8 @@ public class UserEmailServiceImpl implements UserEmailService {
      * @param email the email address to search for; must not be {@code null}
      *              or blank
      * @return an {@link Optional} containing the verified {@link User} owner
-     *         if a verified record exists, otherwise {@link Optional#empty()};
-     *         never {@code null}
+     * if a verified record exists, otherwise {@link Optional#empty()};
+     * never {@code null}
      */
     @Override
     public Optional<User> findVerifiedOwner(String email) {
@@ -282,19 +315,19 @@ public class UserEmailServiceImpl implements UserEmailService {
      *
      * @param token the verification token; must not be {@code null} or blank
      * @return a {@link UserEmailResponse} describing the email after
-     *         verification; never {@code null}
+     * verification; never {@code null}
      * @throws com.artelier.api.verification.exception.InvalidEmailVerificationTokenException
      *         if the token is invalid, expired, or has a malformed subject
-     * @throws UserEmailNotFoundException if the token is valid but no email
-     *         record exists for its subject
+     * @throws UserEmailNotFoundException
+     *         if the token is valid but no email record exists for its subject
      */
     @Override
     public UserEmailResponse verifyEmail(String token) {
 
-        UUID emailId = tokens.parse(token);
+        UUID emailId = emailVerificationTokens.parse(token);
 
         UserEmail userEmail = userEmailRepository.findById(emailId)
-                .orElseThrow(() -> new UserEmailNotFoundException(emailId));
+                .orElseThrow(() -> UserEmailNotFoundException.byId(emailId));
 
         if (userEmail.isVerified()) {
             return userEmailMapper.toResponse(userEmail);
@@ -325,6 +358,66 @@ public class UserEmailServiceImpl implements UserEmailService {
     }
 
     /**
+     * Resends a verification email for an unverified user email address after
+     * enforcing ownership, account status, and resend rate limits.
+     *
+     * <p>Loads the {@link UserEmail} and its owning {@link User} via
+     * {@link UserEmailRepository#findByIdAndUserIdWithUser(UUID, UUID)} so a
+     * missing or non-owned record throws {@link UserEmailNotFoundException}.
+     * Rejects suspended accounts with {@link UserSuspendedException}, returns
+     * the current representation idempotently if already verified, and
+     * enforces {@link VerificationRateLimiter} before issuing a new token and
+     * publishing an {@link EmailVerificationRequested} event.</p>
+     *
+     * @param userId  unique identifier of the user owning the email
+     * @param emailId unique identifier of the email address to verify
+     * @return {@link UserEmailResponse} representing the target user email record
+     * @throws UserEmailNotFoundException     if no email record matches {@code emailId} and {@code userId}
+     * @throws UserSuspendedException         if the owning user account is suspended
+     * @throws VerificationRateLimitedException if a resend cooldown is still active for {@code emailId}
+     */
+    @Override
+    @Transactional
+    public UserEmailResponse resendVerificationEmail(
+            UUID userId,
+            UUID emailId
+    ) {
+        requireNonNull(userId, USER_ID_PARAM);
+        requireNonNull(emailId, EMAIL_ID_PARAM);
+
+        UserEmail userEmail = userEmailRepository
+                .findByIdAndUserIdWithUser(emailId, userId)
+                .orElseThrow(() ->
+                        UserEmailNotFoundException.byIdAndUserId(emailId, userId)
+                );
+
+        User user = userEmail.getUser();
+
+        if (user.getStatus() == UserStatus.SUSPENDED) {
+            throw UserSuspendedException.of(userId);
+        }
+
+        if (userEmail.isVerified()) {
+            return userEmailMapper.toResponse(userEmail);
+        }
+
+        verificationRateLimiter.tryAcquireOrThrow(emailId);
+
+        String verificationToken = emailVerificationTokens.issue(
+                userEmail.getId(),
+                userEmail.getEmail()
+        );
+
+        verificationProducer.publish(new EmailVerificationRequested(
+                userEmail.getUser().getId(),
+                userEmail.getEmail(),
+                verificationToken
+        ));
+
+        return userEmailMapper.toResponse(userEmail);
+    }
+
+    /**
      * Sets a specific email address as the primary contact channel for the
      * user.
      *
@@ -348,34 +441,34 @@ public class UserEmailServiceImpl implements UserEmailService {
      * @param emailId the unique identifier of the email to promote; must not
      *                be {@code null}
      * @return a {@link UserEmailResponse} describing the email now marked
-     *         primary; never {@code null}
+     * primary; never {@code null}
      * @throws UserNotFoundException         if no user exists with
-     *         {@code userId}
+     *                                       {@code userId}
      * @throws UserSuspendedException        if the user is suspended
      * @throws UserEmailNotFoundException    if no email exists with
-     *         {@code emailId} for that user
+     *                                       {@code emailId} for that user
      * @throws UserEmailNotVerifiedException if the target email is not
-     *         verified
+     *                                       verified
      */
     @Override
     public UserEmailResponse setPrimary(UUID userId, UUID emailId) {
 
-        requireId(userId, "userId");
-        requireId(emailId, "emailId");
+        requireNonNull(userId, USER_ID_PARAM);
+        requireNonNull(emailId, EMAIL_ID_PARAM);
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFoundException(userId));
+                .orElseThrow(() -> UserNotFoundException.of(userId));
 
         if (user.getStatus() == UserStatus.SUSPENDED) {
-            throw new UserSuspendedException(userId);
+            throw UserSuspendedException.of(userId);
         }
 
         UserEmail userEmail = userEmailRepository
                 .findByIdAndUserId(emailId, userId)
-                .orElseThrow(() -> new UserEmailNotFoundException(emailId, userId));
+                .orElseThrow(() -> UserEmailNotFoundException.byIdAndUserId(emailId, userId));
 
         if (!userEmail.isVerified()) {
-            throw new UserEmailNotVerifiedException(emailId);
+            throw UserEmailNotVerifiedException.of(emailId);
         }
 
         if (userEmail.isPrimary()) {
@@ -420,144 +513,39 @@ public class UserEmailServiceImpl implements UserEmailService {
      *                {@code null}
      * @param emailId the unique identifier of the email to remove; must not
      *                be {@code null}
-     * @throws UserNotFoundException         if no user exists with
-     *         {@code userId}
-     * @throws UserSuspendedException        if the user is suspended
-     * @throws UserEmailNotFoundException    if no email exists with
-     *         {@code emailId} for that user
+     * @throws UserNotFoundException                   if no user exists with
+     *                                                 {@code userId}
+     * @throws UserSuspendedException                  if the user is suspended
+     * @throws UserEmailNotFoundException              if no email exists with
+     *                                                 {@code emailId} for that user
      * @throws EmailCollectionPolicyViolationException if the target is primary
-     *         or is the last email of the user
+     *                                                 or is the last email of the user
      */
     @Override
     public void removeEmail(UUID userId, UUID emailId) {
 
-        requireId(userId, "userId");
-        requireId(emailId, "emailId");
+        requireNonNull(userId, USER_ID_PARAM);
+        requireNonNull(emailId, EMAIL_ID_PARAM);
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFoundException(userId));
+                .orElseThrow(() -> UserNotFoundException.of(userId));
 
         if (user.getStatus() == UserStatus.SUSPENDED) {
-            throw new UserSuspendedException(userId);
+            throw UserSuspendedException.of(userId);
         }
 
         UserEmail userEmail = userEmailRepository
                 .findByIdAndUserId(emailId, userId)
-                .orElseThrow(() -> new UserEmailNotFoundException(emailId, userId));
+                .orElseThrow(() -> UserEmailNotFoundException.byIdAndUserId(emailId, userId));
 
         if (userEmail.isPrimary()) {
-            throw new EmailCollectionPolicyViolationException(
-                    EmailCollectionPolicyViolationException.Reason.PRIMARY_EMAIL_NOT_REMOVABLE,
-                    userId,
-                    emailId
-            );
+            throw EmailCollectionPolicyViolationException.primaryEmailNotRemovable(userId, emailId);
         }
 
         if (userEmailRepository.countByUserId(userId) <= 1) {
-            throw new EmailCollectionPolicyViolationException(
-                    EmailCollectionPolicyViolationException.Reason.LAST_EMAIL_NOT_REMOVABLE,
-                    userId,
-                    null
-            );
+            throw EmailCollectionPolicyViolationException.lastEmailNotRemovable(userId, null);
         }
 
         userEmailRepository.delete(userEmail);
-    }
-
-    /**
-     * Re-issues a verification token for an existing, unverified email and
-     * requests that the verification email be sent again.
-     *
-     * <p>This is the recovery path for the asynchronous delivery model (see
-     * the class-level "Asynchronous verification dispatch" note): if the
-     * original verification email was never delivered (publish lost, email
-     * deleted by the user, etc.), the user can ask for a new one without
-     * having to remove and re-add the address.</p>
-     *
-     * <p>Behavior:</p>
-     * <ul>
-     *   <li>If the target email is already verified, the call is a no-op:
-     *       there is nothing to verify, and re-issuing a token would be
-     *       meaningless. Returning silently (rather than throwing) keeps the
-     *       endpoint idempotent, which is preferable for a user-triggered
-     *       action.</li>
-     *   <li>Otherwise, the {@link VerificationResendCooldown} is consulted
-     *       <em>before</em> the token is issued. A throttled request therefore
-     *       neither rotates the token nor publishes an event, so the previous
-     *       link remains valid. This ordering is what makes the cooldown safe
-     *       against accidental invalidation.</li>
-     *   <li>On success, a new token is issued and a new
-     *       {@link EmailVerificationRequested} event is published, following
-     *       the same best-effort, post-commit semantics as
-     *       {@link #addEmail(UUID, String)}.</li>
-     * </ul>
-     *
-     * <p>Ownership is enforced via {@code findByIdAndUserId}, so a foreign
-     * {@code emailId} is reported as non-existent.</p>
-     *
-     * @param userId  the unique identifier of the user; must not be
-     *                {@code null}
-     * @param emailId the unique identifier of the email to re-verify; must
-     *                not be {@code null}
-     * @throws UserNotFoundException      if no user exists with
-     *         {@code userId}
-     * @throws UserSuspendedException     if the user is suspended
-     * @throws UserEmailNotFoundException if no email exists with
-     *         {@code emailId} for that user
-     * @throws com.artelier.api.verification.exception.VerificationResendCooldownException
-     *         if a resend was requested too recently for the same email;
-     *         consult {@link VerificationResendCooldown} for the exact
-     *         exception type and cooldown window
-     */
-    @Override
-    public void resendVerification(UUID userId, UUID emailId) {
-
-        requireId(userId, "userId");
-        requireId(emailId, "emailId");
-
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFoundException(userId));
-
-        if (user.getStatus() == UserStatus.SUSPENDED) {
-            throw new UserSuspendedException(userId);
-        }
-
-        UserEmail userEmail = userEmailRepository
-                .findByIdAndUserId(emailId, userId)
-                .orElseThrow(() -> new UserEmailNotFoundException(emailId, userId));
-
-        if (userEmail.isVerified()) {
-            return;
-        }
-
-        resendCooldown.acquireOrThrow(emailId);
-
-        verificationProducer.publish(new EmailVerificationRequested(
-                userId,
-                userEmail.getEmail(),
-                tokens.issue(userEmail.getId(), userEmail.getEmail())
-        ));
-    }
-
-    private static void requireId(UUID id, String name) {
-        if (id == null) {
-            throw new IllegalArgumentException(name + " cannot be null");
-        }
-    }
-
-    /**
-     * Trims and lower-cases with {@link Locale#ROOT} (never the JVM default locale:
-     * under {@code tr-TR} {@code "I"} would become the dotless {@code "ı"}) and
-     * rejects null, blank or malformed addresses.
-     */
-    private static String normalizeAddress(String raw) {
-        if (raw == null || raw.isBlank()) {
-            throw new IllegalArgumentException("Email cannot be null or blank");
-        }
-        String normalized = raw.trim().toLowerCase(Locale.ROOT);
-        if (normalized.length() > MAX_EMAIL_LENGTH || !EMAIL_SHAPE.matcher(normalized).matches()) {
-            throw new IllegalArgumentException("Email address is malformed");
-        }
-        return normalized;
     }
 }

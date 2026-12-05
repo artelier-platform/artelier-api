@@ -19,6 +19,7 @@ import org.springframework.validation.annotation.Validated;
  * <p>Example properties:</p>
  * <pre>
  * app.jwt.issuer=<a href="https://api.example.com">...</a>
+ * app.mail.frontend-url=https://app.example.com
  * app.mail.verification-path=/user/emails/verify
  * app.mail.verification-expiration-ms=86400000
  * </pre>
@@ -45,48 +46,12 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "app")
 public class AppProperties {
-
-    /**
-     * JWT-related application properties.
-     */
-    @Valid
-    private Jwt jwt = new Jwt();
-
     /**
      * Mail-related application properties.
      */
     @Valid
     private Mail mail = new Mail();
 
-    /**
-     * JWT-related properties that belong to the application rather than the
-     * signing/verification core (secret, key id, expirations).
-     *
-     * <p>Only the issuer lives here because it is the only JWT value that is
-     * also used outside the JWT flow (to build absolute links). The signing
-     * secret and token expirations are intentionally kept in a separate
-     * {@code JwtProperties} class to avoid coupling link-building code to
-     * cryptographic configuration.</p>
-     */
-    @Getter
-    @Setter
-    public static class Jwt {
-
-        /**
-         * Issuer identifier embedded in issued tokens and used as base URL
-         * when building absolute links (e.g. email verification links).
-         *
-         * <p>Expected to be an absolute URL with no trailing slash (e.g.
-         * {@code https://app.artelier.com}). The verification link is built
-         * by concatenating this value with {@link Mail#getVerificationPath()}
-         * without inserting a separator, so a trailing slash here would
-         * produce a double slash in the resulting URL. No validation enforces
-         * this convention; it is documented because it is easy to break
-         * silently.</p>
-         */
-        @NotBlank
-        private String issuer;
-    }
 
     /**
      * Mail-related properties that describe how the application exposes the
@@ -95,6 +60,22 @@ public class AppProperties {
     @Getter
     @Setter
     public static class Mail {
+
+        /**
+         * Public base URL of the frontend application, used as the origin
+         * for links embedded in outgoing emails (e.g. the email verification
+         * link). Must be an absolute URL including scheme and host, and must
+         * not contain a trailing slash or path, since paths are appended
+         * separately via {@link #verificationPath}.
+         *
+         * <p>Bound from {@code app.mail.frontend-url}. Changing this value
+         * changes the origin of every link sent to users, so it must match
+         * the frontend deployment environment (local, staging, production).
+         * A missing or blank value fails the application context at startup
+         * via {@link NotBlank}.</p>
+         */
+        @NotBlank
+        private String frontendUrl;
 
         /**
          * Path appended to the application issuer to build the email
@@ -111,7 +92,7 @@ public class AppProperties {
 
         /**
          * Lifetime, in milliseconds, of the email verification token embedded
-         * in the verification link. Independent from the access-token lifetime
+         * in the verification link. Independent of the access-token lifetime
          * so that delayed or retried deliveries still produce a usable link.
          * Defaults to 24 hours.
          *

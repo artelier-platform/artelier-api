@@ -142,19 +142,13 @@ public class EmailVerificationTokensImpl implements EmailVerificationTokens {
         try {
             userJwtService.validateReason(token, TokenReason.EMAIL_VERIFICATION);
         } catch (JwtException | IllegalArgumentException e) {
-            throw new InvalidEmailVerificationTokenException(
-                    InvalidEmailVerificationTokenException.Reason.INVALID_OR_EXPIRED,
-                    e
-            );
+            throw InvalidEmailVerificationTokenException.invalidOrExpired(e);
         }
 
         try {
             return userJwtService.extractUserId(token);
         } catch (JwtException e) {
-            throw new InvalidEmailVerificationTokenException(
-                    InvalidEmailVerificationTokenException.Reason.MALFORMED_SUBJECT,
-                    e
-            );
+            throw InvalidEmailVerificationTokenException.malformedSubject(e);
         }
     }
 }

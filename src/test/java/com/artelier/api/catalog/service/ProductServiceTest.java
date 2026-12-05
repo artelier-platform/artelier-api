@@ -209,9 +209,9 @@ class ProductServiceTest {
                 arguments("tabs\tand\nnewlines", "tabs-and-newlines"),
                 arguments("Taza (50% off)!", "taza-50-off"),
                 arguments("blue-mug", "blue-mug"),
-                arguments("Cer\u00e1mica Artesanal", "ceramica-artesanal"),
-                arguments("Ni\u00f1o Feliz", "nino-feliz"),
-                arguments("Caf\u00e9 \u00d1and\u00fa", "cafe-nandu"),
+                arguments("Cerámica Artesanal", "ceramica-artesanal"),
+                arguments("Niño Feliz", "nino-feliz"),
+                arguments("Café Ñandú", "cafe-nandu"),
                 arguments("  Mug Azul  ", "mug-azul"),
                 arguments("Mug - Azul", "mug-azul"),
                 arguments("--Mug--", "mug")
@@ -276,7 +276,7 @@ class ProductServiceTest {
     }
 
     private void stubUploadFailure(MultipartFile file) {
-        lenient().doThrow(new CloudinaryUploadException("cloudinary down", new RuntimeException("boom")))
+        lenient().doThrow(CloudinaryUploadException.of("cloudinary down", new RuntimeException("boom")))
                 .when(cloudinaryService).upload(file);
     }
 

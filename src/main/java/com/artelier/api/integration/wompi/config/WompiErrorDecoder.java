@@ -52,16 +52,16 @@ public class WompiErrorDecoder implements ErrorDecoder {
                 response.status(), methodKey, error.code(), error.message());
 
         return switch (response.status()) {
-            case 401 -> new WompiException(
+            case 401 -> WompiException.of(
                     "INVALID_KEY",
                     "Wompi authentication failed. Check your API keys.",
                     HttpStatus.INTERNAL_SERVER_ERROR);
-            case 422 -> new WompiException(error.code(), error.message(), HttpStatus.UNPROCESSABLE_CONTENT);
-            case 404 -> new WompiException(
+            case 422 -> WompiException.of(error.code(), error.message(), HttpStatus.UNPROCESSABLE_CONTENT);
+            case 404 -> WompiException.of(
                     "NOT_FOUND",
                     "Wompi resource not found.",
                     HttpStatus.NOT_FOUND);
-            default -> new WompiException(error.code(), error.message(), status);
+            default -> WompiException.of(error.code(), error.message(), status);
         };
     }
 
@@ -100,5 +100,6 @@ public class WompiErrorDecoder implements ErrorDecoder {
     /**
      * Internal value object holding the parsed Wompi error code and message.
      */
-    private record WompiError(String code, String message) {}
+    private record WompiError(String code, String message) {
+    }
 }

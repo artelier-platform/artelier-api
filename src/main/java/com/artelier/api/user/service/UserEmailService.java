@@ -2,7 +2,10 @@ package com.artelier.api.user.service;
 
 import com.artelier.api.user.dto.response.UserEmailResponse;
 import com.artelier.api.user.entity.User;
+import com.artelier.api.user.exception.UserEmailNotFoundException;
+import com.artelier.api.user.exception.UserNotFoundException;
 
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,7 +30,7 @@ import java.util.UUID;
  *
  * <h2>Asynchronous verification flow</h2>
  * <p>Operations that issue a verification token ({@link #addEmail(UUID, String)}
- * and {@link #resendVerification(UUID, UUID)}) do not send the email inline.
+ * and {@link #resendVerificationEmail(UUID, UUID)}) do not send the email inline.
  * Instead, they publish an {@code EmailVerificationRequested} event to Kafka,
  * which is consumed asynchronously by the email service. As a consequence:</p>
  * <ul>
@@ -36,7 +39,7 @@ import java.util.UUID;
  *   <li>A failure to publish the event does not fail the operation: the email
  *       record is still created (or the token still rotated), and the caller
  *       receives a successful response. The missing email is recoverable via
- *       {@link #resendVerification(UUID, UUID)}.</li>
+ *       {@link #resendVerificationEmail(UUID, UUID)}.</li>
  *   <li>Clients should not assume the verification email has been delivered by
  *       the time the response is received.</li>
  * </ul>
@@ -45,7 +48,6 @@ import java.util.UUID;
  * @see com.artelier.api.user.entity.UserEmail
  */
 public interface UserEmailService {
-
     /**
      * Adds a new email address to the specified user account.
      *
@@ -68,7 +70,7 @@ public interface UserEmailService {
      *               blank and must be a syntactically valid address
      * @return a {@link UserEmailResponse} describing the newly added, unverified
      *         email; never {@code null}
-     * @throws com.artelier.api.user.exception.UserNotFoundException if no user
+     * @throws UserNotFoundException if no user
      *         exists with the given {@code userId}
      * @throws IllegalArgumentException if {@code userId} or {@code email} is
      *         {@code null}/blank, or if the address is malformed
@@ -121,11 +123,32 @@ public interface UserEmailService {
      *         verification; never {@code null}
      * @throws com.artelier.api.verification.exception.InvalidEmailVerificationTokenException
      *         if the token is invalid, expired, or has a malformed subject
-     * @throws com.artelier.api.user.exception.UserEmailNotFoundException if the
+     * @throws UserEmailNotFoundException if the
      *         token is valid but no email record exists for its subject (e.g.
      *         the record was deleted after the token was issued)
      */
+
     UserEmailResponse verifyEmail(String token);
+
+    /**
+     * Looks up the user's email record, issues a new verification token, publishes
+     * an {@code EmailVerificationRequested} event, and returns the email response DTO.
+     *
+     * <p>Ownership is enforced by the {@code (emailId, userId)} pair. Only
+     * unverified addresses are re-verifiable; verified addresses are returned
+     * unchanged (idempotent no-op). A per-address rate limit of
+     * {@link #RESEND_MIN_INTERVAL} is enforced and surfaced as
+     * {@link com.artelier.api.verification.exception.VerificationResendTooSoonException}.</p>
+     *
+     * @param userId  unique identifier of the user owning the email
+     * @param emailId unique identifier of the email address to verify
+     * @return {@link UserEmailResponse} representing the target user email record
+     * @throws UserEmailNotFoundException
+     *         if no email matches {@code (emailId, userId)}
+     * @throws com.artelier.api.verification.exception.VerificationResendTooSoonException
+     *         if a verification email was sent too recently
+     */
+    UserEmailResponse resendVerificationEmail(UUID userId, UUID emailId);
 
     /**
      * Sets a specific email address as the primary contact channel for the user.
@@ -147,9 +170,9 @@ public interface UserEmailService {
      *                primary; must not be {@code null}
      * @return a {@link UserEmailResponse} describing the email now marked
      *         primary; never {@code null}
-     * @throws com.artelier.api.user.exception.UserNotFoundException if no user
+     * @throws UserNotFoundException if no user
      *         exists with the given {@code userId}
-     * @throws com.artelier.api.user.exception.UserEmailNotFoundException if no
+     * @throws UserEmailNotFoundException if no
      *         email exists with the given {@code emailId} for that user
      * @throws IllegalStateException if the target email is not verified
      * @throws IllegalArgumentException if {@code userId} or {@code emailId} is
@@ -175,9 +198,9 @@ public interface UserEmailService {
      * @param userId  the unique identifier of the user; must not be {@code null}
      * @param emailId the unique identifier of the email address to remove; must
      *                not be {@code null}
-     * @throws com.artelier.api.user.exception.UserNotFoundException if no user
+     * @throws UserNotFoundException if no user
      *         exists with the given {@code userId}
-     * @throws com.artelier.api.user.exception.UserEmailNotFoundException if no
+     * @throws UserEmailNotFoundException if no
      *         email exists with the given {@code emailId} for that user
      * @throws IllegalStateException if removal would violate an account
      *         invariant (e.g. removing the last email or the current primary)
@@ -185,45 +208,4 @@ public interface UserEmailService {
      *         {@code null}
      */
     void removeEmail(UUID userId, UUID emailId);
-
-    /**
-     * Re-issues a verification token for an existing, unverified email address
-     * and requests that the verification email be sent again.
-     *
-     * <p>This is the recovery path for the asynchronous delivery model described
-     * at the class level: if the original verification email was never delivered
-     * (e.g. because the Kafka publish failed silently, or because the user
-     * deleted the email), the user can ask for a new one without having to
-     * remove and re-add the address.</p>
-     *
-     * <p>Implementations are expected to:</p>
-     * <ul>
-     *   <li>Invalidate any previously issued token for the target email, so that
-     *       only the most recent link is usable. This bounds the number of live
-     *       tokens per address to one.</li>
-     *   <li>Issue a new token with the same lifetime as the original
-     *       (configured via {@code app.mail.verification-expiration-ms}).</li>
-     *   <li>Publish a new {@code EmailVerificationRequested} event, following
-     *       the same best-effort, post-commit semantics as
-     *       {@link #addEmail(UUID, String)}.</li>
-     *   <li>Reject the request if the target email is already verified, since
-     *       there is nothing to verify.</li>
-     * </ul>
-     *
-     * <p>The operation is subject to the same ownership check as the other
-     * mutating methods: an {@code emailId} belonging to another user must be
-     * treated as non-existent.</p>
-     *
-     * @param userId  the unique identifier of the user; must not be {@code null}
-     * @param emailId the unique identifier of the email address to re-verify;
-     *                must not be {@code null}
-     * @throws com.artelier.api.user.exception.UserNotFoundException if no user
-     *         exists with the given {@code userId}
-     * @throws com.artelier.api.user.exception.UserEmailNotFoundException if no
-     *         email exists with the given {@code emailId} for that user
-     * @throws IllegalStateException if the target email is already verified
-     * @throws IllegalArgumentException if {@code userId} or {@code emailId} is
-     *         {@code null}
-     */
-    void resendVerification(UUID userId, UUID emailId);
 }

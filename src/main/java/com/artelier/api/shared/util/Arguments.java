@@ -26,7 +26,7 @@ public final class Arguments {
      */
     public static <T> T requireNonNull(T value, String name) {
         if (value == null) {
-            throw new NullArgumentException(name);
+            throw NullArgumentException.forArgument(name);
         }
         return value;
     }

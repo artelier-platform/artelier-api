@@ -61,7 +61,7 @@ public class CloudinaryServiceImpl implements CloudinaryService {
             );
             return objectMapper.convertValue(result, CloudinaryUploadResponse.class);
         } catch (IOException | RuntimeException e) {
-            throw new CloudinaryUploadException(
+            throw CloudinaryUploadException.of(
                     "Cloudinary upload failed for file: " + file.getOriginalFilename(), e);
         }
     }
@@ -100,7 +100,7 @@ public class CloudinaryServiceImpl implements CloudinaryService {
         try {
             return file.getBytes();
         } catch (IOException e) {
-            throw new CloudinaryUploadException(
+            throw CloudinaryUploadException.of(
                     "Failed to read file bytes before upload: " + file.getOriginalFilename(), e);
         }
     }

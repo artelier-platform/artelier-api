@@ -92,12 +92,13 @@ public class EmailVerificationProducer {
      */
     public void publish(EmailVerificationRequested event) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    send(event);
-                }
-            });
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            send(event);
+                        }
+                    });
         } else {
             send(event);
         }

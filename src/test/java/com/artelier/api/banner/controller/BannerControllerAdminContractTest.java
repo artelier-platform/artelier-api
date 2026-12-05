@@ -312,7 +312,7 @@ class BannerControllerAdminContractTest {
     @Test
     @DisplayName("PATCH /banners/{id}/status - 404 when the banner does not exist")
     void updateBannerStatusNotFound() throws Exception {
-        doThrow(new BannerNotFoundException(BANNER_ID)).when(bannerService).updateBannerStatus(BANNER_ID, true);
+        doThrow(BannerNotFoundException.byId(BANNER_ID)).when(bannerService).updateBannerStatus(BANNER_ID, true);
 
         mockMvc.perform(patch("/banners/{id}/status", BANNER_ID).param("isActive", "true"))
                 .andExpect(status().isNotFound())
@@ -348,7 +348,7 @@ class BannerControllerAdminContractTest {
     @Test
     @DisplayName("DELETE /banners/{id} - 404 when the banner does not exist")
     void deleteBannerNotFound() throws Exception {
-        doThrow(new BannerNotFoundException(BANNER_ID)).when(bannerService).deleteBanner(BANNER_ID);
+        doThrow(BannerNotFoundException.byId(BANNER_ID)).when(bannerService).deleteBanner(BANNER_ID);
 
         mockMvc.perform(delete("/banners/{id}", BANNER_ID))
                 .andExpect(status().isNotFound())
@@ -392,7 +392,7 @@ class BannerControllerAdminContractTest {
     @DisplayName("POST /banners/{id}/items - 404 when the banner does not exist")
     void addItemBannerNotFound() throws Exception {
         when(bannerService.addItem(eq(BANNER_ID), any(ItemBannerRequest.class)))
-                .thenThrow(new BannerNotFoundException(BANNER_ID));
+                .thenThrow(BannerNotFoundException.byId(BANNER_ID));
 
         mockMvc.perform(post("/banners/{id}/items", BANNER_ID)
                         .contentType(MediaType.APPLICATION_JSON).content(itemBody()))
@@ -447,7 +447,7 @@ class BannerControllerAdminContractTest {
     @DisplayName("POST /banners/{id}/items/position - 400 with the range message when the service rejects the order")
     void addItemAtPositionOutOfRange() throws Exception {
         when(bannerService.addItem(eq(BANNER_ID), any(ItemBannerRequest.class), eq(9)))
-                .thenThrow(new BannerItemOrderOutOfRangeException(9, 3));
+                .thenThrow(BannerItemOrderOutOfRangeException.of(9, 3));
 
         mockMvc.perform(post("/banners/{id}/items/position", BANNER_ID).param("order", "9")
                         .contentType(MediaType.APPLICATION_JSON).content(itemBody()))
@@ -493,7 +493,7 @@ class BannerControllerAdminContractTest {
     @DisplayName("PUT /banners/{id}/items/{itemId} - 404 when the banner does not exist")
     void updateItemBannerNotFound() throws Exception {
         when(bannerService.updateItem(eq(BANNER_ID), eq(ITEM_ID), any(ItemBannerUpdateRequest.class)))
-                .thenThrow(new BannerNotFoundException(BANNER_ID));
+                .thenThrow(BannerNotFoundException.byId(BANNER_ID));
 
         mockMvc.perform(put("/banners/{id}/items/{itemId}", BANNER_ID, ITEM_ID)
                         .contentType(MediaType.APPLICATION_JSON).content(itemUpdateBody()))
@@ -505,7 +505,7 @@ class BannerControllerAdminContractTest {
     @DisplayName("PUT /banners/{id}/items/{itemId} - 404 naming both ids when the item is not in the banner")
     void updateItemItemNotFound() throws Exception {
         when(bannerService.updateItem(eq(BANNER_ID), eq(ITEM_ID), any(ItemBannerUpdateRequest.class)))
-                .thenThrow(new BannerItemNotFoundException(BANNER_ID, ITEM_ID));
+                .thenThrow(BannerItemNotFoundException.of(BANNER_ID, ITEM_ID));
 
         mockMvc.perform(put("/banners/{id}/items/{itemId}", BANNER_ID, ITEM_ID)
                         .contentType(MediaType.APPLICATION_JSON).content(itemUpdateBody()))
@@ -552,7 +552,7 @@ class BannerControllerAdminContractTest {
     @Test
     @DisplayName("PATCH /banners/{id}/items/{itemId}/status - 404 when the item is not in the banner")
     void updateItemStatusItemNotFound() throws Exception {
-        doThrow(new BannerItemNotFoundException(BANNER_ID, ITEM_ID))
+        doThrow(BannerItemNotFoundException.of(BANNER_ID, ITEM_ID))
                 .when(bannerService).updateItemStatus(BANNER_ID, ITEM_ID, true);
 
         mockMvc.perform(patch("/banners/{id}/items/{itemId}/status", BANNER_ID, ITEM_ID).param("isActive", "true"))
@@ -603,7 +603,7 @@ class BannerControllerAdminContractTest {
     @Test
     @DisplayName("PATCH /banners/{id}/items/{itemId}/position - 400 with the range message when out of range")
     void moveItemOutOfRange() throws Exception {
-        doThrow(new BannerItemOrderOutOfRangeException(7, 3)).when(bannerService).moveItem(BANNER_ID, ITEM_ID, 7);
+        doThrow(BannerItemOrderOutOfRangeException.of(7, 3)).when(bannerService).moveItem(BANNER_ID, ITEM_ID, 7);
 
         mockMvc.perform(patch("/banners/{id}/items/{itemId}/position", BANNER_ID, ITEM_ID)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"newOrder\":7}"))
@@ -614,7 +614,7 @@ class BannerControllerAdminContractTest {
     @Test
     @DisplayName("PATCH /banners/{id}/items/{itemId}/position - 404 when the item is not in the banner")
     void moveItemNotFound() throws Exception {
-        doThrow(new BannerItemNotFoundException(BANNER_ID, ITEM_ID)).when(bannerService).moveItem(BANNER_ID, ITEM_ID, 1);
+        doThrow(BannerItemNotFoundException.of(BANNER_ID, ITEM_ID)).when(bannerService).moveItem(BANNER_ID, ITEM_ID, 1);
 
         mockMvc.perform(patch("/banners/{id}/items/{itemId}/position", BANNER_ID, ITEM_ID)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"newOrder\":1}"))
@@ -639,7 +639,7 @@ class BannerControllerAdminContractTest {
     @Test
     @DisplayName("DELETE /banners/{id}/items/{itemId} - 404 when the item is not in the banner")
     void deleteItemNotFound() throws Exception {
-        doThrow(new BannerItemNotFoundException(BANNER_ID, ITEM_ID)).when(bannerService).deleteItem(BANNER_ID, ITEM_ID);
+        doThrow(BannerItemNotFoundException.of(BANNER_ID, ITEM_ID)).when(bannerService).deleteItem(BANNER_ID, ITEM_ID);
 
         mockMvc.perform(delete("/banners/{id}/items/{itemId}", BANNER_ID, ITEM_ID))
                 .andExpect(status().isNotFound())

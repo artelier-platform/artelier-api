@@ -31,6 +31,7 @@ import org.springframework.http.HttpStatus;
  * @see ArtelierException
  * @see com.artelier.api.shared.util.JwtCore
  */
+@Getter
 public class InvalidJwtSecretException extends ArtelierException {
 
     /**
@@ -44,37 +45,48 @@ public class InvalidJwtSecretException extends ArtelierException {
      *
      * <p>Exposed for diagnostics and testing. Never contains the secret itself.</p>
      */
-    @Getter
     private final int actualLengthBytes;
 
     /**
-     * Creates a new {@code InvalidJwtSecretException} for a secret that is too
-     * short, without an underlying cause.
-     *
-     * <p>The generated message follows the pattern
-     * {@code "JWT secret is too short: N bytes provided, at least 32 required."}.</p>
+     * Creates an {@code InvalidJwtSecretException} for a secret that is shorter
+     * than {@value #MIN_SECRET_BYTES} bytes, without an underlying cause.
      *
      * @param actualLengthBytes the actual length of the secret in bytes; must be
      *                          non-negative
+     * @return a new {@code InvalidJwtSecretException} with HTTP 500
      */
-    public InvalidJwtSecretException(int actualLengthBytes) {
-        super(
-                buildMessage(actualLengthBytes),
-                HttpStatus.INTERNAL_SERVER_ERROR
-        );
-        this.actualLengthBytes = actualLengthBytes;
+    public static InvalidJwtSecretException tooShort(int actualLengthBytes) {
+        return new InvalidJwtSecretException(actualLengthBytes, null);
+    }
+
+    /**
+     * Creates an {@code InvalidJwtSecretException} for a secret that is shorter
+     * than {@value #MIN_SECRET_BYTES} bytes, preserving the underlying library
+     * exception as the cause.
+     *
+     * @param actualLengthBytes the actual length of the secret in bytes; must be
+     *                          non-negative
+     * @param cause             the underlying exception (e.g.
+     *                          {@code WeakKeyException}); may be {@code null}
+     * @return a new {@code InvalidJwtSecretException} with HTTP 500
+     */
+    public static InvalidJwtSecretException tooShort(int actualLengthBytes, Throwable cause) {
+        return new InvalidJwtSecretException(actualLengthBytes, cause);
     }
 
     /**
      * Creates a new {@code InvalidJwtSecretException} for a secret that is too
      * short, preserving the underlying library exception as the cause.
      *
+     * <p>The generated message follows the pattern
+     * {@code "JWT secret is too short: N bytes provided, at least 32 required."}.</p>
+     *
      * @param actualLengthBytes the actual length of the secret in bytes; must be
      *                          non-negative
      * @param cause             the underlying exception (e.g.
      *                          {@code WeakKeyException}); may be {@code null}
      */
-    public InvalidJwtSecretException(int actualLengthBytes, Throwable cause) {
+    private InvalidJwtSecretException(int actualLengthBytes, Throwable cause) {
         super(
                 buildMessage(actualLengthBytes),
                 HttpStatus.INTERNAL_SERVER_ERROR,

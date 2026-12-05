@@ -1,5 +1,6 @@
 package com.artelier.api.shared.exception;
 
+import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -21,6 +22,7 @@ import org.springframework.http.HttpStatus;
  * @see ArtelierException
  * @see HttpStatus#BAD_REQUEST
  */
+@Getter
 public class InvalidPaginationException extends ArtelierException {
 
     /**
@@ -30,41 +32,64 @@ public class InvalidPaginationException extends ArtelierException {
             "Page index must be >= 0 and size must be > 0";
 
     /**
-     * Constructs a new {@code InvalidPaginationException} with the default message
-     * and HTTP status {@link HttpStatus#BAD_REQUEST}.
+     * The requested page index, when provided; {@code null} otherwise.
      */
-    public InvalidPaginationException() {
-        super(DEFAULT_MESSAGE, HttpStatus.BAD_REQUEST);
+    private final Integer page;
+
+    /**
+     * The requested page size, when provided; {@code null} otherwise.
+     */
+    private final Integer size;
+
+    /**
+     * Creates an {@code InvalidPaginationException} with the default message
+     * and HTTP status {@link HttpStatus#BAD_REQUEST}.
+     *
+     * @return a new {@code InvalidPaginationException} with HTTP 400
+     */
+    public static InvalidPaginationException invalid() {
+        return new InvalidPaginationException(DEFAULT_MESSAGE, null, null);
     }
 
     /**
-     * Constructs a new {@code InvalidPaginationException} including the offending
+     * Creates an {@code InvalidPaginationException} including the offending
      * pagination values in the error message, which helps clients debug the request.
      *
      * @param page the requested page index; expected to be {@code >= 0}
      * @param size the requested page size; expected to be {@code > 0}
+     * @return a new {@code InvalidPaginationException} with HTTP 400
      */
-    public InvalidPaginationException(int page, int size) {
-        super(
-                String.format(
-                        "Invalid pagination: page=%d (must be >= 0), size=%d (must be > 0)",
-                        page,
-                        size
-                ),
-                HttpStatus.BAD_REQUEST
+    public static InvalidPaginationException of(int page, int size) {
+        String message = String.format(
+                "Invalid pagination: page=%d (must be >= 0), size=%d (must be > 0)",
+                page,
+                size
         );
+        return new InvalidPaginationException(message, page, size);
     }
 
     /**
-     * Constructs a new {@code InvalidPaginationException} with a custom message
+     * Creates an {@code InvalidPaginationException} with a custom message
      * and HTTP status {@link HttpStatus#BAD_REQUEST}.
      *
-     * <p>Useful when the caller wants to provide additional context about the
-     * validation failure (e.g., which query parameter was rejected).</p>
+     * @param message the detail message explaining the reason for the exception
+     * @return a new {@code InvalidPaginationException} with HTTP 400
+     */
+    public static InvalidPaginationException withMessage(String message) {
+        return new InvalidPaginationException(message, null, null);
+    }
+
+    /**
+     * Creates a new {@code InvalidPaginationException} with the given message
+     * and optional offending pagination parameters.
      *
      * @param message the detail message explaining the reason for the exception
+     * @param page    the requested page index, or {@code null} when not applicable
+     * @param size    the requested page size, or {@code null} when not applicable
      */
-    public InvalidPaginationException(String message) {
+    private InvalidPaginationException(String message, Integer page, Integer size) {
         super(message, HttpStatus.BAD_REQUEST);
+        this.page = page;
+        this.size = size;
     }
 }

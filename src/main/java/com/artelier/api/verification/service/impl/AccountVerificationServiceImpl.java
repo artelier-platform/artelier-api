@@ -89,7 +89,7 @@ public class AccountVerificationServiceImpl
     public UserStatus activateIfEligible(UUID userId) {
 
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFoundException(userId));
+                .orElseThrow(() -> UserNotFoundException.of(userId));
 
         boolean hasVerifiedEmail =
                 userEmailRepository.findByUserId(userId)

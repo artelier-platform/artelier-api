@@ -22,6 +22,7 @@ import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.enums.Role;
 import com.artelier.api.user.enums.UserStatus;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -75,8 +76,6 @@ class PaymentControllerTest {
 
     private final UserPrincipal buyer = principal(Role.BUYER, "buyer");
     private final UserPrincipal admin = principal(Role.ADMIN, "admin");
-    private final UUID buyerId = buyer.getUser().getId();
-    private final UUID adminId = admin.getUser().getId();
 
     // ------------------------------------------------------------------ fixtures
 
@@ -145,7 +144,7 @@ class PaymentControllerTest {
 
     record InvalidBody(String label, String json, String field) {
         @Override
-        public String toString() {
+        public @NonNull String toString() {
             return label;
         }
     }
@@ -251,7 +250,7 @@ class PaymentControllerTest {
         @DisplayName("404 – payment reference unknown to the service")
         void paymentNotFound() throws Exception {
             when(signatureValidator.isValid(any())).thenReturn(true);
-            doThrow(new PaymentNotFoundException("ORDER-550e8400-1715000000000"))
+            doThrow(PaymentNotFoundException.byReference("ORDER-550e8400-1715000000000"))
                     .when(paymentService).confirmPayment(any());
 
             mockMvc.perform(post("/payments/webhook")
@@ -302,7 +301,7 @@ class PaymentControllerTest {
         }
     }
 
-    // ------------------------------------------------------------------ POST /payments/orders/{orderId}
+    // -- POST /payments/orders/{orderId} --
 
     @Nested
     @DisplayName("POST /payments/orders/{orderId}")
@@ -505,8 +504,7 @@ class PaymentControllerTest {
         @DisplayName("400 – Wompi error is wrapped with provider and code")
         void wompiError() throws Exception {
             when(paymentService.createPendingPayment(any(), any(), any(), any()))
-                    .thenThrow(new WompiException("INPUT_VALIDATION_ERROR", "Invalid card token",
-                            HttpStatus.UNPROCESSABLE_CONTENT));
+                    .thenThrow(WompiException.of("INPUT_VALIDATION_ERROR", "Invalid card token", HttpStatus.UNPROCESSABLE_CONTENT));
 
             mockMvc.perform(post("/payments/orders/{orderId}", UUID.randomUUID())
                             .with(user(buyer))
@@ -556,7 +554,7 @@ class PaymentControllerTest {
         @DisplayName("409 – order is not in a payable state")
         void invalidOrderState() throws Exception {
             when(paymentService.createPendingPayment(any(), any(), any(), any()))
-                    .thenThrow(new InvalidOrderStateException(OrderStatus.PAID));
+                    .thenThrow(InvalidOrderStateException.forPayment(OrderStatus.PAID));
 
             mockMvc.perform(post("/payments/orders/{orderId}", UUID.randomUUID())
                             .with(user(buyer))
@@ -598,7 +596,7 @@ class PaymentControllerTest {
         }
     }
 
-    // ------------------------------------------------------------------ GET /payments/orders/{orderId}
+    // -- GET /payments/orders/{orderId} --
 
     @Nested
     @DisplayName("GET /payments/orders/{orderId}")
@@ -686,7 +684,7 @@ class PaymentControllerTest {
         @DisplayName("404 – order or payment not found")
         void notFound() throws Exception {
             UUID orderId = UUID.randomUUID();
-            when(paymentService.findByOrderId(eq(orderId), any())).thenThrow(new PaymentNotFoundException(orderId));
+            when(paymentService.findByOrderId(eq(orderId), any())).thenThrow(PaymentNotFoundException.byOrderId(orderId));
 
             mockMvc.perform(get("/payments/orders/{orderId}", orderId)
                     .with(user(buyer)))
@@ -756,7 +754,7 @@ class PaymentControllerTest {
         @WithMockUser(roles = "BUYER")
         void wompiFailure() throws Exception {
             when(paymentService.getFinancialInstitutions())
-                    .thenThrow(new WompiException("INVALID_KEY",
+                    .thenThrow(WompiException.of("INVALID_KEY",
                             "Wompi authentication failed. Check your API keys.",
                             HttpStatus.INTERNAL_SERVER_ERROR));
 

@@ -72,7 +72,7 @@ public class Hasher {
             return hex.formatHex(hashedBytes);
 
         } catch (NoSuchAlgorithmException e) {
-            throw new HashingException(algorithm, e);
+            throw HashingException.unavailableAlgorithm(algorithm, e);
         }
     }
 }

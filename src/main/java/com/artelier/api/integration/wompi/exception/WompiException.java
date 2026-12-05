@@ -32,14 +32,52 @@ public class WompiException extends ArtelierException {
     private final String wompiCode;
 
     /**
+     * Creates a {@code WompiException} with the given Wompi error code,
+     * client-facing message, and HTTP status.
+     *
+     * @param wompiCode     machine-readable Wompi error code; must not be {@code null}
+     * @param customMessage human-readable message surfaced to the client
+     * @param status        HTTP status that should be returned to the caller
+     * @return a new {@code WompiException}
+     */
+    public static WompiException of(String wompiCode, String customMessage, HttpStatus status) {
+        return new WompiException(wompiCode, customMessage, status, null);
+    }
+
+    /**
+     * Creates a {@code WompiException} with the given Wompi error code,
+     * client-facing message, HTTP status, and underlying cause.
+     *
+     * @param wompiCode     machine-readable Wompi error code; must not be {@code null}
+     * @param customMessage human-readable message surfaced to the client
+     * @param status        HTTP status that should be returned to the caller
+     * @param cause         the underlying cause; may be {@code null}
+     * @return a new {@code WompiException}
+     */
+    public static WompiException of(
+            String wompiCode,
+            String customMessage,
+            HttpStatus status,
+            Throwable cause
+    ) {
+        return new WompiException(wompiCode, customMessage, status, cause);
+    }
+
+    /**
      * Creates a new {@code WompiException}.
      *
      * @param wompiCode     machine-readable Wompi error code; must not be {@code null}
      * @param customMessage human-readable message surfaced to the client
      * @param status        HTTP status that should be returned to the caller
+     * @param cause         the underlying cause; may be {@code null}
      */
-    public WompiException(String wompiCode, String customMessage, HttpStatus status) {
-        super(customMessage, status);
+    private WompiException(
+            String wompiCode,
+            String customMessage,
+            HttpStatus status,
+            Throwable cause
+    ) {
+        super(customMessage, status, cause);
         this.wompiCode = wompiCode;
     }
 }

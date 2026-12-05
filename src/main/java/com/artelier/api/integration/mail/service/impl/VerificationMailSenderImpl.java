@@ -106,7 +106,7 @@ public class VerificationMailSenderImpl implements VerificationMailSender {
 
         String username = userEmailRepository.findByEmail(to)
                 .map(userEmail -> userEmail.getUser().getUsername())
-                .orElseThrow(() -> new UserEmailNotFoundException(to));
+                .orElseThrow(() -> UserEmailNotFoundException.byAddress(to));
 
         List<SendSmtpEmailTo> recipients = List.of(
                 SendSmtpEmailTo.builder()
@@ -131,7 +131,7 @@ public class VerificationMailSenderImpl implements VerificationMailSender {
             return brevoService.sendTransacEmail(sendSmtpEmail);
 
         } catch (FeignException e) {
-            throw new EmailDeliveryException(DELIVERY_ERROR_MESSAGE, e);
+            throw EmailDeliveryException.of(DELIVERY_ERROR_MESSAGE, e);
         }
     }
 
@@ -154,7 +154,7 @@ public class VerificationMailSenderImpl implements VerificationMailSender {
      * @return the fully qualified verification URL
      */
     private String buildVerificationLink(String token) {
-        return app.getJwt().getIssuer()
+        return app.getMail().getFrontendUrl()
                 + app.getMail().getVerificationPath()
                 + "?token=" + token;
     }

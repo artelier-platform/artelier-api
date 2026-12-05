@@ -1,179 +1,170 @@
 package com.artelier.api.user.exception;
 
 import com.artelier.api.shared.exception.ArtelierException;
+import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
 import java.util.UUID;
 
 /**
- * Excepción lanzada cuando un registro {@code UserEmail} no puede resolverse, ya
- * sea por su dirección (durante la resolución de destinatarios) o por su clave
- * primaria acotada a un propietario específico.
+ * Exception thrown when a {@code UserEmail} record cannot be resolved, either
+ * by address (during recipient/owner resolution) or by primary key scoped to
+ * a specific owner.
  *
- * <p>Se mapea a {@link HttpStatus#NOT_FOUND} (HTTP 404). Se ofrecen dos
- * estrategias de construcción:</p>
+ * <p>Maps to {@link HttpStatus#NOT_FOUND} (HTTP 404). Factory methods support
+ * three lookup modes:</p>
  * <ul>
- *   <li><b>Por dirección</b> — para flujos que resuelven un nombre de usuario o
- *       propietario a partir de una dirección de correo sin procesar
- *       ({@link #UserEmailNotFoundException(String)}).</li>
- *   <li><b>Por identificador acotado al propietario</b> — para flujos que operan
- *       sobre un recurso de correo específico propiedad de un usuario dado, donde
- *       se conocen tanto el identificador del correo como el del usuario
- *       propietario ({@link #UserEmailNotFoundException(UUID, UUID)}). Esto evita
- *       filtrar si un correo existe o no cuando pertenece a otro usuario.</li>
+ *   <li><b>By address</b> — for flows that resolve a user or owner from an email
+ *       address ({@link #byAddress(String)} / {@link #byAddress(String, Throwable)}).</li>
+ *   <li><b>By ID scoped to an owner</b> — for flows operating on a specific email
+ *       record owned by a given user, where both {@code emailId} and {@code userId}
+ *       are known ({@link #byIdAndUserId(UUID, UUID)} / {@link #byIdAndUserId(UUID, UUID, Throwable)}).
+ *       This avoids leaking whether an email exists when it belongs to another user.</li>
+ *   <li><b>By ID without an owner scope</b> — for flows that resolve an email
+ *       directly by ID (such as token-based verification) where ownership is not
+ *       a precondition ({@link #byId(UUID)} / {@link #byId(UUID, Throwable)}).</li>
  * </ul>
  *
- * <p>Los identificadores conflictivos se exponen vía {@link #getEmail()},
- * {@link #getEmailId()} y {@link #getUserId()} para su manejo programático.</p>
+ * <p>The target identifiers are exposed via Lombok {@code @Getter} accessors
+ * ({@link #getEmail()}, {@link #getEmailId()}, and {@link #getUserId()}) for
+ * programmatic inspection.</p>
  *
  * @see ArtelierException
  * @see com.artelier.api.user.entity.UserEmail
  */
+@Getter
 public class UserEmailNotFoundException extends ArtelierException {
 
     /**
-     * La dirección de correo que no pudo resolverse, cuando la búsqueda fue por dirección.
-     * Es {@code null} cuando la búsqueda fue por identificador.
+     * The email address that could not be resolved when looking up by address.
+     * {@code null} when looking up by identifier.
      */
     private final String email;
 
     /**
-     * El identificador del correo que no pudo resolverse, cuando la búsqueda fue por ID.
-     * Es {@code null} cuando la búsqueda fue por dirección.
+     * The email identifier that could not be resolved when looking up by ID.
+     * {@code null} when looking up by address.
      */
     private final UUID emailId;
 
     /**
-     * El identificador del usuario propietario, cuando la búsqueda estuvo acotada a un
-     * propietario. Es {@code null} cuando la búsqueda fue por dirección.
+     * The expected owner identifier when the lookup was scoped to a user.
+     * {@code null} when unscoped or when looking up by address.
      */
     private final UUID userId;
 
     /**
-     * Crea una nueva {@code UserEmailNotFoundException} para una dirección de correo
-     * no resuelta.
+     * Creates a {@code UserEmailNotFoundException} for an unresolved email
+     * address.
      *
-     * <p>El mensaje generado sigue el patrón {@code "Email no encontrado: <email>"},
-     * preservando el wording usado por el flujo de resolución de destinatarios.</p>
+     * <p>The message follows {@code "Email no encontrado: <email>"}, preserving
+     * existing recipient-resolution wording.</p>
      *
-     * @param email la dirección de correo que no se encontró; no debe ser {@code null}
+     * @param email the email address that was not found; must not be {@code null}
+     * @return a new {@code UserEmailNotFoundException} with HTTP 404
      */
-    public UserEmailNotFoundException(String email) {
-        this(email, null);
+    public static UserEmailNotFoundException byAddress(String email) {
+        return new UserEmailNotFoundException(email, null, null, null);
     }
 
     /**
-     * Crea una nueva {@code UserEmailNotFoundException} para una dirección de correo
-     * no resuelta, encadenando la causa subyacente.
+     * Creates a {@code UserEmailNotFoundException} for an unresolved email
+     * address, chaining an underlying cause.
      *
-     * @param email la dirección de correo que no se encontró; no debe ser {@code null}
-     * @param cause la causa subyacente; puede ser {@code null}
+     * @param email the email address that was not found; must not be {@code null}
+     * @param cause the underlying cause; may be {@code null}
+     * @return a new {@code UserEmailNotFoundException} with HTTP 404
      */
-    public UserEmailNotFoundException(String email, Throwable cause) {
-        super(
-                "Email no encontrado: " + email,
-                HttpStatus.NOT_FOUND,
-                cause);
-        this.email = email;
-        this.emailId = null;
-        this.userId = null;
+    public static UserEmailNotFoundException byAddress(String email, Throwable cause) {
+        return new UserEmailNotFoundException(email, null, null, cause);
     }
 
     /**
-     * Crea una nueva {@code UserEmailNotFoundException} para un identificador de
-     * correo que no existe o que no pertenece al usuario especificado.
+     * Creates a {@code UserEmailNotFoundException} for an email ID that does
+     * not exist or does not belong to the specified user.
      *
-     * <p>El mensaje generado sigue el patrón
+     * <p>The message follows
      * {@code "Email with ID <emailId> not found for user with ID <userId>"},
-     * preservando el wording usado por la capa de servicio existente.</p>
+     * preserving existing service wording.</p>
      *
-     * @param emailId el identificador del correo ausente; no debe ser {@code null}
-     * @param userId  el identificador del propietario esperado; no debe ser {@code null}
+     * @param emailId the missing email identifier; must not be {@code null}
+     * @param userId  the expected owner identifier; must not be {@code null}
+     * @return a new {@code UserEmailNotFoundException} with HTTP 404
      */
-    public UserEmailNotFoundException(UUID emailId, UUID userId) {
-        this(emailId, userId, null);
+    public static UserEmailNotFoundException byIdAndUserId(UUID emailId, UUID userId) {
+        return new UserEmailNotFoundException(null, emailId, userId, null);
     }
 
     /**
-     * Crea una nueva {@code UserEmailNotFoundException} para un identificador de
-     * correo que no existe o que no pertenece al usuario especificado, encadenando
-     * la causa subyacente.
+     * Creates a {@code UserEmailNotFoundException} for an email ID that does
+     * not exist or does not belong to the specified user, chaining an underlying
+     * cause.
      *
-     * @param emailId el identificador del correo ausente; no debe ser {@code null}
-     * @param userId  el identificador del propietario esperado; no debe ser {@code null}
-     * @param cause   la causa subyacente; puede ser {@code null}
+     * @param emailId the missing email identifier; must not be {@code null}
+     * @param userId  the expected owner identifier; must not be {@code null}
+     * @param cause   the underlying cause; may be {@code null}
+     * @return a new {@code UserEmailNotFoundException} with HTTP 404
      */
-    public UserEmailNotFoundException(UUID emailId, UUID userId, Throwable cause) {
-        super(
-                "Email with ID " + emailId + " not found for user with ID " + userId,
-                HttpStatus.NOT_FOUND,
-                cause);
-        this.email = null;
+    public static UserEmailNotFoundException byIdAndUserId(UUID emailId, UUID userId, Throwable cause) {
+        return new UserEmailNotFoundException(null, emailId, userId, cause);
+    }
+
+    /**
+     * Creates a {@code UserEmailNotFoundException} for an unresolved email ID
+     * without scoping to a user.
+     *
+     * <p>The message follows {@code "Email with ID <emailId> not found"}.</p>
+     *
+     * @param emailId the missing email identifier; must not be {@code null}
+     * @return a new {@code UserEmailNotFoundException} with HTTP 404
+     */
+    public static UserEmailNotFoundException byId(UUID emailId) {
+        return new UserEmailNotFoundException(null, emailId, null, null);
+    }
+
+    /**
+     * Creates a {@code UserEmailNotFoundException} for an unresolved email ID
+     * without scoping to a user, chaining an underlying cause.
+     *
+     * @param emailId the missing email identifier; must not be {@code null}
+     * @param cause   the underlying cause; may be {@code null}
+     * @return a new {@code UserEmailNotFoundException} with HTTP 404
+     */
+    public static UserEmailNotFoundException byId(UUID emailId, Throwable cause) {
+        return new UserEmailNotFoundException(null, emailId, null, cause);
+    }
+
+    /**
+     * Creates a {@code UserEmailNotFoundException} with the given lookup
+     * attributes and cause.
+     *
+     * @param email   the missing email address, or {@code null} for ID lookups
+     * @param emailId the missing email ID, or {@code null} for address lookups
+     * @param userId  the expected owner ID, or {@code null} when unscoped
+     * @param cause   the underlying cause; may be {@code null}
+     */
+    private UserEmailNotFoundException(String email, UUID emailId, UUID userId, Throwable cause) {
+        super(buildMessage(email, emailId, userId), HttpStatus.NOT_FOUND, cause);
+        this.email = email;
         this.emailId = emailId;
         this.userId = userId;
     }
 
     /**
-     * Crea una nueva {@code UserEmailNotFoundException} para un identificador de
-     * correo no resuelto, sin acotar a un propietario.
+     * Formats the detail message according to which lookup fields are present.
      *
-     * <p>Se usa en flujos que resuelven un correo directamente por ID (p. ej.
-     * verificación basada en token) donde el propietario no es una precondición.
-     * El mensaje generado sigue el patrón
-     * {@code "Email with ID <emailId> not found"}.</p>
-     *
-     * @param emailId el identificador del correo ausente; no debe ser {@code null}
+     * @param email   the missing email address, if any
+     * @param emailId the missing email ID, if any
+     * @param userId  the expected owner ID, if any
+     * @return the formatted detail message
      */
-    public UserEmailNotFoundException(UUID emailId) {
-        this(emailId, (Throwable) null);
-    }
-
-    /**
-     * Crea una nueva {@code UserEmailNotFoundException} para un identificador de
-     * correo no resuelto, sin acotar a un propietario, encadenando la causa
-     * subyacente.
-     *
-     * @param emailId el identificador del correo ausente; no debe ser {@code null}
-     * @param cause   la causa subyacente; puede ser {@code null}
-     */
-    public UserEmailNotFoundException(UUID emailId, Throwable cause) {
-        super(
-                "Email with ID " + emailId + " not found",
-                HttpStatus.NOT_FOUND,
-                cause);
-        this.email = null;
-        this.emailId = emailId;
-        this.userId = null;
-    }
-
-    /**
-     * Devuelve la dirección de correo que no pudo resolverse, si la búsqueda fue por
-     * dirección.
-     *
-     * @return la dirección conflictiva, o {@code null} para búsquedas por identificador
-     */
-    public String getEmail() {
-        return email;
-    }
-
-    /**
-     * Devuelve el identificador del correo que no pudo resolverse, si la búsqueda fue
-     * por ID.
-     *
-     * @return el identificador conflictivo, o {@code null} para búsquedas por dirección
-     */
-    public UUID getEmailId() {
-        return emailId;
-    }
-
-    /**
-     * Devuelve el identificador del usuario propietario, si la búsqueda estuvo
-     * acotada a un propietario.
-     *
-     * @return el identificador del propietario esperado, o {@code null} cuando no
-     *         estuvo acotada
-     */
-    public UUID getUserId() {
-        return userId;
+    private static String buildMessage(String email, UUID emailId, UUID userId) {
+        if (email != null) {
+            return "Email no encontrado: " + email;
+        }
+        if (userId != null) {
+            return "Email with ID " + emailId + " not found for user with ID " + userId;
+        }
+        return "Email with ID " + emailId + " not found";
     }
 }

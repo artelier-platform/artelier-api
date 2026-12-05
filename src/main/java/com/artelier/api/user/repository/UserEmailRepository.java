@@ -1,8 +1,10 @@
 package com.artelier.api.user.repository;
 
+import com.artelier.api.user.entity.User;
 import com.artelier.api.user.entity.UserEmail;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 import java.util.Optional;
@@ -12,10 +14,11 @@ import java.util.UUID;
  * Repository interface for managing {@link UserEmail} entities.
  * Handles persistence, uniqueness checks, association lookups, and account email management.
  *
- * <p>All query methods are <strong>derived</strong> from their names by Spring
- * Data JPA; no JPQL or native queries are declared here. This keeps the
- * repository portable across JPA providers and makes the query intent obvious
- * from the method signature.</p>
+ * <p>Most query methods are <strong>derived</strong> from their names by Spring
+ * Data JPA, with a targeted JPQL {@code JOIN FETCH} query
+ * ({@link #findByIdAndUserIdWithUser(UUID, UUID)}) used to fetch the email record
+ * together with its owning {@link User} in a single query. This keeps the
+ * repository portable across JPA providers and makes query intent explicit.</p>
  *
  * <p><strong>Normalization contract.</strong> Callers are expected to pass
  * email addresses in canonical form (trimmed, lower-cased with
@@ -26,10 +29,11 @@ import java.util.UUID;
  * in {@code UserEmailService} so that all write and read paths agree.</p>
  *
  * <p><strong>Ownership-scoped lookups.</strong> Methods that take both an email
- * record id and a user id ({@link #findByIdAndUserId(UUID, UUID)}) are the
- * preferred way to mutate or read a specific email from an authenticated flow:
- * a mismatched pair returns {@link Optional#empty()} instead of exposing another
- * user's record, which prevents IDOR issues at the persistence layer.</p>
+ * record id and a user id ({@link #findByIdAndUserId(UUID, UUID)} and
+ * {@link #findByIdAndUserIdWithUser(UUID, UUID)}) are the preferred way to
+ * mutate or read a specific email from an authenticated flow: a mismatched pair
+ * returns {@link Optional#empty()} instead of exposing another user's record,
+ * which prevents IDOR issues at the persistence layer.</p>
  *
  * @see UserEmail
  * @see com.artelier.api.user.service.UserEmailService
@@ -51,8 +55,7 @@ public interface UserEmailRepository extends JpaRepository<UserEmail, UUID> {
      * implementation does.</p>
      *
      * @param email the email address to check; must be in canonical form
-     *              (trimmed, lower-cased) or the lookup may miss an existing
-     *              record
+     *              (trimmed, lower-cased) or the lookup may miss the record
      * @return {@code true} if the email is already registered; {@code false} otherwise
      */
     boolean existsByEmail(String email);
@@ -141,4 +144,32 @@ public interface UserEmailRepository extends JpaRepository<UserEmail, UUID> {
      */
     @EntityGraph(attributePaths = "user")
     Optional<UserEmail> findByEmail(String email);
+
+    /**
+     * Retrieves a {@link UserEmail} record scoped by both email ID and owning user ID,
+     * eagerly fetching the associated {@link User} in a single query.
+     *
+     * <p>Uses a {@code JOIN FETCH} on {@code ue.user} to avoid lazy-loading or N+1
+     * queries when callers access {@code userEmail.getUser()}. Enforces ownership by
+     * matching both {@code ue.id} and {@code ue.user.id}, returning
+     * {@link Optional#empty()} when either is missing or mismatched.</p>
+     *
+     * @param emailId the unique identifier of the user email record; must not be
+     *                {@code null}
+     * @param userId  the unique identifier of the user owning the record; must
+     *                not be {@code null}
+     * @return an {@link Optional} containing the matching {@link UserEmail} with its
+     *         {@code user} initialized if found; otherwise {@link Optional#empty()}
+     */
+    @Query("""
+    SELECT ue
+    FROM UserEmail ue
+    JOIN FETCH ue.user
+    WHERE ue.id = :emailId
+      AND ue.user.id = :userId
+    """)
+    Optional<UserEmail> findByIdAndUserIdWithUser(
+            UUID emailId,
+            UUID userId
+    );
 }

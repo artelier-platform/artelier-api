@@ -106,7 +106,7 @@ public class ProductServiceImpl implements ProductService {
         String baseSlug = baseSlug(request.name());
 
         Category category = categoryRepository.findById(request.categoryId())
-                .orElseThrow(() -> new CategoryNotFoundException(request.categoryId()));
+                .orElseThrow(() -> CategoryNotFoundException.byId(request.categoryId()));
 
         List<ImagePlan> plan = planImages(images, request.images());
 
@@ -130,7 +130,7 @@ public class ProductServiceImpl implements ProductService {
                 .orElseThrow(() -> ProductNotFoundException.byId(productId));
 
         Category category = categoryRepository.findById(request.categoryId())
-                .orElseThrow(() -> new CategoryNotFoundException(request.categoryId()));
+                .orElseThrow(() ->  CategoryNotFoundException.byId(request.categoryId()));
 
         validateStock(request.stockType(), request.stockQuantity());
         String baseSlug = baseSlug(request.name());
@@ -262,7 +262,7 @@ public class ProductServiceImpl implements ProductService {
             throw ArtelierException.badRequest("Only one image can be the primary one");
         }
         if (primaries == 0) {
-            ImagePlan first = plan.get(0);
+            ImagePlan first = plan.getFirst();
             plan.set(0, new ImagePlan(first.file(), true, first.sortOrder()));
         }
         return plan;

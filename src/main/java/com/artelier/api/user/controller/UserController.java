@@ -6,7 +6,6 @@ import com.artelier.api.user.dto.request.UpdateUserProfileRequest;
 import com.artelier.api.user.dto.response.UserProfileResponse;
 import com.artelier.api.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -237,7 +236,7 @@ public class UserController {
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody UpdateUserProfileRequest request
     ) {
-        if (!isOwner(principal, userId)) {   // un ADMIN tampoco puede editar datos ajenos
+        if (!isOwner(principal, userId)) {
             throw new AccessDeniedException("Not allowed to update this profile");
         }
         return ResponseEntity.ok(AppResponse.success(

@@ -1,6 +1,7 @@
 package com.artelier.api.auth.exception;
 
 import com.artelier.api.shared.exception.ArtelierException;
+import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -13,13 +14,37 @@ import org.springframework.http.HttpStatus;
  *
  * @see ArtelierException
  */
+@Getter
 public class InvalidCredentialsException extends ArtelierException {
 
     /**
-     * Crea una nueva {@code InvalidCredentialsException} con el mensaje
+     * Crea una {@code InvalidCredentialsException} con el mensaje
      * predeterminado {@code "Invalid credentials"} y estado HTTP {@code 401}.
+     *
+     * @return una nueva {@code InvalidCredentialsException} con HTTP 401
      */
-    public InvalidCredentialsException() {
-        super("Invalid credentials", HttpStatus.UNAUTHORIZED);
+    public static InvalidCredentialsException invalid() {
+        return new InvalidCredentialsException("Invalid credentials", null);
+    }
+
+    /**
+     * Crea una {@code InvalidCredentialsException} con el mensaje
+     * predeterminado {@code "Invalid credentials"} y una causa subyacente.
+     *
+     * @param cause la causa subyacente; puede ser {@code null}
+     * @return una nueva {@code InvalidCredentialsException} con HTTP 401
+     */
+    public static InvalidCredentialsException invalid(Throwable cause) {
+        return new InvalidCredentialsException("Invalid credentials", cause);
+    }
+
+    /**
+     * Crea una nueva {@code InvalidCredentialsException}.
+     *
+     * @param message el mensaje descriptivo del error
+     * @param cause   la causa subyacente; puede ser {@code null}
+     */
+    private InvalidCredentialsException(String message, Throwable cause) {
+        super(message, HttpStatus.UNAUTHORIZED, cause);
     }
 }
