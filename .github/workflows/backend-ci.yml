@@ -49,9 +49,13 @@ jobs:
       - name: Run tests and package
         run: mvn clean verify
 
-      # Run static code analysis on pushes and same-repo PRs (forks lack secret access).
+      # Run static code analysis ONLY on pull requests or pushes to main.
+      # SonarCloud's free plan cannot store analysis data for non-main branches,
+      # so running it on push to develop causes "non main branches" 403 errors.
       - name: SonarCloud analysis
-        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        if: |
+          github.event_name == 'pull_request' ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/main')
         run: mvn sonar:sonar
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
