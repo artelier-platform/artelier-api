@@ -13,6 +13,7 @@ import java.util.UUID;
  *
  * @see OrderItemRepository#findTopSellingProducts(Pageable)
  */
+@SuppressWarnings("SameReturnValue")
 public interface TopProductProjection {
 
     /**

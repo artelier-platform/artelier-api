@@ -75,8 +75,6 @@ class WompiAcceptanceTokenServiceTest {
         assertEquals(otherPersonalAuth, result.getAcceptPersonalAuth());
     }
 
-    // ─── Propagación de errores del cliente ──────────────────────────────────
-
     @Test
     void shouldPropagateExceptionWhenWompiClientFails() {
         when(wompiClient.getMerchant(TEST_PUBLIC_KEY))

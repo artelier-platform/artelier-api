@@ -38,29 +38,16 @@ public class DuplicateSlugException extends ArtelierException {
      * @return a new {@code DuplicateSlugException} with HTTP 409
      */
     public static DuplicateSlugException of(String slug) {
-        return new DuplicateSlugException(slug, null);
-    }
-
-    /**
-     * Creates a {@code DuplicateSlugException} for the specified slug,
-     * chaining an underlying cause.
-     *
-     * @param slug  the slug that was already in use; must not be {@code null}
-     * @param cause the underlying cause; may be {@code null}
-     * @return a new {@code DuplicateSlugException} with HTTP 409
-     */
-    public static DuplicateSlugException of(String slug, Throwable cause) {
-        return new DuplicateSlugException(slug, cause);
+        return new DuplicateSlugException(slug);
     }
 
     /**
      * Creates a new {@code DuplicateSlugException}.
      *
-     * @param slug  the slug that was already in use; must not be {@code null}
-     * @param cause the underlying cause; may be {@code null}
+     * @param slug the slug that was already in use; must not be {@code null}
      */
-    private DuplicateSlugException(String slug, Throwable cause) {
-        super("Slug already in use: " + slug, HttpStatus.CONFLICT, cause);
+    private DuplicateSlugException(String slug) {
+        super("Slug already in use: " + slug, HttpStatus.CONFLICT, null);
         this.slug = slug;
     }
 }

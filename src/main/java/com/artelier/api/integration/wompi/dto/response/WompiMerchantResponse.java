@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * Response payload from the Wompi {@code /merchants/{key}} endpoint.
  *
- * <p>Only the presigned acceptance blocks are modelled because they carry the
+ * <p>Only the presigned acceptance blocks are modeled because they carry the
  * tokens required to create transactions.</p>
  */
 @Data

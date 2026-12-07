@@ -1,7 +1,8 @@
+
 package com.artelier.api.user.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -20,23 +21,23 @@ import jakarta.validation.constraints.Size;
  * (e.g. removing the profile image), a dedicated request or a sentinel value
  * should be introduced rather than overloading {@code null}.</p>
  *
- * <p><strong>Whitespace-only values.</strong> The {@code @Pattern(regexp =
- * ".*\\S.*")} constraint rejects strings that contain no non-whitespace
- * character, complementing {@code @Size(min = 1)} which only checks length.
- * This prevents updates that would replace a name with whitespace.</p>
+ * <p><strong>Whitespace-only values.</strong> The {@code @NotBlank}
+ * constraint rejects empty strings and strings containing only whitespace,
+ * while allowing spaces between words. It also considers {@code null} valid,
+ * preserving the partial-update semantics.</p>
  *
- * <p><strong>URL validation is intentionally loose.</strong> {@code profileImageUrl}
- * is only length-checked here; structural validation (scheme, host) belongs to
- * the storage integration and is performed when the asset is actually
- * referenced. This keeps the DTO agnostic of the current storage provider
- * (Cloudinary or otherwise).</p>
+ * <p><strong>URL validation is intentionally loose.</strong>
+ * {@code profileImageUrl} is only length-checked here; structural validation
+ * (scheme, host) belongs to the storage integration and is performed when
+ * the asset is actually referenced. This keeps the DTO agnostic of the
+ * current storage provider (Cloudinary or otherwise).</p>
  *
- * @param firstName      updated first name (maximum 58 characters), or
- *                       {@code null} to leave unchanged
- * @param lastName       updated last name (maximum 34 characters), or
- *                       {@code null} to leave unchanged
+ * @param firstName       updated first name (maximum 58 characters), or
+ *                        {@code null} to leave unchanged
+ * @param lastName        updated last name (maximum 34 characters), or
+ *                        {@code null} to leave unchanged
  * @param profileImageUrl updated profile image URL (maximum 500 characters),
- *                       or {@code null} to leave unchanged
+ *                        or {@code null} to leave unchanged
  */
 @Schema(description = "Request used to update the authenticated user's profile")
 public record UpdateUserProfileRequest(
@@ -46,8 +47,8 @@ public record UpdateUserProfileRequest(
                 example = "Geronimo",
                 maxLength = 58
         )
-        @Size(min = 1, max = 58)
-        @Pattern(regexp = ".*\\S.*")
+        @NotBlank
+        @Size(max = 58)
         String firstName,
 
         @Schema(
@@ -55,8 +56,8 @@ public record UpdateUserProfileRequest(
                 example = "Rodriguez",
                 maxLength = 34
         )
-        @Size(min = 1, max = 34)
-        @Pattern(regexp = ".*\\S.*")
+        @NotBlank
+        @Size(max = 34)
         String lastName,
 
         @Schema(
@@ -67,4 +68,4 @@ public record UpdateUserProfileRequest(
         @Size(max = 500)
         String profileImageUrl
 
-) { }
+) {}

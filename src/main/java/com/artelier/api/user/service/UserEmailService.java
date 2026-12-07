@@ -5,7 +5,6 @@ import com.artelier.api.user.entity.User;
 import com.artelier.api.user.exception.UserEmailNotFoundException;
 import com.artelier.api.user.exception.UserNotFoundException;
 
-import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -136,16 +135,16 @@ public interface UserEmailService {
      *
      * <p>Ownership is enforced by the {@code (emailId, userId)} pair. Only
      * unverified addresses are re-verifiable; verified addresses are returned
-     * unchanged (idempotent no-op). A per-address rate limit of
-     * {@link #RESEND_MIN_INTERVAL} is enforced and surfaced as
-     * {@link com.artelier.api.verification.exception.VerificationResendTooSoonException}.</p>
+     * unchanged (idempotent no-op). Per-address rate limiting is enforced
+     * before issuing a new token and is surfaced as
+     * {@link com.artelier.api.verification.exception.VerificationRateLimitedException}.</p>
      *
      * @param userId  unique identifier of the user owning the email
      * @param emailId unique identifier of the email address to verify
      * @return {@link UserEmailResponse} representing the target user email record
      * @throws UserEmailNotFoundException
      *         if no email matches {@code (emailId, userId)}
-     * @throws com.artelier.api.verification.exception.VerificationResendTooSoonException
+     * @throws com.artelier.api.verification.exception.VerificationRateLimitedException
      *         if a verification email was sent too recently
      */
     UserEmailResponse resendVerificationEmail(UUID userId, UUID emailId);

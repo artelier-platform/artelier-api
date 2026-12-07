@@ -32,6 +32,7 @@ import java.util.UUID;
  *
  * @param emailId identifier of the email address to set as primary
  */
+@SuppressWarnings("ALL")
 @Schema(description = "Request used to change the primary email address")
 public record SetPrimaryEmailRequest(
 

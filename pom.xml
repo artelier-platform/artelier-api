@@ -5,12 +5,12 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.0.10</version>
+		<version>4.2.0</version>
 		<relativePath/>
 	</parent>
 	<groupId>com.artelier</groupId>
 	<artifactId>artelier-api</artifactId>
-	<version>1.0.0</version>
+	<version>2.0.0</version>
 
 	<name>Artelier API</name>
 	<description>
@@ -45,15 +45,23 @@
 		<connection>scm:git:git://github.com/artelier-platform/artelier-api.git</connection>
 		<developerConnection>scm:git:ssh://github.com/artelier-platform/artelier-api.git</developerConnection>
 		<url>https://github.com/artelier-platform/artelier-api</url>
-		<tag>v1.0.0</tag>
+		<tag>v2.0.0</tag>
 	</scm>
 
 	<properties>
 		<java.version>21</java.version>
-		<!-- Spring Cloud 2025.1.x is compatible with Spring Boot 4.0.x -->
-		<spring-cloud.version>2025.1.5</spring-cloud.version>
+		<!-- Spring Cloud 2026.0.x (Paddington) is the release train for Spring Boot 4.2.x -->
+		<spring-cloud.version>2026.0.0</spring-cloud.version>
 		<!-- springdoc 3.x is the line that supports Spring Boot 4 -->
 		<springdoc.version>3.2.0</springdoc.version>
+
+		<!-- ===== Security overrides for Boot-managed dependencies (remove once the Boot BOM catches up) ===== -->
+		<!-- Tomcat 11.0.29 fixes CVE-2026-116561, 118028, 116830, 118233, 118436, 117517, 106012, 121649, 116600 -->
+		<tomcat.version>11.0.29</tomcat.version>
+		<!-- pgjdbc 42.7.15 fixes CVE-2026-134841 to 134848 -->
+		<postgresql.version>42.7.15</postgresql.version>
+		<!-- Hibernate 7.4.17 fixes CVE-2026-133442 -->
+		<hibernate.version>7.4.17.Final</hibernate.version>
 
 		<sonar.projectKey>artelier-platform_artelier-api</sonar.projectKey>
 		<sonar.projectName>Artelier API</sonar.projectName>
@@ -75,8 +83,11 @@
 		<sonar.coverage.exclusions>
 			**/dto/**,
 			**/entity/**,
-			**/config/**,
 			**/mapper/**,
+			**/shared/config/**,
+			**/integration/cloudinary/config/CloudinaryConfig.java,
+			**/integration/wompi/config/WompiFeignConfig.java,
+			**/messaging/kafka/email/config/KafkaConfig.java,
 			**/exception/ArtelierException.java,
 			**/*Application.java
 		</sonar.coverage.exclusions>
@@ -97,6 +108,18 @@
 				<groupId>commons-fileupload</groupId>
 				<artifactId>commons-fileupload</artifactId>
 				<version>1.6.0</version>
+			</dependency>
+			<!-- Brought in by kafka-clients: fixes CVE-2026-106451, 106450, 106449 -->
+			<dependency>
+				<groupId>at.yawk.lz4</groupId>
+				<artifactId>lz4-java</artifactId>
+				<version>1.11.4</version>
+			</dependency>
+			<!-- Brought in by kafka-clients: fixes CVE-2026-90559, 93452, 93451, 108106, 116590, 108104 -->
+			<dependency>
+				<groupId>org.xerial.snappy</groupId>
+				<artifactId>snappy-java</artifactId>
+				<version>1.1.10.12</version>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>

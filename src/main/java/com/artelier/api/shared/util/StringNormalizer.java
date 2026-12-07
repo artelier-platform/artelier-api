@@ -4,7 +4,7 @@ import java.util.Locale;
 
 public class StringNormalizer {
 
-    public StringNormalizer() {
+    private StringNormalizer() {
         // Prevent instantiation
     }
 

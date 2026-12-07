@@ -88,8 +88,8 @@ public final class ImageValidator {
     }
 
     /**
-     * Maps the declared {@code Content-Type} (parameters ignored, case
-     * insensitive) to a supported format, or {@code null} when it is not one.
+     * Maps the declared {@code Content-Type} (parameters ignored, case-insensitive)
+     * to a supported format, or {@code null} when it is not one.
      */
     private static Format declaredFormat(String contentType) {
         String mime = contentType.toLowerCase(Locale.ROOT);

@@ -18,8 +18,8 @@ public interface CloudinaryService {
     String RESOURCE_RAW = "raw";
 
     /**
-     * Uploads a file to the default products folder
-     * ({@value com.artelier.api.integration.cloudinary.service.impl.CloudinaryServiceImpl#PRODUCTS_FOLDER}).
+     * Uploads a file to the default products folder configured in
+     * {@code CloudinaryServiceImpl}.
      *
      * @param file the file to upload; must not be {@code null}
      * @return the Cloudinary upload response

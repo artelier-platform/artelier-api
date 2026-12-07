@@ -78,19 +78,7 @@ public class EmailCollectionPolicyViolationException extends ArtelierException {
      * @return a new {@code EmailCollectionPolicyViolationException} with HTTP 409
      */
     public static EmailCollectionPolicyViolationException maxEmailsReached(UUID userId) {
-        return new EmailCollectionPolicyViolationException(Reason.MAX_EMAILS_REACHED, userId, null, null);
-    }
-
-    /**
-     * Creates a violation for {@link Reason#MAX_EMAILS_REACHED}, chaining an
-     * underlying cause.
-     *
-     * @param userId the user that reached the cap; must not be {@code null}
-     * @param cause  the underlying cause; may be {@code null}
-     * @return a new {@code EmailCollectionPolicyViolationException} with HTTP 409
-     */
-    public static EmailCollectionPolicyViolationException maxEmailsReached(UUID userId, Throwable cause) {
-        return new EmailCollectionPolicyViolationException(Reason.MAX_EMAILS_REACHED, userId, null, cause);
+        return new EmailCollectionPolicyViolationException(Reason.MAX_EMAILS_REACHED, userId, null);
     }
 
     /**
@@ -101,21 +89,7 @@ public class EmailCollectionPolicyViolationException extends ArtelierException {
      * @return a new {@code EmailCollectionPolicyViolationException} with HTTP 409
      */
     public static EmailCollectionPolicyViolationException primaryEmailNotRemovable(UUID userId, UUID emailId) {
-        return new EmailCollectionPolicyViolationException(Reason.PRIMARY_EMAIL_NOT_REMOVABLE, userId, emailId, null);
-    }
-
-    /**
-     * Creates a violation for {@link Reason#PRIMARY_EMAIL_NOT_REMOVABLE},
-     * chaining an underlying cause.
-     *
-     * @param userId  the affected user; must not be {@code null}
-     * @param emailId the primary email that cannot be removed; must not be {@code null}
-     * @param cause   the underlying cause; may be {@code null}
-     * @return a new {@code EmailCollectionPolicyViolationException} with HTTP 409
-     */
-    public static EmailCollectionPolicyViolationException primaryEmailNotRemovable(
-            UUID userId, UUID emailId, Throwable cause) {
-        return new EmailCollectionPolicyViolationException(Reason.PRIMARY_EMAIL_NOT_REMOVABLE, userId, emailId, cause);
+        return new EmailCollectionPolicyViolationException(Reason.PRIMARY_EMAIL_NOT_REMOVABLE, userId, emailId);
     }
 
     /**
@@ -126,43 +100,7 @@ public class EmailCollectionPolicyViolationException extends ArtelierException {
      * @return a new {@code EmailCollectionPolicyViolationException} with HTTP 409
      */
     public static EmailCollectionPolicyViolationException lastEmailNotRemovable(UUID userId, UUID emailId) {
-        return new EmailCollectionPolicyViolationException(Reason.LAST_EMAIL_NOT_REMOVABLE, userId, emailId, null);
-    }
-
-    /**
-     * Creates a violation for {@link Reason#LAST_EMAIL_NOT_REMOVABLE},
-     * chaining an underlying cause.
-     *
-     * @param userId  the affected user; must not be {@code null}
-     * @param emailId the last email that cannot be removed; may be {@code null}
-     * @param cause   the underlying cause; may be {@code null}
-     * @return a new {@code EmailCollectionPolicyViolationException} with HTTP 409
-     */
-    public static EmailCollectionPolicyViolationException lastEmailNotRemovable(
-            UUID userId, UUID emailId, Throwable cause) {
-        return new EmailCollectionPolicyViolationException(Reason.LAST_EMAIL_NOT_REMOVABLE, userId, emailId, cause);
-    }
-
-    /**
-     * Creates a violation for the specified invariant and identifiers.
-     *
-     * <p>Message templates by reason:</p>
-     * <ul>
-     *   <li>{@link Reason#MAX_EMAILS_REACHED} —
-     *       {@code "User with ID <userId> has reached the maximum number of emails"}</li>
-     *   <li>{@link Reason#PRIMARY_EMAIL_NOT_REMOVABLE} —
-     *       {@code "Cannot remove primary email with ID <emailId>"}</li>
-     *   <li>{@link Reason#LAST_EMAIL_NOT_REMOVABLE} —
-     *       {@code "User with ID <userId> must have at least one email"}</li>
-     * </ul>
-     *
-     * @param reason  the violated invariant; must not be {@code null}
-     * @param userId  the affected user; must not be {@code null}
-     * @param emailId the affected email; may be {@code null} when not applicable
-     * @return a new {@code EmailCollectionPolicyViolationException} with HTTP 409
-     */
-    public static EmailCollectionPolicyViolationException of(Reason reason, UUID userId, UUID emailId) {
-        return new EmailCollectionPolicyViolationException(reason, userId, emailId, null);
+        return new EmailCollectionPolicyViolationException(Reason.LAST_EMAIL_NOT_REMOVABLE, userId, emailId);
     }
 
     /**
@@ -172,10 +110,9 @@ public class EmailCollectionPolicyViolationException extends ArtelierException {
      * @param reason  the violated invariant; must not be {@code null}
      * @param userId  the affected user; must not be {@code null}
      * @param emailId the affected email; may be {@code null} when not applicable
-     * @param cause   the underlying cause; may be {@code null}
      */
-    private EmailCollectionPolicyViolationException(Reason reason, UUID userId, UUID emailId, Throwable cause) {
-        super(buildMessage(reason, userId, emailId), HttpStatus.CONFLICT, cause);
+    private EmailCollectionPolicyViolationException(Reason reason, UUID userId, UUID emailId) {
+        super(buildMessage(reason, userId, emailId), HttpStatus.CONFLICT, null);
         this.reason = reason;
         this.userId = userId;
         this.emailId = emailId;

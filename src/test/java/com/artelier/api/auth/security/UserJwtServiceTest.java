@@ -1,8 +1,9 @@
 package com.artelier.api.auth.security;
 
 import com.artelier.api.auth.enums.TokenReason;
-import com.artelier.api.shared.config.properties.AppProperties;
 import com.artelier.api.shared.config.properties.JwtProperties;
+import com.artelier.api.shared.exception.BlankArgumentException;
+import com.artelier.api.shared.exception.NullArgumentException;
 import com.artelier.api.user.enums.Role;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -80,15 +81,15 @@ class UserJwtServiceTest {
         @DisplayName("rejects null userId / sessionId / role")
         void rejectsNullArguments() {
             assertThatThrownBy(() -> userJwtService.generateAccessToken(null, sessionId, Role.BUYER))
-                    .isInstanceOf(NullPointerException.class)
+                    .isInstanceOf(NullArgumentException.class)
                     .hasMessageContaining("userId");
 
             assertThatThrownBy(() -> userJwtService.generateAccessToken(userId, null, Role.BUYER))
-                    .isInstanceOf(NullPointerException.class)
+                    .isInstanceOf(NullArgumentException.class)
                     .hasMessageContaining("sessionId");
 
             assertThatThrownBy(() -> userJwtService.generateAccessToken(userId, sessionId, null))
-                    .isInstanceOf(NullPointerException.class)
+                    .isInstanceOf(NullArgumentException.class)
                     .hasMessageContaining("role");
         }
 
@@ -132,9 +133,9 @@ class UserJwtServiceTest {
         @DisplayName("rejects null userId / sessionId")
         void rejectsNullArguments() {
             assertThatThrownBy(() -> userJwtService.generateRefreshToken(null, sessionId))
-                    .isInstanceOf(NullPointerException.class);
+                    .isInstanceOf(NullArgumentException.class);
             assertThatThrownBy(() -> userJwtService.generateRefreshToken(userId, null))
-                    .isInstanceOf(NullPointerException.class);
+                    .isInstanceOf(NullArgumentException.class);
         }
     }
 
@@ -161,11 +162,11 @@ class UserJwtServiceTest {
         @DisplayName("rejects null userId / email, and blank email")
         void rejectsInvalidArguments() {
             assertThatThrownBy(() -> userJwtService.generateEmailVerificationToken(null, "a@b.com"))
-                    .isInstanceOf(NullPointerException.class);
+                    .isInstanceOf(NullArgumentException.class);
             assertThatThrownBy(() -> userJwtService.generateEmailVerificationToken(userId, null))
-                    .isInstanceOf(NullPointerException.class);
+                    .isInstanceOf(NullArgumentException.class);
             assertThatThrownBy(() -> userJwtService.generateEmailVerificationToken(userId, "   "))
-                    .isInstanceOf(IllegalArgumentException.class)
+                    .isInstanceOf(BlankArgumentException.class)
                     .hasMessageContaining("blank");
         }
     }

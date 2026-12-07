@@ -71,7 +71,7 @@ public class OrderServiceImpl implements OrderService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> ArtelierException.notFound("User not found"));
 
-        if (!user.isActive()) {
+        if (user.isActive()) {
             throw ArtelierException.forbidden("Only active accounts can place orders");
         }
 

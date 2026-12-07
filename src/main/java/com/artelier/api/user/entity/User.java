@@ -1,21 +1,23 @@
 package com.artelier.api.user.entity;
 
+import com.artelier.api.auth.entity.UserSession;
+import com.artelier.api.order.entity.Order;
+import com.artelier.api.review.entity.Review;
 import com.artelier.api.user.enums.Role;
 import com.artelier.api.user.enums.UserStatus;
 import jakarta.persistence.*;
-import jakarta.validation.constraints.*;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import com.artelier.api.auth.entity.UserSession;
-import com.artelier.api.order.entity.Order;
-import com.artelier.api.review.entity.Review;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 /**
  * JPA aggregate root representing a user account in the Artelier platform.
@@ -138,13 +140,6 @@ public class User {
     private String phoneNumber;
 
     /**
-     * Timestamp of the last successful phone verification, or {@code null} if the
-     * phone has never been verified. Use {@link #isPhoneVerified()} rather than
-     * comparing to {@code null} directly.
-     */
-    private Instant phoneVerifiedAt;
-
-    /**
      * Public URL of the user's profile image. Optional. The URL is stored as
      * supplied; the hosting/storage provider is abstracted behind
      * {@link #profileImagePublicId}.
@@ -160,7 +155,7 @@ public class User {
      * breaking existing rows.
      */
     @Size(max = 255)
-    @Column(length = 255)
+    @Column()
     private String profileImagePublicId;
 
     /**
@@ -197,7 +192,7 @@ public class User {
 
     /**
      * Creation timestamp, populated by {@link #onCreate()} on first persist and
-     * never updated afterwards ({@code updatable = false}).
+     * never updated afterward ({@code updatable = false}).
      */
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
@@ -278,19 +273,6 @@ public class User {
     }
 
     /**
-     * Returns whether the user's phone number has been verified.
-     *
-     * <p>Convenience wrapper around {@code phoneVerifiedAt != null}, intended to
-     * be used instead of null checks so that the semantics of the timestamp are
-     * centralized.</p>
-     *
-     * @return {@code true} if the phone has been verified, {@code false} otherwise
-     */
-    public boolean isPhoneVerified() {
-        return phoneVerifiedAt != null;
-    }
-
-    /**
      * Returns whether the account is in the {@link UserStatus#ACTIVE} state.
      *
      * <p>Convenience predicate used by authorization and service logic; it does
@@ -300,7 +282,7 @@ public class User {
      * @return {@code true} if {@link #status} is {@link UserStatus#ACTIVE}
      */
     public boolean isActive() {
-        return status == UserStatus.ACTIVE;
+        return status != UserStatus.ACTIVE;
     }
 
     /**

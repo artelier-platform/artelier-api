@@ -3,7 +3,6 @@ package com.artelier.api.messaging.kafka.email.config;
 import com.artelier.api.user.exception.UserEmailNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.admin.NewTopic;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,15 +20,15 @@ import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
  * error handling strategy applied to all {@code @KafkaListener} containers
  * that do not declare their own {@link DefaultErrorHandler}. The strategy
  * combines bounded exponential retries for transient failures with
- * dead-letter topic (DLT) redirection for messages that cannot be processed
+ * deadletter topic (DLT) redirection for messages that cannot be processed
  * successfully within the retry budget.</p>
  *
  * <h2>Topics</h2>
  * <ul>
  *   <li>{@code email-verification} — main topic, 3 partitions, keyed by
  *       recipient email so that events for the same user preserve order.</li>
- *   <li>{@code email-verification.DLT} — dead-letter topic, 1 partition,
- *       receives records that exhausted retries or raised a not-retryable
+ *   <li>{@code email-verification.DLT} — deadletter topic, 1 partition,
+ *       receives records that exhausted retries or raised a nonretryable
  *       exception.</li>
  * </ul>
  *
@@ -44,15 +43,15 @@ import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
  *       indefinitely.</li>
  * </ul>
  *
- * <h2>Not-retryable exceptions</h2>
+ * <h2>Nonretryable exceptions</h2>
  * <p>Business errors that will never succeed on retry (e.g.,
  * {@link UserEmailNotFoundException}) are registered as
- * <em>not retryable</em>: the handler sends the record straight to the DLT
+ * <em>nonretryable</em>: the handler sends the record straight to the DLT
  * without wasting the retry budget. This distinguishes permanent failures
  * from transient ones (broker timeouts, provider 5xx, etc.).</p>
  *
- * <h2>Dead-letter topic</h2>
- * <p>Records that exhaust retries or raise a not-retryable exception are
+ * <h2>Deadletter topic</h2>
+ * <p>Records that exhaust retries or raise a nonretryable exception are
  * forwarded to a DLT whose name is the original topic suffixed with
  * {@code .DLT} (e.g., {@code email-verification.DLT}). The DLT partition is
  * chosen by Kafka ({@code -1}), so the original key and headers are preserved
@@ -68,7 +67,7 @@ public class KafkaConfig {
     private static final String TOPIC = "email-verification";
 
     /**
-     * Suffix appended to the source topic name to derive the dead-letter topic.
+     * Suffix appended to the source topic name to derive the deadletter topic.
      */
     private static final String DLT_SUFFIX = ".DLT";
 
@@ -117,7 +116,7 @@ public class KafkaConfig {
      * Declares the main {@code email-verification} topic.
      *
      * <p>Declaring the topic as a {@link NewTopic} bean allows the Kafka
-     * admin client (auto-configured by Spring Boot when
+     * admin client (autoconfigured by Spring Boot when
      * {@code spring.kafka.admin} is on the classpath) to create it at startup
      * if it does not exist. If the topic already exists with a different
      * configuration, the bean is a no-op and the existing configuration is
@@ -137,7 +136,7 @@ public class KafkaConfig {
     }
 
     /**
-     * Declares the {@code email-verification.DLT} dead-letter topic.
+     * Declares the {@code email-verification.DLT} deadletter topic.
      *
      * <p>The name is derived from the main topic using {@link #DLT_SUFFIX} so
      * that the naming convention stays in sync with
@@ -167,10 +166,10 @@ public class KafkaConfig {
      *   <li>Retries failed records with exponential backoff up to
      *       {@value #MAX_RETRIES} times.</li>
      *   <li>Skips retries entirely for exceptions registered as
-     *       not-retryable (currently {@link UserEmailNotFoundException}),
+     *       nonretryable (currently {@link UserEmailNotFoundException}),
      *       since retrying them cannot change the outcome.</li>
-     *   <li>Forwards the record to a {@code <topic>.DLT} dead-letter topic
-     *       once the retry budget is exhausted or a not-retryable exception
+     *   <li>Forwards the record to a {@code <topic>.DLT} deadletter topic
+     *       once the retry budget is exhausted or a nonretryable exception
      *       is raised, logging the failure with its key for traceability.</li>
      * </ol>
      *
@@ -181,7 +180,7 @@ public class KafkaConfig {
      *
      * @param template the {@link KafkaTemplate} used by the
      *                 {@link DeadLetterPublishingRecoverer} to publish failed
-     *                 records to the DLT; typically the auto-configured
+     *                 records to the DLT; typically the autoconfigured
      *                 template, which must be able to serialize the value type
      *                 of the failing records
      * @return a fully configured {@link DefaultErrorHandler}; never
@@ -191,12 +190,12 @@ public class KafkaConfig {
     public DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<Object, Object> template) {
         var dltPublisher = new DeadLetterPublishingRecoverer(
                 template,
-                (record, ex) -> new TopicPartition(record.topic() + DLT_SUFFIX, -1)
+                (rec, ex) -> new TopicPartition(rec.topic() + DLT_SUFFIX, -1)
         );
 
-        ConsumerRecordRecoverer recoverer = (record, ex) -> {
-            log.error("Verification email permanently failed, sending to DLT. key={}", record.key(), ex);
-            dltPublisher.accept(record, ex);
+        ConsumerRecordRecoverer recoverer = (rec, ex) -> {
+            log.error("Verification email permanently failed, sending to DLT. key={}", rec.key(), ex);
+            dltPublisher.accept(rec, ex);
         };
 
         var backOff = new ExponentialBackOffWithMaxRetries((int) MAX_RETRIES);

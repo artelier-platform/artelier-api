@@ -21,6 +21,7 @@ import java.util.UUID;
  * @param revokedAt       timestamp when the session was revoked, if applicable
  * @param revocationReason reason why the session was revoked, if applicable
  */
+@SuppressWarnings("unused")
 @Schema(
         name = "UserSessionResponse",
         description = "Authentication session information"

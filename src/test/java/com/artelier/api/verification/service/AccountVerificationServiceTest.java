@@ -1,10 +1,10 @@
 package com.artelier.api.verification.service;
 
+import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.entity.UserEmail;
 import com.artelier.api.user.enums.Role;
 import com.artelier.api.user.enums.UserStatus;
-import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.user.repository.UserEmailRepository;
 import com.artelier.api.user.repository.UserRepository;
 import com.artelier.api.verification.service.impl.AccountVerificationServiceImpl;
@@ -55,25 +55,21 @@ class AccountVerificationServiceTest {
                 .verifiedAt(verified ? Instant.now() : null).build();
     }
 
-    /** Lenient: an implementation may check the phone first and skip the emails query. */
-    private void givenState(boolean emailVerified, boolean phoneVerified) {
+    private void givenState(boolean emailVerified) {
         List<UserEmail> emails = emailVerified
                 ? List.of(email(true), email(false))
                 : List.of(email(false));
         lenient().when(emailRepository.findByUserId(userId)).thenReturn(emails);
-        user.setPhoneVerifiedAt(phoneVerified ? Instant.now() : null);
     }
 
-    @ParameterizedTest(name = "email verified={0}, phone verified={1} → {2}")
+    @ParameterizedTest(name = "email verified={0} → {1}")
     @CsvSource({
-            "true,  true,  ACTIVE",
-            "true,  false, PENDING_VERIFICATION",
-            "false, true,  PENDING_VERIFICATION",
-            "false, false, PENDING_VERIFICATION"
+            "true,  ACTIVE",
+            "false, PENDING_VERIFICATION"
     })
-    @DisplayName("a pending account becomes ACTIVE only with a verified email AND a verified phone")
-    void activationMatrix(boolean emailVerified, boolean phoneVerified, UserStatus expected) {
-        givenState(emailVerified, phoneVerified);
+    @DisplayName("a pending account becomes ACTIVE only with a verified email")
+    void activationMatrix(boolean emailVerified, UserStatus expected) {
+        givenState(emailVerified);
 
         UserStatus result = service.activateIfEligible(userId);
 
@@ -85,7 +81,7 @@ class AccountVerificationServiceTest {
     @DisplayName("a suspended account is never activated by the verification flow")
     void suspendedStaysSuspended() {
         user.setStatus(UserStatus.SUSPENDED);
-        givenState(true, true);
+        givenState(true);
 
         UserStatus result = service.activateIfEligible(userId);
 
@@ -97,7 +93,7 @@ class AccountVerificationServiceTest {
     @DisplayName("an ACTIVE account stays ACTIVE (idempotent)")
     void activeStaysActive() {
         user.setStatus(UserStatus.ACTIVE);
-        givenState(true, true);
+        givenState(true);
 
         assertThat(service.activateIfEligible(userId)).isEqualTo(UserStatus.ACTIVE);
     }

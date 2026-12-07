@@ -41,20 +41,7 @@ public class InvalidOrderStateException extends ArtelierException {
      * @return a new {@code InvalidOrderStateException} with HTTP 409
      */
     public static InvalidOrderStateException forPayment(OrderStatus current) {
-        return new InvalidOrderStateException(current, null);
-    }
-
-    /**
-     * Creates an {@code InvalidOrderStateException} when processing payment for
-     * an order in a non-eligible status, chaining an underlying cause.
-     *
-     * @param current the current status of the order that caused the conflict;
-     *                must not be {@code null}
-     * @param cause   the underlying cause; may be {@code null}
-     * @return a new {@code InvalidOrderStateException} with HTTP 409
-     */
-    public static InvalidOrderStateException forPayment(OrderStatus current, Throwable cause) {
-        return new InvalidOrderStateException(current, cause);
+        return new InvalidOrderStateException(current);
     }
 
     /**
@@ -62,13 +49,12 @@ public class InvalidOrderStateException extends ArtelierException {
      * an order.
      *
      * @param current the current status of the order that caused the conflict
-     * @param cause   the underlying cause; may be {@code null}
      */
-    private InvalidOrderStateException(OrderStatus current, Throwable cause) {
+    private InvalidOrderStateException(OrderStatus current) {
         super(
                 "Cannot process payment for order with status: " + current,
                 HttpStatus.CONFLICT,
-                cause
+                null
         );
         this.currentStatus = current;
     }

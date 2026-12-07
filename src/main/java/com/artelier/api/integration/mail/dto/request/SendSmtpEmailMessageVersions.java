@@ -21,6 +21,7 @@ import java.util.Map;
  * @param textContent Plain text body of the message for this version (optional).
  * @param headers     Custom headers for this message version (optional).
  */
+@SuppressWarnings("ALL")
 @Builder
 public record SendSmtpEmailMessageVersions(
 

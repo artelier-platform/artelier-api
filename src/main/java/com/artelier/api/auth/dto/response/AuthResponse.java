@@ -3,7 +3,7 @@ package com.artelier.api.auth.dto.response;
 import com.artelier.api.user.dto.response.UserProfileResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
-import org.springframework.lang.NonNull;
+import org.jspecify.annotations.NonNull;
 
 /**
  * Response returned after successful authentication or session token issuance.
@@ -91,8 +91,7 @@ public record AuthResponse(
     }
 
     @Override
-    @NonNull
-    public String toString() {
+    public @NonNull String toString() {
         return "AuthResponse[accessToken=***, refreshToken=***"
                 + ", tokenType=" + tokenType
                 + ", expiresIn=" + expiresIn

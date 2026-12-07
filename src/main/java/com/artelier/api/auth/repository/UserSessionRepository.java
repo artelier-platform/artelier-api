@@ -17,6 +17,7 @@ import java.util.UUID;
  * Repository interface for managing {@link UserSession} entities.
  * Handles persistence, token rotation, pessimistic locking, reuse detection, and batch revocation for authentication sessions.
  */
+@SuppressWarnings("unused")
 public interface UserSessionRepository extends JpaRepository<UserSession, UUID> {
 
     /**
@@ -25,6 +26,7 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
      * @param refreshTokenHash the secure hash of the refresh token
      * @return an {@link Optional} containing the user session if found
      */
+    @SuppressWarnings("unused")
     Optional<UserSession> findByRefreshTokenHash(String refreshTokenHash);
 
     /**
@@ -35,6 +37,7 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
      * @param previousRefreshTokenHash the secure hash of the previous refresh token
      * @return an {@link Optional} containing the user session if found
      */
+    @SuppressWarnings("unused")
     Optional<UserSession> findByPreviousRefreshTokenHash(String previousRefreshTokenHash);
 
     /**
@@ -48,6 +51,7 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
      * @param now         the timestamp when the rotation occurred
      * @return the number of updated database rows (1 if successful, 0 otherwise)
      */
+    @SuppressWarnings("unused")
     @Modifying(clearAutomatically = true)
     @Query("""
     UPDATE UserSession s
@@ -69,6 +73,7 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
      * @param sessionId the unique identifier of the session
      * @return an {@link Optional} containing the locked user session
      */
+    @SuppressWarnings("unused")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
     SELECT s
@@ -90,6 +95,7 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
      * @param reason the business or security reason for the revocation
      * @return the number of sessions that were revoked
      */
+    @SuppressWarnings("unused")
     @Modifying
     @Query("""
     UPDATE UserSession s

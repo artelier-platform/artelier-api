@@ -50,25 +50,7 @@ public class BannerItemOrderOutOfRangeException extends ArtelierException {
      * @return a new {@code BannerItemOrderOutOfRangeException} with HTTP 400
      */
     public static BannerItemOrderOutOfRangeException of(int requested, int maxAllowed) {
-        return new BannerItemOrderOutOfRangeException(requested, maxAllowed, null);
-    }
-
-    /**
-     * Creates a {@code BannerItemOrderOutOfRangeException} for the given
-     * requested position and maximum allowed position, chaining an underlying
-     * cause.
-     *
-     * @param requested  the position requested by the caller
-     * @param maxAllowed the maximum valid position for the operation
-     * @param cause      the underlying cause; may be {@code null}
-     * @return a new {@code BannerItemOrderOutOfRangeException} with HTTP 400
-     */
-    public static BannerItemOrderOutOfRangeException of(
-            int requested,
-            int maxAllowed,
-            Throwable cause
-    ) {
-        return new BannerItemOrderOutOfRangeException(requested, maxAllowed, cause);
+        return new BannerItemOrderOutOfRangeException(requested, maxAllowed);
     }
 
     /**
@@ -76,17 +58,15 @@ public class BannerItemOrderOutOfRangeException extends ArtelierException {
      *
      * @param requested  the position requested by the caller
      * @param maxAllowed the maximum valid position for the operation
-     * @param cause      the underlying cause; may be {@code null}
      */
     private BannerItemOrderOutOfRangeException(
             int requested,
-            int maxAllowed,
-            Throwable cause
+            int maxAllowed
     ) {
         super(
                 "Order must be between 1 and " + maxAllowed + " (requested: " + requested + ")",
                 HttpStatus.BAD_REQUEST,
-                cause
+                null
         );
         this.requested = requested;
         this.maxAllowed = maxAllowed;

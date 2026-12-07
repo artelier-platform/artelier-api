@@ -3,7 +3,6 @@ package com.artelier.api.integration.wompi.util;
 import com.artelier.api.shared.config.properties.WompiProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

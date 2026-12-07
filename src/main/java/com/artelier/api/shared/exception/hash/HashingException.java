@@ -41,17 +41,6 @@ public class HashingException extends ArtelierException {
     private final String algorithm;
 
     /**
-     * Creates a {@code HashingException} for an unavailable hashing algorithm.
-     *
-     * @param algorithm the JCA algorithm name that could not be resolved (e.g.
-     *                  {@code "SHA-256"}); must not be {@code null}
-     * @return a new {@code HashingException} with HTTP 500
-     */
-    public static HashingException unavailableAlgorithm(String algorithm) {
-        return new HashingException(algorithm, null);
-    }
-
-    /**
      * Creates a {@code HashingException} for an unavailable hashing algorithm,
      * chaining an underlying cause.
      *

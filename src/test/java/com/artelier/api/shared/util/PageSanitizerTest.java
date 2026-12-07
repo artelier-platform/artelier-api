@@ -10,11 +10,7 @@ import org.springframework.data.domain.Sort;
 
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import com.artelier.api.order.entity.Order;
+import static org.junit.jupiter.api.Assertions.*;
 
 @DisplayName("PageSanitizer Unit Tests")
 class PageSanitizerTest {
@@ -190,9 +186,7 @@ class PageSanitizerTest {
                     result.getSort()
             );
 
-            assertFalse(
-                    result.getSort().getOrderFor("password_hash") != null
-            );
+            assertNull(result.getSort().getOrderFor("password_hash"));
         }
 
         @Test

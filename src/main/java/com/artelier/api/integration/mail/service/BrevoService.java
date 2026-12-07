@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
  *
  * <p>The base URL is resolved from the {@code brevo.base-url} property.</p>
  */
+@SuppressWarnings("unused")
 @FeignClient(
         name = "brevo-client",
         url = "${brevo.base-url}",

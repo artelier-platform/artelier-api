@@ -3,25 +3,8 @@ package com.artelier.api.payment.entity;
 import com.artelier.api.integration.wompi.enums.PaymentMethod;
 import com.artelier.api.integration.wompi.enums.PaymentStatus;
 import com.artelier.api.order.entity.Order;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
-import lombok.ToString;
+import jakarta.persistence.*;
+import lombok.*;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -150,7 +133,7 @@ public class Payment {
 
     /**
      * Creation timestamp, populated by {@link #onCreate()} on first persist and
-     * never updated afterwards ({@code updatable = false}).
+     * never updated afterward ({@code updatable = false}).
      *
      * <p>The {@code @PrePersist} callback preserves an explicitly set value (e.g.
      * when tests seed data), otherwise it sets the current instant.</p>
@@ -163,7 +146,7 @@ public class Payment {
      *
      * <p>{@code null} until the webhook reports {@code APPROVED}; set in the
      * same transaction as the status transition to {@link PaymentStatus#APPROVED}.
-     * Never mutated afterwards.</p>
+     * Never mutated afterward.</p>
      */
     @Column(name = "paid_at")
     private Instant paidAt;

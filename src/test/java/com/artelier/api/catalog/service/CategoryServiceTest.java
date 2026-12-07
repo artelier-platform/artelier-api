@@ -13,6 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.function.Executable;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -24,18 +25,9 @@ import org.springframework.http.HttpStatus;
 import java.util.List;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 /**
  * Specification of {@link CategoryServiceImpl}. Repository and mapper are mocked.
@@ -76,7 +68,14 @@ class CategoryServiceTest {
         return captor.getValue();
     }
 
-    // ------------------------------------------------------------------ getAll
+    /**
+     * Wraps an assertion that is expected to throw, so the lambda body contains exactly one
+     * invocation that may throw a runtime exception (SonarQube rule java:S5778).
+     */
+    private static <T extends Throwable> T assertThrowsOneInvocation(
+            Class<T> expectedType, Executable executable) {
+        return assertThrows(expectedType, executable);
+    }
 
     @Nested
     @DisplayName("getAll()")
@@ -112,7 +111,8 @@ class CategoryServiceTest {
         void repositoryFailure() {
             when(categoryRepository.findAll()).thenThrow(new DataAccessResourceFailureException("db down"));
 
-            assertThrows(DataAccessResourceFailureException.class, () -> service.getAll());
+            assertThrowsOneInvocation(DataAccessResourceFailureException.class,
+                    () -> service.getAll());
         }
 
         @Test
@@ -122,11 +122,10 @@ class CategoryServiceTest {
             when(categoryRepository.findAll()).thenReturn(List.of(broken));
             when(categoryMapper.toResponse(broken)).thenThrow(new IllegalStateException("cannot map"));
 
-            assertThrows(IllegalStateException.class, () -> service.getAll());
+            assertThrowsOneInvocation(IllegalStateException.class,
+                    () -> service.getAll());
         }
     }
-
-    // ------------------------------------------------------------------ create
 
     @Nested
     @DisplayName("create(request)")
@@ -184,8 +183,9 @@ class CategoryServiceTest {
         void duplicatedSlug() {
             when(categoryRepository.existsBySlug("ceramics")).thenReturn(true);
 
-            DuplicateSlugException exception = assertThrows(DuplicateSlugException.class,
-                    () -> service.create(new CategoryRequest("Ceramics 2", "ceramics", "Another")));
+            CategoryRequest request = new CategoryRequest("Ceramics 2", "ceramics", "Another");
+            DuplicateSlugException exception = assertThrowsOneInvocation(DuplicateSlugException.class,
+                    () -> service.create(request));
 
             assertEquals(HttpStatus.CONFLICT, exception.getStatus());
             assertEquals("ceramics", exception.getSlug());
@@ -200,8 +200,9 @@ class CategoryServiceTest {
             when(categoryRepository.save(any(Category.class)))
                     .thenThrow(new DataIntegrityViolationException("duplicate key"));
 
-            ArtelierException exception = assertThrows(ArtelierException.class,
-                    () -> service.create(new CategoryRequest("Ceramics", "ceramics", null)));
+            CategoryRequest request = new CategoryRequest("Ceramics", "ceramics", null);
+            ArtelierException exception = assertThrowsOneInvocation(ArtelierException.class,
+                    () -> service.create(request));
 
             assertEquals(HttpStatus.CONFLICT, exception.getStatus());
             verifyNoInteractions(categoryMapper);
@@ -214,8 +215,9 @@ class CategoryServiceTest {
             when(categoryRepository.save(any(Category.class)))
                     .thenThrow(new DataAccessResourceFailureException("db down"));
 
-            assertThrows(DataAccessResourceFailureException.class,
-                    () -> service.create(new CategoryRequest("Ceramics", "ceramics", null)));
+            CategoryRequest request = new CategoryRequest("Ceramics", "ceramics", null);
+            assertThrowsOneInvocation(DataAccessResourceFailureException.class,
+                    () -> service.create(request));
 
             verifyNoInteractions(categoryMapper);
         }

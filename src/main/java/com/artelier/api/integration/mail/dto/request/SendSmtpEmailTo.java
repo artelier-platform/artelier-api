@@ -13,6 +13,7 @@ import lombok.Builder;
  * @param name                       Name of the recipient. Maximum allowed characters are 70 (optional).
  * @param contactPixelTrackingConsent Consent of the recipient for open and click tracking (optional).
  */
+@SuppressWarnings("ALL")
 @Builder
 public record SendSmtpEmailTo(
 

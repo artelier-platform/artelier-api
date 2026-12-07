@@ -1,8 +1,8 @@
 package com.artelier.api.stats.controller;
 
 import com.artelier.api.shared.dto.AppResponse;
-import com.artelier.api.stats.dto.response.StatsResponse;
 import com.artelier.api.shared.dto.swagger.SwaggerResponses;
+import com.artelier.api.stats.dto.response.StatsResponse;
 import com.artelier.api.stats.service.StatsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;

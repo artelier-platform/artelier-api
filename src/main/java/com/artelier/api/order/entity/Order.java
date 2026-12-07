@@ -2,29 +2,10 @@ package com.artelier.api.order.entity;
 
 import com.artelier.api.order.enums.OrderStatus;
 import com.artelier.api.user.entity.User;
-import jakarta.persistence.CascadeType;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
-import lombok.ToString;
+import lombok.*;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -146,7 +127,7 @@ public class Order {
 
     /**
      * Creation timestamp, populated by {@link #prePersist()} on first persist
-     * and never updated afterwards ({@code updatable = false}).
+     * and never updated afterward ({@code updatable = false}).
      */
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

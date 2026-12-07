@@ -7,7 +7,7 @@ import lombok.Data;
 /**
  * Response payload from the Wompi {@code /transactions} endpoint.
  *
- * <p>Only the fields the Artelier payment flow uses are modelled. Unknown
+ * <p>Only the fields the Artelier payment flow uses are modeled. Unknown
  * properties sent by Wompi are ignored.</p>
  */
 @Data

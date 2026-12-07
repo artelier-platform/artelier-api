@@ -1,7 +1,8 @@
 package com.artelier.api.shared.util;
 
-import com.artelier.api.shared.exception.jwt.InvalidJwtSecretException;
 import com.artelier.api.auth.enums.TokenReason;
+import com.artelier.api.shared.exception.NullArgumentException;
+import com.artelier.api.shared.exception.jwt.InvalidJwtSecretException;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.Jwts;
@@ -24,14 +25,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Tokens are checked with jjwt directly, not with JwtTokenParser,
+ * Tokens are checked with the JWT library directly, not with JwtTokenParser,
  * so a bug in one class cannot hide a bug in the other.
  */
 @DisplayName("JwtTokenBuilder")
 class JwtTokenBuilderTest {
 
     private static final String SECRET = "test-secret-key-that-is-long-enough-for-testing-purposes-123456";
-    // A multiple of 1000: JWT dates have second precision.
     private static final long EXPIRATION = 900_000L;
     private static final String ISSUER = "https://api.artelier.test";
     private static final String KEY_ID = "key-1";
@@ -45,6 +45,10 @@ class JwtTokenBuilderTest {
         return Jwts.parser().verifyWith(KEY).requireIssuer(ISSUER).build().parseSignedClaims(token);
     }
 
+    private static Claims payloadOf(String token) {
+        return parse(token).getPayload();
+    }
+
     @Nested
     @DisplayName("full overload")
     class FullOverload {
@@ -53,7 +57,7 @@ class JwtTokenBuilderTest {
         @DisplayName("fills issuer, subject, id, key id and reason")
         void standardFields() {
             String token = JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, KEY_ID, SUBJECT, TOKEN_ID, REASON, null);
+                    SECRET, EXPIRATION, ISSUER, KEY_ID, new TokenSpec(SUBJECT, TOKEN_ID, REASON, null));
 
             Jws<Claims> jws = parse(token);
 
@@ -61,7 +65,7 @@ class JwtTokenBuilderTest {
             assertThat(jws.getPayload().getSubject()).isEqualTo(SUBJECT);
             assertThat(jws.getPayload().getId()).isEqualTo(TOKEN_ID);
             assertThat(jws.getHeader().getKeyId()).isEqualTo(KEY_ID);
-            assertThat(jws.getPayload().get("reason")).isEqualTo(REASON.name());
+            assertThat(jws.getPayload()).containsEntry("reason", REASON.name());
         }
 
         @ParameterizedTest(name = "reason {0}")
@@ -69,16 +73,16 @@ class JwtTokenBuilderTest {
         @DisplayName("the reason claim is written for every TokenReason")
         void reasonClaimIsWritten(TokenReason reason) {
             String token = JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, KEY_ID, SUBJECT, TOKEN_ID, reason, null);
+                    SECRET, EXPIRATION, ISSUER, KEY_ID, new TokenSpec(SUBJECT, TOKEN_ID, reason, null));
 
-            assertThat(parse(token).getPayload().get("reason")).isEqualTo(reason.name());
+            assertThat(payloadOf(token)).containsEntry("reason", reason.name());
         }
 
         @Test
         @DisplayName("is signed with HS256 for a 32..47 byte secret")
         void signedWithHs256() {
             String token = JwtTokenBuilder.generateToken(
-                    "a".repeat(32), EXPIRATION, ISSUER, KEY_ID, SUBJECT, TOKEN_ID, REASON, null);
+                    "a".repeat(32), EXPIRATION, ISSUER, KEY_ID, new TokenSpec(SUBJECT, TOKEN_ID, REASON, null));
 
             SecretKey key = Keys.hmacShaKeyFor("a".repeat(32).getBytes(StandardCharsets.UTF_8));
             Jws<Claims> jws = Jwts.parser().verifyWith(key).build().parseSignedClaims(token);
@@ -92,10 +96,10 @@ class JwtTokenBuilderTest {
             Instant before = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
             String token = JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, KEY_ID, SUBJECT, TOKEN_ID, REASON, null);
+                    SECRET, EXPIRATION, ISSUER, KEY_ID, new TokenSpec(SUBJECT, TOKEN_ID, REASON, null));
 
             Instant after = Instant.now();
-            Claims claims = parse(token).getPayload();
+            Claims claims = payloadOf(token);
             assertThat(claims.getIssuedAt().toInstant()).isBetween(before, after);
             assertThat(claims.getExpiration().getTime() - claims.getIssuedAt().getTime())
                     .isEqualTo(EXPIRATION);
@@ -105,33 +109,41 @@ class JwtTokenBuilderTest {
         @DisplayName("custom claims go into the payload")
         void customClaims() {
             String token = JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, KEY_ID, SUBJECT, TOKEN_ID, REASON,
-                    Map.of("role", "ADMIN", "tokenVersion", 3));
+                    SECRET, EXPIRATION, ISSUER, KEY_ID,
+                    new TokenSpec(SUBJECT, TOKEN_ID, REASON, Map.of("role", "ADMIN", "tokenVersion", 3)));
 
-            Claims claims = parse(token).getPayload();
+            Claims claims = payloadOf(token);
 
-            assertThat(claims.get("role")).isEqualTo("ADMIN");
-            assertThat(claims.get("tokenVersion")).isEqualTo(3);
-            assertThat(claims.getSubject()).isEqualTo(SUBJECT);
+            assertThat(claims)
+                    .containsEntry("role", "ADMIN")
+                    .containsEntry("tokenVersion", 3)
+                    .containsEntry("sub", SUBJECT);
         }
 
         @Test
         @DisplayName("an empty claims map adds nothing extra")
         void emptyClaims() {
             String token = JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, KEY_ID, SUBJECT, TOKEN_ID, REASON, Map.of());
+                    SECRET, EXPIRATION, ISSUER, KEY_ID, new TokenSpec(SUBJECT, TOKEN_ID, REASON, Map.of()));
 
-            // The reason claim is always written by the builder, so it must be present.
-            assertThat(parse(token).getPayload().keySet())
+            assertThat(payloadOf(token).keySet())
                     .containsExactlyInAnyOrder("iss", "sub", "jti", "iat", "exp", "reason");
         }
 
         @Test
-        @DisplayName("a null reason is rejected")
-        void nullReasonIsRejected() {
+        @DisplayName("a null spec is rejected")
+        void nullSpecIsRejected() {
             assertThatThrownBy(() -> JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, KEY_ID, SUBJECT, TOKEN_ID, null, null))
-                    .isInstanceOf(NullPointerException.class)
+                    SECRET, EXPIRATION, ISSUER, KEY_ID, null))
+                    .isInstanceOf(NullArgumentException.class)
+                    .hasMessageContaining("spec");
+        }
+
+        @Test
+        @DisplayName("a null reason cannot be used to build a spec")
+        void nullReasonIsRejected() {
+            assertThatThrownBy(() -> new TokenSpec(SUBJECT, TOKEN_ID, null, null))
+                    .isInstanceOf(NullArgumentException.class)
                     .hasMessageContaining("reason");
         }
 
@@ -141,7 +153,7 @@ class JwtTokenBuilderTest {
         @DisplayName("a null, empty or blank key id adds no kid header")
         void blankKeyId(String keyId) {
             String token = JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, keyId, SUBJECT, REASON);
+                    SECRET, EXPIRATION, ISSUER, keyId, new TokenSpec(SUBJECT, null, REASON, null));
 
             assertThat(parse(token).getHeader().getKeyId()).isNull();
         }
@@ -149,8 +161,10 @@ class JwtTokenBuilderTest {
         @Test
         @DisplayName("a secret shorter than 32 bytes is rejected")
         void shortSecret() {
+            TokenSpec spec = new TokenSpec(SUBJECT, TOKEN_ID, REASON, null);
+
             assertThatThrownBy(() -> JwtTokenBuilder.generateToken(
-                    "too-short", EXPIRATION, ISSUER, KEY_ID, SUBJECT, TOKEN_ID, REASON, null))
+                    "too-short", EXPIRATION, ISSUER, KEY_ID, spec))
                     .isInstanceOf(InvalidJwtSecretException.class);
         }
     }
@@ -160,50 +174,43 @@ class JwtTokenBuilderTest {
     class Overloads {
 
         @Test
-        @DisplayName("(secret, exp, issuer, keyId, subject, tokenId, reason): no custom claims")
-        void withTokenId() {
-            Claims claims = parse(JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, KEY_ID, SUBJECT, TOKEN_ID, REASON)).getPayload();
+        @DisplayName("without keyId: no kid header, but subject, jti and reason are present")
+        void withoutKeyId() {
+            Jws<Claims> jws = parse(JwtTokenBuilder.generateToken(
+                    SECRET, EXPIRATION, ISSUER, new TokenSpec(SUBJECT, TOKEN_ID, REASON, null)));
 
-            assertThat(claims.getSubject()).isEqualTo(SUBJECT);
-            assertThat(claims.getId()).isEqualTo(TOKEN_ID);
-            assertThat(claims.get("reason")).isEqualTo(REASON.name());
+            assertThat(jws.getHeader().getKeyId()).isNull();
+            assertThat(jws.getPayload())
+                    .containsEntry("sub", SUBJECT)
+                    .containsEntry("jti", TOKEN_ID)
+                    .containsEntry("reason", REASON.name());
         }
 
         @Test
-        @DisplayName("(secret, exp, issuer, keyId, subject, reason): kid and subject, no jti")
+        @DisplayName("with keyId but no jti: kid and subject are set, no id")
         void withKeyId() {
             Jws<Claims> jws = parse(JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, KEY_ID, SUBJECT, REASON));
+                    SECRET, EXPIRATION, ISSUER, KEY_ID, new TokenSpec(SUBJECT, null, REASON, null)));
 
             assertThat(jws.getHeader().getKeyId()).isEqualTo(KEY_ID);
-            assertThat(jws.getPayload().getSubject()).isEqualTo(SUBJECT);
-            assertThat(jws.getPayload().getId()).isNull();
-            assertThat(jws.getPayload().get("reason")).isEqualTo(REASON.name());
+            assertThat(jws.getPayload())
+                    .containsEntry("sub", SUBJECT)
+                    .containsEntry("reason", REASON.name())
+                    .doesNotContainKey("jti");
         }
 
         @Test
-        @DisplayName("(secret, exp, issuer, subject, reason): no kid and no jti")
-        void minimal() {
-            Jws<Claims> jws = parse(JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, SUBJECT, REASON));
-
-            assertThat(jws.getHeader().getKeyId()).isNull();
-            assertThat(jws.getPayload().getId()).isNull();
-            assertThat(jws.getPayload().getSubject()).isEqualTo(SUBJECT);
-            assertThat(jws.getPayload().get("reason")).isEqualTo(REASON.name());
-        }
-
-        @Test
-        @DisplayName("(secret, exp, issuer, subject, reason, claims): custom claims, no kid and no jti")
+        @DisplayName("custom claims only: no kid and no jti")
         void withClaims() {
             Jws<Claims> jws = parse(JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, SUBJECT, REASON, Map.of("role", "BUYER")));
+                    SECRET, EXPIRATION, ISSUER,
+                    new TokenSpec(SUBJECT, null, REASON, Map.of("role", "BUYER"))));
 
-            assertThat(jws.getPayload().get("role")).isEqualTo("BUYER");
-            assertThat(jws.getPayload().get("reason")).isEqualTo(REASON.name());
             assertThat(jws.getHeader().getKeyId()).isNull();
-            assertThat(jws.getPayload().getId()).isNull();
+            assertThat(jws.getPayload())
+                    .containsEntry("role", "BUYER")
+                    .containsEntry("reason", REASON.name())
+                    .doesNotContainKey("jti");
         }
     }
 

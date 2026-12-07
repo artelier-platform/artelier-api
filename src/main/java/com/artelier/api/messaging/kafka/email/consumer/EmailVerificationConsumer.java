@@ -51,6 +51,7 @@ import org.springframework.stereotype.Component;
  * and non-retryable failures; that decision is centralized in the error
  * handler.</p>
  */
+@SuppressWarnings("unused")
 @Component
 @RequiredArgsConstructor
 public class EmailVerificationConsumer {

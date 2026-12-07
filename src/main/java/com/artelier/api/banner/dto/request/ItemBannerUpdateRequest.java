@@ -25,6 +25,7 @@ import jakarta.validation.constraints.Size;
  * @param buttonUrl                   button target URL (up to 500 characters)
  * @param showButton                  whether the button is displayed
  */
+@SuppressWarnings("unused")
 @Schema(description = "Update payload for a single item of a banner")
 public record ItemBannerUpdateRequest(
 

@@ -3,10 +3,8 @@ package com.artelier.api.integration.wompi.config;
 
 import com.artelier.api.shared.config.properties.WompiProperties;
 import feign.RequestTemplate;
-import feign.codec.ErrorDecoder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,15 +35,4 @@ class WompiAuthRequestInterceptorTest {
         assertThat(template.headers().get("Authorization"))
                 .containsExactly("Bearer prv_test_123456");
     }
-//
-//    @Test
-//    void wompiErrorDecoder_ShouldReturnWompiErrorDecoderInstance() {
-//        // Act
-//        ErrorDecoder decoder = interceptor.wompiErrorDecoder();
-//
-//         Assert
-//        assertThat(decoder)
-//                .isNotNull()
-//                .isInstanceOf(WompiErrorDecoder.class);
-//    }
 }

@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.jspecify.annotations.NonNull;
 
 import java.util.Locale;
 
@@ -96,7 +97,7 @@ public record RegisterRequest(
         )
         @NotBlank
         @Size(max = 4)
-        @Pattern(regexp = "^\\+[1-9][0-9]{0,2}$")
+        @Pattern(regexp = "^\\+[1-9]\\d{0,2}$")
         String phoneCountryCode,
 
         @Schema(
@@ -107,7 +108,7 @@ public record RegisterRequest(
         )
         @NotBlank
         @Size(max = 15)
-        @Pattern(regexp = "^[0-9]{1,15}$")
+        @Pattern(regexp = "^\\d{1,15}$")
         String phoneNumber
 
 ) {
@@ -119,7 +120,7 @@ public record RegisterRequest(
     }
 
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return "RegisterRequest[username=" + username
                 + ", password=***"
                 + ", firstName=" + firstName

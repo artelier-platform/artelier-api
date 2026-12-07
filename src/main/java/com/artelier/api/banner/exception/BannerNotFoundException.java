@@ -37,20 +37,7 @@ public class BannerNotFoundException extends ArtelierException {
      * @return a new {@code BannerNotFoundException} with HTTP 404
      */
     public static BannerNotFoundException byId(UUID bannerId) {
-        return new BannerNotFoundException(bannerId, null);
-    }
-
-    /**
-     * Creates a {@code BannerNotFoundException} for a missing banner identifier,
-     * chaining an underlying cause.
-     *
-     * @param bannerId the identifier that did not match any record;
-     *                 must not be {@code null}
-     * @param cause    the underlying cause; may be {@code null}
-     * @return a new {@code BannerNotFoundException} with HTTP 404
-     */
-    public static BannerNotFoundException byId(UUID bannerId, Throwable cause) {
-        return new BannerNotFoundException(bannerId, cause);
+        return new BannerNotFoundException(bannerId);
     }
 
     /**
@@ -58,10 +45,9 @@ public class BannerNotFoundException extends ArtelierException {
      *
      * @param bannerId the identifier that did not match any record;
      *                 must not be {@code null}
-     * @param cause    the underlying cause; may be {@code null}
      */
-    private BannerNotFoundException(UUID bannerId, Throwable cause) {
-        super("Banner not found: " + bannerId, HttpStatus.NOT_FOUND, cause);
+    private BannerNotFoundException(UUID bannerId) {
+        super("Banner not found: " + bannerId, HttpStatus.NOT_FOUND, null);
         this.bannerId = bannerId;
     }
 }

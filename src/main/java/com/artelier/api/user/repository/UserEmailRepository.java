@@ -38,6 +38,7 @@ import java.util.UUID;
  * @see UserEmail
  * @see com.artelier.api.user.service.UserEmailService
  */
+@SuppressWarnings("unused")
 public interface UserEmailRepository extends JpaRepository<UserEmail, UUID> {
 
     /**
@@ -58,6 +59,7 @@ public interface UserEmailRepository extends JpaRepository<UserEmail, UUID> {
      *              (trimmed, lower-cased) or the lookup may miss the record
      * @return {@code true} if the email is already registered; {@code false} otherwise
      */
+    @SuppressWarnings("unused")
     boolean existsByEmail(String email);
 
     /**
@@ -72,6 +74,7 @@ public interface UserEmailRepository extends JpaRepository<UserEmail, UUID> {
      * @return the count of associated emails; {@code 0} if the user has none,
      *         never {@code null}
      */
+    @SuppressWarnings("unused")
     long countByUserId(UUID userId);
 
     /**
@@ -89,6 +92,7 @@ public interface UserEmailRepository extends JpaRepository<UserEmail, UUID> {
      * @return a list of {@link UserEmail} entities belonging to the user;
      *         possibly empty, never {@code null}
      */
+    @SuppressWarnings("unused")
     List<UserEmail> findByUserId(UUID userId);
 
     /**
@@ -114,6 +118,7 @@ public interface UserEmailRepository extends JpaRepository<UserEmail, UUID> {
      *         it exists <em>and</em> belongs to {@code userId}; otherwise
      *         {@link Optional#empty()}
      */
+    @SuppressWarnings("unused")
     Optional<UserEmail> findByIdAndUserId(UUID id, UUID userId);
 
     /**
@@ -142,6 +147,7 @@ public interface UserEmailRepository extends JpaRepository<UserEmail, UUID> {
      * @return an {@link java.util.Optional} containing the matching
      *         {@link UserEmail} if found; otherwise {@link java.util.Optional#empty()}
      */
+    @SuppressWarnings("unused")
     @EntityGraph(attributePaths = "user")
     Optional<UserEmail> findByEmail(String email);
 
@@ -161,6 +167,7 @@ public interface UserEmailRepository extends JpaRepository<UserEmail, UUID> {
      * @return an {@link Optional} containing the matching {@link UserEmail} with its
      *         {@code user} initialized if found; otherwise {@link Optional#empty()}
      */
+    @SuppressWarnings("unused")
     @Query("""
     SELECT ue
     FROM UserEmail ue

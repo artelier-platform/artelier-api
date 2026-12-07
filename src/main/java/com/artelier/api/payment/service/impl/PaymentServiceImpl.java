@@ -95,7 +95,7 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public PaymentResponse createPendingPayment(UUID orderId, PaymentRequest request, String clientIp, User requester) {
-        if (!requester.isActive()) {
+        if (requester.isActive()) {
             throw ArtelierException.forbidden("Only active accounts can make payments");
         }
 

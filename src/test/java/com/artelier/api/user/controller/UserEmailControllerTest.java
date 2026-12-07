@@ -2,12 +2,7 @@ package com.artelier.api.user.controller;
 
 import com.artelier.api.config.WithSecurity;
 import com.artelier.api.user.dto.response.UserEmailResponse;
-import com.artelier.api.user.exception.EmailCollectionPolicyViolationException;
-import com.artelier.api.user.exception.UserEmailAlreadyRegisteredException;
-import com.artelier.api.user.exception.UserEmailNotFoundException;
-import com.artelier.api.user.exception.UserEmailNotVerifiedException;
-import com.artelier.api.user.exception.UserNotFoundException;
-import com.artelier.api.user.exception.UserSuspendedException;
+import com.artelier.api.user.exception.*;
 import com.artelier.api.user.service.UserEmailService;
 import com.artelier.api.verification.exception.InvalidEmailVerificationTokenException;
 import com.artelier.api.verification.exception.VerificationResendTooSoonException;
@@ -31,17 +26,9 @@ import java.util.stream.Stream;
 
 import static com.artelier.api.config.TestAuth.buyer;
 import static com.artelier.api.config.TestAuth.pendingBuyer;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
  * HTTP contract of /user/emails. Rules defended here:

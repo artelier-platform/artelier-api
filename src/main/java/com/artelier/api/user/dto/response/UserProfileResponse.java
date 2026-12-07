@@ -1,6 +1,7 @@
 package com.artelier.api.user.dto.response;
 
 import com.artelier.api.user.dto.request.UpdateUserProfileRequest;
+import com.artelier.api.user.entity.User;
 import com.artelier.api.user.enums.Role;
 import com.artelier.api.user.enums.UserStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -8,7 +9,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import com.artelier.api.user.entity.User;
 
 /**
  * Response containing the profile information of a user.
@@ -38,8 +38,6 @@ import com.artelier.api.user.entity.User;
  * @param lastName         user's last name
  * @param phoneCountryCode international phone country calling code
  * @param phoneNumber      user's phone number
- * @param phoneVerifiedAt  timestamp when the phone number was verified, or
- *                         {@code null} if not verified
  * @param profileImageUrl  user's profile image URL, or {@code null} if not set
  * @param status           current account status
  * @param role             assigned user role
@@ -70,12 +68,6 @@ public record UserProfileResponse(
 
         @Schema(example = "3001234567")
         String phoneNumber,
-
-        @Schema(
-                description = "Timestamp when the phone number was verified",
-                example = "2026-11-05T18:30:00Z"
-        )
-        Instant phoneVerifiedAt,
 
         @Schema(
                 description = "Profile image URL",

@@ -10,7 +10,7 @@ import java.util.UUID;
  * its callers. Business services (
  * {@code com.artelier.api.user.service.UserEmailService}) depend only on this
  * interface and never on JJWT, which keeps the domain portable and makes it
- * possible to rotate the token format (e.g. switch to PASETO) without touching
+ * possible to rotate the token format (e.g. switch to PARETO) without touching
  * callers.</p>
  *
  * <p><strong>Token semantics.</strong> The token carries two pieces of data:</p>

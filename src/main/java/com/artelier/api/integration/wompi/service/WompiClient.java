@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestBody;
  *
  * <p>The base URL is resolved from the {@code wompi.base-url} property.</p>
  */
+@SuppressWarnings("unused")
 @FeignClient(
         name = "wompi",
         url = "${wompi.base-url}",
@@ -35,6 +36,7 @@ public interface WompiClient {
      * @param key the merchant public key
      * @return the merchant data
      */
+    @SuppressWarnings("unused")
     @GetMapping("/merchants/{key}")
     WompiMerchantResponse getMerchant(@PathVariable("key") String key);
 
@@ -44,6 +46,7 @@ public interface WompiClient {
      * @param request the transaction payload
      * @return the created transaction
      */
+    @SuppressWarnings("unused")
     @PostMapping("/transactions")
     WompiTransactionResponse createTransaction(@RequestBody WompiTransactionRequest request);
 
@@ -52,6 +55,7 @@ public interface WompiClient {
      *
      * @return the financial institutions wrapper
      */
+    @SuppressWarnings("unused")
     @GetMapping("/pse/financial_institutions")
     WompiFinancialInstitutionsListResponse getFinancialInstitutions();
 }

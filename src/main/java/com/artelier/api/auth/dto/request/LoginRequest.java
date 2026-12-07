@@ -3,6 +3,7 @@ package com.artelier.api.auth.dto.request;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import org.jspecify.annotations.NonNull;
 
 /**
  * Request containing the credentials required to authenticate a user.
@@ -44,7 +45,7 @@ public record LoginRequest(
 ) {
 
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return "LoginRequest[identifier=" + identifier
                 + ", password=***]";
     }

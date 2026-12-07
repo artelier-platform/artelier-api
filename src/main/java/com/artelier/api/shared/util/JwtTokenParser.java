@@ -1,8 +1,16 @@
 package com.artelier.api.shared.util;
 
 import com.artelier.api.auth.enums.TokenReason;
-import io.jsonwebtoken.*;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.IncorrectClaimException;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.JwtParser;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.MalformedJwtException;
+import io.jsonwebtoken.security.SignatureException;
 
+import javax.crypto.SecretKey;
 import java.nio.charset.Charset;
 import java.util.Date;
 import java.util.UUID;
@@ -13,7 +21,7 @@ import java.util.UUID;
  * with type-safe conversion support.
  *
  * <p>The parser is configured on demand (via {@link #getParser()}) with the derived
- * {@link SecretKey} and the expected issuer. Every extraction method re-parses the
+ * {@link SecretKey} and the expected issuer. Every extraction method reparses the
  * token: there is no in-memory cache, so the cost is one signature verification per
  * call. Callers that need several claims should obtain {@link Claims} once via
  * {@link #extractAllClaims(String)} and read from it.</p>
@@ -29,8 +37,8 @@ import java.util.UUID;
  * {@link JwtException} on failure (signature, structure, expiry, or wrong issuer).
  * Two validation entry points are provided:</p>
  * <ul>
- *   <li>{@link #validateToken(String)} returns a {@code boolean} and swallows all
- *       failures. Useful as a cheap pre-check, but loses the reason.</li>
+ *   <li>{@link #validateToken(String, TokenReason)} returns a {@code boolean} and
+ *       swallows all failures. Useful as a cheap precheck, but loses the reason.</li>
  *   <li>{@link #validateTokenOrThrow(String)} returns normally on success and
  *       rethrows the original {@link JwtException} on failure. Preferred when the
  *       caller needs to distinguish "expired" from "tampered" from "malformed".</li>
@@ -79,7 +87,7 @@ public class JwtTokenParser extends JwtCore {
     /**
      * Validates the JWT signature, issuer, expiration date, and token reason.
      *
-     * <p>This is a best-effort pre-check: it returns {@code false} for any failure
+     * <p>This is a best-effort precheck: it returns {@code false} for any failure
      * (expired, tampered, malformed, wrong issuer, or a reason that does not match
      * {@code expected}) without distinguishing between them. If the caller needs to
      * know <em>why</em> validation failed, use {@link #validateTokenOrThrow(String)}
@@ -132,6 +140,7 @@ public class JwtTokenParser extends JwtCore {
     public void validateTokenOrThrow(String token) {
         getParser().parseSignedClaims(token);
     }
+
     /**
      * Extracts a specific claim value by its key name from the token payload.
      *
@@ -352,7 +361,7 @@ public class JwtTokenParser extends JwtCore {
      * <p>Signature, structure, expiry, and issuer are all validated before the
      * payload is returned. This is the single method that performs the actual parse;
      * every other extraction method delegates to it, so calling several extractors
-     * in sequence re-verifies the token each time. Prefer this method once and read
+     * in sequence reverifies the token each time. Prefer this method once and read
      * from the returned {@link Claims} when multiple values are needed.</p>
      *
      * @param token the JWT access token

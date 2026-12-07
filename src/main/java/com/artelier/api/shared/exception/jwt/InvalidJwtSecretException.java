@@ -56,22 +56,7 @@ public class InvalidJwtSecretException extends ArtelierException {
      * @return a new {@code InvalidJwtSecretException} with HTTP 500
      */
     public static InvalidJwtSecretException tooShort(int actualLengthBytes) {
-        return new InvalidJwtSecretException(actualLengthBytes, null);
-    }
-
-    /**
-     * Creates an {@code InvalidJwtSecretException} for a secret that is shorter
-     * than {@value #MIN_SECRET_BYTES} bytes, preserving the underlying library
-     * exception as the cause.
-     *
-     * @param actualLengthBytes the actual length of the secret in bytes; must be
-     *                          non-negative
-     * @param cause             the underlying exception (e.g.
-     *                          {@code WeakKeyException}); may be {@code null}
-     * @return a new {@code InvalidJwtSecretException} with HTTP 500
-     */
-    public static InvalidJwtSecretException tooShort(int actualLengthBytes, Throwable cause) {
-        return new InvalidJwtSecretException(actualLengthBytes, cause);
+        return new InvalidJwtSecretException(actualLengthBytes);
     }
 
     /**
@@ -83,14 +68,12 @@ public class InvalidJwtSecretException extends ArtelierException {
      *
      * @param actualLengthBytes the actual length of the secret in bytes; must be
      *                          non-negative
-     * @param cause             the underlying exception (e.g.
-     *                          {@code WeakKeyException}); may be {@code null}
      */
-    private InvalidJwtSecretException(int actualLengthBytes, Throwable cause) {
+    private InvalidJwtSecretException(int actualLengthBytes) {
         super(
                 buildMessage(actualLengthBytes),
                 HttpStatus.INTERNAL_SERVER_ERROR,
-                cause
+                null
         );
         this.actualLengthBytes = actualLengthBytes;
     }

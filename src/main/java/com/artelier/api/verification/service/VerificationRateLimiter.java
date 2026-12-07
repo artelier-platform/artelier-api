@@ -25,6 +25,7 @@ public interface VerificationRateLimiter {
      */
     String COOLDOWN_VALUE = "1";
 
+    @SuppressWarnings("unused")
     Duration getRemainingCooldown(UUID emailId);
 
     /**
@@ -32,8 +33,6 @@ public interface VerificationRateLimiter {
      * activating the {@link #COOLDOWN} period if allowed.
      *
      * @param emailId unique identifier of the target email record
-     * @return {@code true} if the request is permitted and a cooldown slot was acquired;
-     *         {@code false} if a cooldown is already active
      */
-    boolean tryAcquireOrThrow(UUID emailId);
+    void tryAcquireOrThrow(UUID emailId);
 }

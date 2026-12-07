@@ -21,6 +21,7 @@ import java.util.UUID;
  * @param createdAt       creation timestamp
  * @param items           list of line items in the order
  */
+@SuppressWarnings("unused")
 @Builder
 @Schema(
         name = "OrderResponse",

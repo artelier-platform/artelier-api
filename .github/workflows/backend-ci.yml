@@ -51,7 +51,7 @@ jobs:
 
       # Run static code analysis ONLY on pull requests or pushes to main.
       # SonarCloud's free plan cannot store analysis data for non-main branches,
-      # so running it on push to develop causes "non main branches" 403 errors.
+      # so running it on push to develop causes "non-main branches" 403 errors.
       - name: SonarCloud analysis
         if: |
           github.event_name == 'pull_request' ||

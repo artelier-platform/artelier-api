@@ -4,9 +4,9 @@ import com.artelier.api.shared.exception.jwt.InvalidJwtSecretException;
 import io.jsonwebtoken.security.Keys;
 import lombok.Getter;
 
+import javax.crypto.SecretKey;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import javax.crypto.SecretKey;
 
 /**
  * Abstract base class providing core cryptographic initialization, secret key generation,

@@ -1,16 +1,16 @@
 package com.artelier.api.auth.service.impl;
 
-import com.artelier.api.auth.model.IssuedSession;
-import com.artelier.api.shared.config.properties.JwtProperties;
-import com.artelier.api.shared.util.OpaqueRefreshTokenGenerator;
-import com.artelier.api.user.entity.User;
 import com.artelier.api.auth.entity.UserSession;
 import com.artelier.api.auth.enums.SessionRevocationReason;
-import com.artelier.api.shared.exception.ArtelierException;
-import com.artelier.api.user.enums.UserStatus;
+import com.artelier.api.auth.model.IssuedSession;
 import com.artelier.api.auth.repository.UserSessionRepository;
-import com.artelier.api.auth.util.RefreshTokenHasher;
 import com.artelier.api.auth.service.UserSessionService;
+import com.artelier.api.auth.util.RefreshTokenHasher;
+import com.artelier.api.shared.config.properties.JwtProperties;
+import com.artelier.api.shared.exception.ArtelierException;
+import com.artelier.api.shared.util.OpaqueRefreshTokenGenerator;
+import com.artelier.api.user.entity.User;
+import com.artelier.api.user.enums.UserStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -180,17 +180,22 @@ public class UserSessionServiceImpl implements UserSessionService {
 
         User user = userSession.getUser();
 
-        if (!user.isActive() ||
+        if (user.isActive() ||
                 user.getStatus() == UserStatus.PENDING_VERIFICATION ||
                 user.getStatus() == UserStatus.SUSPENDED) {
             throw ArtelierException.unauthorized("User is not active");
         }
 
         if (userSession.isRevoked()) {
-            userSessionRepository.revokeAllByUserId(
+            int revokedSessions = userSessionRepository.revokeAllByUserId(
                     user.getId(), now,
                     SessionRevocationReason.SECURITY_ACTION);
-            throw ArtelierException.unauthorized("Session revoked");
+
+            String message = revokedSessions == 1
+                    ? "Session already revoked; 1 session was revoked."
+                    : String.format("Session already revoked; %d sessions were revoked.", revokedSessions);
+
+            throw ArtelierException.unauthorized(message);
         }
 
         if (userSession.getExpiresAt().isBefore(now)) {
@@ -232,11 +237,17 @@ public class UserSessionServiceImpl implements UserSessionService {
     private void revokeAllSessionsIfTokenReused(String refreshTokenHash) {
         userSessionRepository.findByPreviousRefreshTokenHash(refreshTokenHash)
                 .ifPresent(session -> {
-                    userSessionRepository.revokeAllByUserId(
+                    int revokedSessions = userSessionRepository.revokeAllByUserId(
                             session.getUser().getId(),
                             Instant.now(),
-                            SessionRevocationReason.SECURITY_ACTION);
-                    throw ArtelierException.unauthorized("Refresh token compromised");
+                            SessionRevocationReason.SECURITY_ACTION
+                    );
+
+                    String message = revokedSessions == 1
+                            ? "Refresh token compromised; 1 session was revoked."
+                            : String.format("Refresh token compromised; %d sessions were revoked.", revokedSessions);
+
+                    throw ArtelierException.unauthorized(message);
                 });
     }
 }

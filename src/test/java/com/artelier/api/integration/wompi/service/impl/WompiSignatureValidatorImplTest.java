@@ -9,10 +9,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 
@@ -60,33 +62,16 @@ class WompiSignatureValidatorImplTest {
             assertTrue(validator.isValid(request));
         }
 
-        @Test
-        @DisplayName("Should accept a valid signature containing only the transaction ID")
-        void shouldAcceptValidSignatureWithTransactionIdOnly() {
+        @ParameterizedTest(name = "property [{0}]")
+        @ValueSource(strings = {
+                "transaction.id",
+                "transaction.status",
+                "transaction.amount_in_cents"
+        })
+        @DisplayName("Should accept a valid signature containing only one supported property")
+        void shouldAcceptValidSignatureWithSingleProperty(String property) {
             PaymentWebhookRequest request = createSignedRequest(
-                    List.of("transaction.id"),
-                    TIMESTAMP
-            );
-
-            assertTrue(validator.isValid(request));
-        }
-
-        @Test
-        @DisplayName("Should accept a valid signature containing only the transaction status")
-        void shouldAcceptValidSignatureWithTransactionStatusOnly() {
-            PaymentWebhookRequest request = createSignedRequest(
-                    List.of("transaction.status"),
-                    TIMESTAMP
-            );
-
-            assertTrue(validator.isValid(request));
-        }
-
-        @Test
-        @DisplayName("Should accept a valid signature containing only the transaction amount")
-        void shouldAcceptValidSignatureWithTransactionAmountOnly() {
-            PaymentWebhookRequest request = createSignedRequest(
-                    List.of("transaction.amount_in_cents"),
+                    List.of(property),
                     TIMESTAMP
             );
 
@@ -130,13 +115,11 @@ class WompiSignatureValidatorImplTest {
         @DisplayName("Should reject an incorrect checksum")
         void shouldRejectIncorrectChecksum() {
             PaymentWebhookRequest request = createRequest(
-                    "invalid-checksum",
                     List.of(
                             "transaction.id",
                             "transaction.status",
                             "transaction.amount_in_cents"
-                    ),
-                    TIMESTAMP
+                    )
             );
 
             assertFalse(validator.isValid(request));
@@ -283,7 +266,7 @@ class WompiSignatureValidatorImplTest {
         @DisplayName("Should reject a signature containing a null property")
         void shouldRejectNullProperty() {
             PaymentWebhookRequest request = createSignedRequest(
-                    java.util.Arrays.asList((String) null),
+                    Collections.singletonList(null),
                     TIMESTAMP
             );
 
@@ -452,15 +435,13 @@ class WompiSignatureValidatorImplTest {
     }
 
     private PaymentWebhookRequest createRequest(
-            String checksum,
-            List<String> properties,
-            Long timestamp
+            List<String> properties
     ) {
         return new PaymentWebhookRequest(
                 EVENT,
                 new TransactionData(createTransaction()),
-                new SignatureData(checksum, properties),
-                timestamp
+                new SignatureData("invalid-checksum", properties),
+                WompiSignatureValidatorImplTest.TIMESTAMP
         );
     }
 
@@ -505,16 +486,4 @@ class WompiSignatureValidatorImplTest {
         }
     }
 
-    private String resolveProperty(
-            Transaction transaction,
-            String property
-    ) {
-        return switch (property) {
-            case "transaction.id" -> transaction.id();
-            case "transaction.status" -> transaction.status();
-            case "transaction.amount_in_cents" ->
-                    String.valueOf(transaction.amountInCents());
-            default -> "";
-        };
-    }
 }

@@ -23,7 +23,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *
  * <h2>Transactional behavior</h2>
  * <p>If a Spring-managed transaction is active on the calling thread, the
- * event is not published immediately. Instead, the send is deferred and
+ * event is not published immediately. Instead, to send is deferred and
  * executed in an {@link TransactionSynchronization#afterCommit() afterCommit}
  * callback, ensuring that no verification email is dispatched for a
  * registration that ultimately rolls back. When no transaction is active,
@@ -46,7 +46,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * acceptable.</p>
  *
  * <p>Because failures are swallowed, callers cannot distinguish a successful
- * publish from a failed one. If a caller ever needs that distinction, it
+ * publishing from a failed one. If a caller ever needs that distinction, it
  * should not rely on this method's return value (which is {@code void}) but
  * instead listen to the outcome through a dedicated metric or event.</p>
  */
@@ -107,7 +107,7 @@ public class EmailVerificationProducer {
     /**
      * Performs the actual hand-off of the event to the Kafka client.
      *
-     * <p>The send is issued asynchronously through {@link KafkaTemplate#send};
+     * <p>To send is issued asynchronously through {@link KafkaTemplate#send};
      * the returned future is completed with the {@code SendResult} on success
      * or with the exception on failure. Both outcomes are only logged — they
      * are never rethrown — so that a Kafka outage cannot propagate back into
@@ -119,7 +119,7 @@ public class EmailVerificationProducer {
      * {@code whenComplete} callback covers failures reported asynchronously
      * by the client, such as the broker rejecting the record after the
      * request was acknowledged. Because both paths swallow the exception, a
-     * failed publish is only observable through logs (and any metrics derived
+     * failed publishing is only observable through logs (and any metrics derived
      * from them), never through the caller's return value or exceptions.</p>
      *
      * @param event the verification event to send; assumed non-null, as it is
