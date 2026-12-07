@@ -80,7 +80,7 @@ public record StatsResponse(
      *
      * @param id        unique identifier of the product; never {@code null}
      * @param name      product display name; never {@code null}
-     * @param totalSold accumulated quantity sold across all non-cancelled
+     * @param totalSold accumulated quantity sold across all non-canceled
      *                  orders; always positive
      */
     @Schema(

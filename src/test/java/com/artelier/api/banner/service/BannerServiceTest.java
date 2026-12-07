@@ -5,16 +5,16 @@ import com.artelier.api.banner.dto.request.ItemBannerRequest;
 import com.artelier.api.banner.dto.request.ItemBannerUpdateRequest;
 import com.artelier.api.banner.dto.response.BannerResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
-import com.artelier.api.catalog.dto.response.UploadedAssetResponse;
 import com.artelier.api.banner.entity.Banner;
 import com.artelier.api.banner.entity.ItemBanner;
-import com.artelier.api.shared.exception.ArtelierException;
-import com.artelier.api.integration.cloudinary.dto.response.CloudinaryUploadResponse;
-import com.artelier.api.integration.cloudinary.service.CloudinaryService;
 import com.artelier.api.banner.mapper.BannerMapper;
 import com.artelier.api.banner.mapper.ItemBannerMapper;
 import com.artelier.api.banner.repository.BannerRepository;
 import com.artelier.api.banner.service.impl.BannerServiceImpl;
+import com.artelier.api.catalog.dto.response.UploadedAssetResponse;
+import com.artelier.api.integration.cloudinary.dto.response.CloudinaryUploadResponse;
+import com.artelier.api.integration.cloudinary.service.CloudinaryService;
+import com.artelier.api.shared.exception.ArtelierException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -31,7 +31,6 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(org.mockito.junit.jupiter.MockitoExtension.class)
@@ -44,10 +43,6 @@ class BannerServiceTest {
 
     @InjectMocks
     private BannerServiceImpl service;
-
-    // =========================
-    // HELPERS
-    // =========================
 
     private ItemBanner buildItem(int order, String title) {
         return buildItem(
@@ -142,9 +137,13 @@ class BannerServiceTest {
         return new MockMultipartFile("file", "banner.png", "image/png", png);
     }
 
-    // =========================
-    // getActiveBanners
-    // =========================
+    /**
+     * Wraps an assertion that is expected to throw, so the lambda body contains exactly one
+     * invocation that may throw a runtime exception (SonarQube rule java:S5778).
+     */
+    private static void assertThrowsArtelier(org.junit.jupiter.api.function.Executable executable) {
+        assertThrows(ArtelierException.class, executable);
+    }
 
     @Test
     void shouldReturnOnlyActiveItemsOfActiveBanners() {
@@ -192,10 +191,6 @@ class BannerServiceTest {
         verify(bannerMapper, never()).toResponse(any());
     }
 
-    // =========================
-    // getAllBanners
-    // =========================
-
     @Test
     void shouldReturnAllBannersIncludingInactiveOnes() {
         Banner active = buildBanner(buildItem(1, "A"));
@@ -213,7 +208,6 @@ class BannerServiceTest {
 
         List<BannerResponse> result = service.getAllBanners();
 
-        // Unlike the public listing, nothing is filtered out
         assertEquals(List.of(activeResponse, inactiveResponse), result);
     }
 
@@ -223,10 +217,6 @@ class BannerServiceTest {
 
         assertTrue(service.getAllBanners().isEmpty());
     }
-
-    // =========================
-    // uploadImage
-    // =========================
 
     @Test
     void shouldUploadImageToTheBannersFolder() {
@@ -248,7 +238,7 @@ class BannerServiceTest {
     void shouldRejectUploadWhenFileIsEmpty() {
         MockMultipartFile empty = new MockMultipartFile("file", "empty.png", "image/png", new byte[0]);
 
-        assertThrows(ArtelierException.class, () -> service.uploadImage(empty));
+        assertThrowsArtelier(() -> service.uploadImage(empty));
 
         verifyNoInteractions(cloudinaryService);
     }
@@ -258,25 +248,20 @@ class BannerServiceTest {
         MockMultipartFile text = new MockMultipartFile(
                 "file", "notes.txt", "text/plain", "hello world".getBytes());
 
-        assertThrows(ArtelierException.class, () -> service.uploadImage(text));
+        assertThrowsArtelier(() -> service.uploadImage(text));
 
         verifyNoInteractions(cloudinaryService);
     }
 
     @Test
     void shouldRejectUploadWhenContentTypeLiesAboutTheBytes() {
-        // Says image/png but the bytes are plain text
         MockMultipartFile fake = new MockMultipartFile(
                 "file", "fake.png", "image/png", "this is not a png at all".getBytes());
 
-        assertThrows(ArtelierException.class, () -> service.uploadImage(fake));
+        assertThrowsArtelier(() -> service.uploadImage(fake));
 
         verifyNoInteractions(cloudinaryService);
     }
-
-    // =========================
-    // updateBannerStatus
-    // =========================
 
     @Test
     void shouldUpdateBannerStatus() {
@@ -294,13 +279,9 @@ class BannerServiceTest {
     void shouldThrowIfBannerNotFoundOnUpdateStatus() {
         when(bannerRepository.findById(any())).thenReturn(Optional.empty());
 
-        assertThrows(ArtelierException.class,
-                () -> service.updateBannerStatus(UUID.randomUUID(), true));
+        UUID id = UUID.randomUUID();
+        assertThrowsArtelier(() -> service.updateBannerStatus(id, true));
     }
-
-    // =========================
-    // updateItemStatus
-    // =========================
 
     @Test
     void shouldUpdateItemStatus() {
@@ -321,8 +302,8 @@ class BannerServiceTest {
 
         stubBanner(banner);
 
-        assertThrows(ArtelierException.class,
-                () -> service.updateItemStatus(banner.getId(), UUID.randomUUID(), false));
+        UUID missingItemId = UUID.randomUUID();
+        assertThrowsArtelier(() -> service.updateItemStatus(banner.getId(), missingItemId, false));
 
         assertTrue(item.isActive());
     }
@@ -331,13 +312,10 @@ class BannerServiceTest {
     void shouldThrowIfBannerNotFoundOnUpdateItemStatus() {
         when(bannerRepository.findById(any())).thenReturn(Optional.empty());
 
-        assertThrows(ArtelierException.class,
-                () -> service.updateItemStatus(UUID.randomUUID(), UUID.randomUUID(), true));
+        UUID bannerId = UUID.randomUUID();
+        UUID itemId = UUID.randomUUID();
+        assertThrowsArtelier(() -> service.updateItemStatus(bannerId, itemId, true));
     }
-
-    // =========================
-    // deleteBanner
-    // =========================
 
     @Test
     void shouldDeleteBanner() {
@@ -370,7 +348,6 @@ class BannerServiceTest {
 
     @Test
     void shouldNotDeleteAssetsOutsideTheBannersFolder() {
-        // A publicId that points to a product image must never be deleted from here
         Banner banner = buildBanner(
                 buildItem(1, "A", "artelier/products/shoe", "other-folder/model")
         );
@@ -393,7 +370,6 @@ class BannerServiceTest {
         try {
             service.deleteBanner(banner.getId());
 
-            // Still inside the transaction: nothing may be deleted yet
             verifyNoInteractions(cloudinaryService);
 
             TransactionSynchronizationManager.getSynchronizations()
@@ -414,7 +390,6 @@ class BannerServiceTest {
         TransactionSynchronizationManager.initSynchronization();
         try {
             service.deleteBanner(banner.getId());
-            // Rollback: afterCommit is never invoked
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
@@ -426,20 +401,15 @@ class BannerServiceTest {
     void shouldThrowIfBannerNotFoundOnDelete() {
         when(bannerRepository.findByIdForUpdate(any())).thenReturn(Optional.empty());
 
-        assertThrows(ArtelierException.class,
-                () -> service.deleteBanner(UUID.randomUUID()));
+        UUID id = UUID.randomUUID();
+        assertThrowsArtelier(() -> service.deleteBanner(id));
 
         verify(bannerRepository, never()).delete(any());
         verifyNoInteractions(cloudinaryService);
     }
 
-    // =========================
-    // createBanner
-    // =========================
-
     @Test
     void shouldCreateBannerAndNormalizeItemOrder() {
-        // Intentionally unordered and non-consecutive sort orders
         BannerRequest request = new BannerRequest(
                 true,
                 List.of(itemRequest(5, "B"), itemRequest(2, "A"))
@@ -492,10 +462,6 @@ class BannerServiceTest {
         assertFalse(captor.getValue().isActive());
     }
 
-    // =========================
-    // addItem (append)
-    // =========================
-
     @Test
     void shouldAddItemAtTheEnd() {
         Banner banner = buildBanner(buildItem(1, "A"), buildItem(2, "B"));
@@ -509,14 +475,12 @@ class BannerServiceTest {
         assertSame(response, result);
         assertEquals(3, banner.getItems().size());
 
-        // The requested sortOrder is ignored: the item is always appended
         ArgumentCaptor<ItemBanner> captor = ArgumentCaptor.forClass(ItemBanner.class);
         verify(itemBannerMapper).toResponse(captor.capture());
         assertEquals(3, captor.getValue().getSortOrder());
         assertEquals("C", captor.getValue().getTitle());
         assertSame(banner, captor.getValue().getBanner());
 
-        // flush (not save) so the generated id is available for the response
         verify(bannerRepository).flush();
         verify(bannerRepository, never()).save(any());
     }
@@ -537,15 +501,12 @@ class BannerServiceTest {
     void shouldThrowIfBannerNotFoundOnAddItem() {
         when(bannerRepository.findByIdForUpdate(any())).thenReturn(Optional.empty());
 
-        assertThrows(ArtelierException.class,
-                () -> service.addItem(UUID.randomUUID(), itemRequest(1, "A")));
+        UUID bannerId = UUID.randomUUID();
+        ItemBannerRequest request = itemRequest(1, "A");
+        assertThrowsArtelier(() -> service.addItem(bannerId, request));
 
         verify(bannerRepository, never()).flush();
     }
-
-    // =========================
-    // addItem (insert at order)
-    // =========================
 
     @Test
     void shouldInsertItemAtTheBeginningAndShiftTheRest() {
@@ -596,8 +557,9 @@ class BannerServiceTest {
 
         stubBannerForUpdate(banner);
 
-        assertThrows(ArtelierException.class,
-                () -> service.addItem(banner.getId(), itemRequest(1, "NEW"), 0));
+        UUID bannerId = banner.getId();
+        ItemBannerRequest request = itemRequest(1, "NEW");
+        assertThrowsArtelier(() -> service.addItem(bannerId, request, 0));
 
         verify(bannerRepository, never()).flush();
     }
@@ -608,8 +570,9 @@ class BannerServiceTest {
 
         stubBannerForUpdate(banner);
 
-        assertThrows(ArtelierException.class,
-                () -> service.addItem(banner.getId(), itemRequest(1, "NEW"), 3));
+        UUID bannerId = banner.getId();
+        ItemBannerRequest request = itemRequest(1, "NEW");
+        assertThrowsArtelier(() -> service.addItem(bannerId, request, 3));
 
         assertEquals(1, banner.getItems().size());
         verify(bannerRepository, never()).flush();
@@ -619,15 +582,12 @@ class BannerServiceTest {
     void shouldThrowIfBannerNotFoundOnInsertItem() {
         when(bannerRepository.findByIdForUpdate(any())).thenReturn(Optional.empty());
 
-        assertThrows(ArtelierException.class,
-                () -> service.addItem(UUID.randomUUID(), itemRequest(1, "A"), 1));
+        UUID bannerId = UUID.randomUUID();
+        ItemBannerRequest request = itemRequest(1, "A");
+        assertThrowsArtelier(() -> service.addItem(bannerId, request, 1));
 
         verify(bannerRepository, never()).flush();
     }
-
-    // =========================
-    // deleteItem (by itemId)
-    // =========================
 
     @Test
     void shouldDeleteItemAndNormalizeOrder() {
@@ -647,7 +607,6 @@ class BannerServiceTest {
 
     @Test
     void shouldDeleteTheRightItemEvenIfOthersWereReordered() {
-        // The id identifies the item, not its position: a stale position can't hit the wrong one
         ItemBanner a = buildItem(1, "A");
         ItemBanner b = buildItem(2, "B");
         Banner banner = buildBanner(a, b);
@@ -684,7 +643,7 @@ class BannerServiceTest {
 
         verify(cloudinaryService).delete("artelier/banners/a", CloudinaryService.RESOURCE_IMAGE);
         verify(cloudinaryService).delete("artelier/banners/a-model", CloudinaryService.RESOURCE_RAW);
-        verifyNoMoreInteractions(cloudinaryService); // B's image is untouched
+        verifyNoMoreInteractions(cloudinaryService);
     }
 
     @Test
@@ -693,8 +652,9 @@ class BannerServiceTest {
 
         stubBannerForUpdate(banner);
 
-        assertThrows(ArtelierException.class,
-                () -> service.deleteItem(banner.getId(), UUID.randomUUID()));
+        UUID bannerId = banner.getId();
+        UUID missingItemId = UUID.randomUUID();
+        assertThrowsArtelier(() -> service.deleteItem(bannerId, missingItemId));
 
         assertEquals(2, banner.getItems().size());
         verifyNoInteractions(cloudinaryService);
@@ -704,15 +664,12 @@ class BannerServiceTest {
     void shouldThrowIfBannerNotFoundOnDeleteItem() {
         when(bannerRepository.findByIdForUpdate(any())).thenReturn(Optional.empty());
 
-        assertThrows(ArtelierException.class,
-                () -> service.deleteItem(UUID.randomUUID(), UUID.randomUUID()));
+        UUID bannerId = UUID.randomUUID();
+        UUID itemId = UUID.randomUUID();
+        assertThrowsArtelier(() -> service.deleteItem(bannerId, itemId));
 
         verifyNoInteractions(cloudinaryService);
     }
-
-    // =========================
-    // moveItem
-    // =========================
 
     @Test
     void shouldMoveItemForward() {
@@ -773,8 +730,10 @@ class BannerServiceTest {
 
         stubBannerForUpdate(banner);
 
-        assertThrows(ArtelierException.class, () -> service.moveItem(banner.getId(), a.getId(), 0));
-        assertThrows(ArtelierException.class, () -> service.moveItem(banner.getId(), a.getId(), 3));
+        UUID bannerId = banner.getId();
+        UUID itemId = a.getId();
+        assertThrowsArtelier(() -> service.moveItem(bannerId, itemId, 0));
+        assertThrowsArtelier(() -> service.moveItem(bannerId, itemId, 3));
 
         assertEquals(List.of("A", "B"), titles(banner));
     }
@@ -785,8 +744,9 @@ class BannerServiceTest {
 
         stubBannerForUpdate(banner);
 
-        assertThrows(ArtelierException.class,
-                () -> service.moveItem(banner.getId(), UUID.randomUUID(), 1));
+        UUID bannerId = banner.getId();
+        UUID missingItemId = UUID.randomUUID();
+        assertThrowsArtelier(() -> service.moveItem(bannerId, missingItemId, 1));
 
         assertEquals(List.of("A", "B"), titles(banner));
     }
@@ -795,13 +755,10 @@ class BannerServiceTest {
     void shouldThrowIfBannerNotFoundOnMove() {
         when(bannerRepository.findByIdForUpdate(any())).thenReturn(Optional.empty());
 
-        assertThrows(ArtelierException.class,
-                () -> service.moveItem(UUID.randomUUID(), UUID.randomUUID(), 1));
+        UUID bannerId = UUID.randomUUID();
+        UUID itemId = UUID.randomUUID();
+        assertThrowsArtelier(() -> service.moveItem(bannerId, itemId, 1));
     }
-
-    // =========================
-    // updateItem (by itemId)
-    // =========================
 
     @Test
     void shouldUpdateItemFields() {
@@ -829,7 +786,6 @@ class BannerServiceTest {
         assertEquals("https://artelier.com/shop", second.getButtonUrl());
         assertTrue(second.isShowButton());
 
-        // The sort order must not change and the other items must stay untouched
         assertEquals(2, second.getSortOrder());
         assertEquals("A", first.getTitle());
     }
@@ -860,12 +816,11 @@ class BannerServiceTest {
                 updateRequest("artelier/banners/img", "artelier/banners/new-model"));
 
         verify(cloudinaryService).delete("artelier/banners/old-model", CloudinaryService.RESOURCE_RAW);
-        verifyNoMoreInteractions(cloudinaryService); // the image did not change
+        verifyNoMoreInteractions(cloudinaryService);
     }
 
     @Test
     void shouldDeleteTheOldAssetWhenItIsRemovedFromTheItem() {
-        // The update drops the 3D model (null id): the old file is no longer used
         ItemBanner item = buildItem(1, "A", "artelier/banners/img", "artelier/banners/model");
         Banner banner = buildBanner(item);
 
@@ -899,8 +854,10 @@ class BannerServiceTest {
 
         stubBanner(banner);
 
-        assertThrows(ArtelierException.class,
-                () -> service.updateItem(banner.getId(), UUID.randomUUID(), updateRequest()));
+        UUID bannerId = banner.getId();
+        UUID missingItemId = UUID.randomUUID();
+        ItemBannerUpdateRequest request = updateRequest();
+        assertThrowsArtelier(() -> service.updateItem(bannerId, missingItemId, request));
 
         assertEquals("A", item.getTitle());
         verifyNoInteractions(cloudinaryService);
@@ -910,8 +867,10 @@ class BannerServiceTest {
     void shouldThrowIfBannerNotFoundOnUpdateItem() {
         when(bannerRepository.findById(any())).thenReturn(Optional.empty());
 
-        assertThrows(ArtelierException.class,
-                () -> service.updateItem(UUID.randomUUID(), UUID.randomUUID(), updateRequest()));
+        UUID bannerId = UUID.randomUUID();
+        UUID itemId = UUID.randomUUID();
+        ItemBannerUpdateRequest request = updateRequest();
+        assertThrowsArtelier(() -> service.updateItem(bannerId, itemId, request));
 
         verifyNoInteractions(cloudinaryService);
     }

@@ -20,6 +20,7 @@ import java.util.List;
  * cors.allowed-origins=<a href="http://localhost:3000,http://localhost:5173">...</a>
  * </pre>
  */
+@SuppressWarnings("unused")
 @Getter
 @Setter
 @Validated

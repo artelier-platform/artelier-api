@@ -38,20 +38,7 @@ public class CategoryNotFoundException extends ArtelierException {
      * @return a new {@code CategoryNotFoundException} with HTTP 404
      */
     public static CategoryNotFoundException byId(UUID categoryId) {
-        return new CategoryNotFoundException(categoryId, null);
-    }
-
-    /**
-     * Creates a {@code CategoryNotFoundException} for a missing category identifier,
-     * chaining an underlying cause.
-     *
-     * @param categoryId the identifier that did not match any record;
-     *                   must not be {@code null}
-     * @param cause      the underlying cause; may be {@code null}
-     * @return a new {@code CategoryNotFoundException} with HTTP 404
-     */
-    public static CategoryNotFoundException byId(UUID categoryId, Throwable cause) {
-        return new CategoryNotFoundException(categoryId, cause);
+        return new CategoryNotFoundException(categoryId);
     }
 
     /**
@@ -59,10 +46,9 @@ public class CategoryNotFoundException extends ArtelierException {
      *
      * @param categoryId the identifier that did not match any record;
      *                   must not be {@code null}
-     * @param cause      the underlying cause; may be {@code null}
      */
-    private CategoryNotFoundException(UUID categoryId, Throwable cause) {
-        super("Category not found: " + categoryId, HttpStatus.NOT_FOUND, cause);
+    private CategoryNotFoundException(UUID categoryId) {
+        super("Category not found: " + categoryId, HttpStatus.NOT_FOUND, null);
         this.categoryId = categoryId;
     }
 }

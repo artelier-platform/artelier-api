@@ -19,14 +19,12 @@ import java.util.UUID;
  * {@link HttpStatus#NOT_FOUND} status carried by the parent class.</p>
  *
  * <p>Factory methods are provided to cover the two lookup strategies used
- * across the catalog domain, with optional cause chaining:</p>
+ * across the catalog domain:</p>
  * <ul>
- *   <li>{@link #byId(UUID)} / {@link #byId(UUID, Throwable)} — used by write
- *       operations that resolve a product from an identifier supplied by an
- *       administrator.</li>
- *   <li>{@link #bySlug(String)} / {@link #bySlug(String, Throwable)} — used by
- *       the public read endpoint that resolves a product from its URL-friendly
- *       slug.</li>
+ *   <li>{@link #byId(UUID)} — used by write operations that resolve a product
+ *       from an identifier supplied by an administrator.</li>
+ *   <li>{@link #bySlug(String)} — used by the public read endpoint that
+ *       resolves a product from its URL-friendly slug.</li>
  * </ul>
  *
  * @see ArtelierException
@@ -59,26 +57,7 @@ public class ProductNotFoundException extends ArtelierException {
         return new ProductNotFoundException(
                 "Product not found: " + productId,
                 productId,
-                null,
                 null
-        );
-    }
-
-    /**
-     * Creates an exception for a lookup by product identifier, chaining an
-     * underlying cause.
-     *
-     * @param productId the product identifier that did not match any record;
-     *                  must not be {@code null}
-     * @param cause     the underlying cause; may be {@code null}
-     * @return a new exception with status {@link HttpStatus#NOT_FOUND}
-     */
-    public static ProductNotFoundException byId(UUID productId, Throwable cause) {
-        return new ProductNotFoundException(
-                "Product not found: " + productId,
-                productId,
-                null,
-                cause
         );
     }
 
@@ -92,25 +71,7 @@ public class ProductNotFoundException extends ArtelierException {
         return new ProductNotFoundException(
                 "Product not found for slug: " + slug,
                 null,
-                slug,
-                null
-        );
-    }
-
-    /**
-     * Creates an exception for a lookup by product slug, chaining an underlying
-     * cause.
-     *
-     * @param slug  the slug that did not match any record; must not be {@code null}
-     * @param cause the underlying cause; may be {@code null}
-     * @return a new exception with status {@link HttpStatus#NOT_FOUND}
-     */
-    public static ProductNotFoundException bySlug(String slug, Throwable cause) {
-        return new ProductNotFoundException(
-                "Product not found for slug: " + slug,
-                null,
-                slug,
-                cause
+                slug
         );
     }
 
@@ -120,15 +81,13 @@ public class ProductNotFoundException extends ArtelierException {
      * @param message   the human-readable error message
      * @param productId the offending product identifier, or {@code null}
      * @param slug      the offending product slug, or {@code null}
-     * @param cause     the underlying cause, or {@code null}
      */
     private ProductNotFoundException(
             String message,
             UUID productId,
-            String slug,
-            Throwable cause
+            String slug
     ) {
-        super(message, HttpStatus.NOT_FOUND, cause);
+        super(message, HttpStatus.NOT_FOUND, null);
         this.productId = productId;
         this.slug = slug;
     }

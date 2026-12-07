@@ -1,8 +1,8 @@
 package com.artelier.api.integration.mail.service.impl;
 
-import com.artelier.api.integration.mail.service.BrevoService;
 import com.artelier.api.integration.mail.dto.request.SendSmtpEmail;
 import com.artelier.api.integration.mail.dto.response.CreateSmtpEmail;
+import com.artelier.api.integration.mail.service.BrevoService;
 import com.artelier.api.shared.config.properties.AppProperties;
 import com.artelier.api.shared.config.properties.BrevoProperties;
 import com.artelier.api.user.entity.User;
@@ -23,9 +23,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 /**
  * Unit tests: Brevo and the repository are mocked, nothing leaves the JVM.
@@ -66,10 +64,10 @@ class VerificationMailSenderImplTest {
     // Fixtures
     // =========================================================
 
-    private void givenOwner(String address, String username) {
-        User user = User.builder().username(username).build();
-        UserEmail userEmail = UserEmail.builder().email(address).user(user).build();
-        when(userEmailRepository.findByEmail(address)).thenReturn(Optional.of(userEmail));
+    private void givenOwner() {
+        User user = User.builder().username(VerificationMailSenderImplTest.USERNAME).build();
+        UserEmail userEmail = UserEmail.builder().email(VerificationMailSenderImplTest.TO).user(user).build();
+        when(userEmailRepository.findByEmail(VerificationMailSenderImplTest.TO)).thenReturn(Optional.of(userEmail));
     }
 
     private SendSmtpEmail sentPayload() {
@@ -89,7 +87,7 @@ class VerificationMailSenderImplTest {
         @Test
         @DisplayName("sends exactly one recipient: the address, named after the owner's username")
         void recipient() {
-            givenOwner(TO, USERNAME);
+            givenOwner();
 
             sender.sendEmailVerification(TO, TOKEN);
 
@@ -102,7 +100,7 @@ class VerificationMailSenderImplTest {
         @Test
         @DisplayName("uses the configured sender (name and email)")
         void configuredSender() {
-            givenOwner(TO, USERNAME);
+            givenOwner();
 
             sender.sendEmailVerification(TO, TOKEN);
 
@@ -114,7 +112,7 @@ class VerificationMailSenderImplTest {
         @Test
         @DisplayName("uses the Brevo template: no inline subject or body")
         void usesTemplate() {
-            givenOwner(TO, USERNAME);
+            givenOwner();
 
             sender.sendEmailVerification(TO, TOKEN);
 
@@ -128,7 +126,7 @@ class VerificationMailSenderImplTest {
         @Test
         @DisplayName("template params carry the username and the verification link, nothing else")
         void templateParams() {
-            givenOwner(TO, USERNAME);
+            givenOwner();
 
             sender.sendEmailVerification(TO, TOKEN);
 
@@ -141,7 +139,7 @@ class VerificationMailSenderImplTest {
         @Test
         @DisplayName("returns Brevo's response untouched")
         void returnsBrevoResponse() {
-            givenOwner(TO, USERNAME);
+            givenOwner();
             CreateSmtpEmail expected = new CreateSmtpEmail("<202611171500.1@smtp-relay.test>", null);
             when(brevoService.sendTransacEmail(any(SendSmtpEmail.class))).thenReturn(expected);
 
@@ -164,7 +162,7 @@ class VerificationMailSenderImplTest {
         @Test
         @DisplayName("a non-Feign failure from Brevo propagates as is: it is not swallowed")
         void brevoFailurePropagates() {
-            givenOwner(TO, USERNAME);
+            givenOwner();
             RuntimeException boom = new RuntimeException("brevo down");
             when(brevoService.sendTransacEmail(any(SendSmtpEmail.class))).thenThrow(boom);
 

@@ -38,19 +38,7 @@ public class UserEmailNotVerifiedException extends ArtelierException {
      * @return a new {@code UserEmailNotVerifiedException} with HTTP 409
      */
     public static UserEmailNotVerifiedException of(UUID emailId) {
-        return new UserEmailNotVerifiedException(emailId, null);
-    }
-
-    /**
-     * Creates a {@code UserEmailNotVerifiedException} for the specified email
-     * identifier, chaining an underlying cause.
-     *
-     * @param emailId the unverified email identifier; must not be {@code null}
-     * @param cause   the underlying cause; may be {@code null}
-     * @return a new {@code UserEmailNotVerifiedException} with HTTP 409
-     */
-    public static UserEmailNotVerifiedException of(UUID emailId, Throwable cause) {
-        return new UserEmailNotVerifiedException(emailId, cause);
+        return new UserEmailNotVerifiedException(emailId);
     }
 
     /**
@@ -62,13 +50,12 @@ public class UserEmailNotVerifiedException extends ArtelierException {
      * service-layer wording.</p>
      *
      * @param emailId the unverified email identifier; must not be {@code null}
-     * @param cause   the underlying cause; may be {@code null}
      */
-    private UserEmailNotVerifiedException(UUID emailId, Throwable cause) {
+    private UserEmailNotVerifiedException(UUID emailId) {
         super(
                 "Email with ID " + emailId + " is not verified",
                 HttpStatus.CONFLICT,
-                cause);
+                null);
         this.emailId = emailId;
     }
 }

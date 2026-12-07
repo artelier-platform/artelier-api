@@ -24,7 +24,7 @@ public class CardPaymentMethod implements PaymentMethodBody {
 
     @Schema(description = "Payment method type.", example = "CARD",
             requiredMode = Schema.RequiredMode.REQUIRED)
-    private final String type = "CARD";
+    private static final String TYPE = "CARD";
 
     @NotBlank
     @Schema(description = "Card token generated previously by Wompi.",

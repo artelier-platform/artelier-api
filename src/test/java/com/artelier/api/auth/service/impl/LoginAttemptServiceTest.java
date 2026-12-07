@@ -1,7 +1,6 @@
 
 package com.artelier.api.auth.service.impl;
 
-import com.artelier.api.auth.service.impl.LoginAttemptServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

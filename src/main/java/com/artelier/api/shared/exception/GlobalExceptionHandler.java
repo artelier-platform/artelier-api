@@ -4,12 +4,12 @@ import com.artelier.api.integration.wompi.exception.WompiException;
 import com.artelier.api.shared.dto.AppResponse;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.security.core.AuthenticationException;
-import org.springframework.util.StringUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.util.StringUtils;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+
 import java.util.Map;
 
 @Slf4j
@@ -26,10 +27,59 @@ import java.util.Map;
 @SuppressWarnings("unused")
 public class GlobalExceptionHandler {
 
+    // ---------------------------------------------------------------------
+    // Artelier domain exceptions
+    // ---------------------------------------------------------------------
+
+    /**
+     * Handles every {@link ArtelierException} subtype that does not have a more
+     * specific handler below (e.g. {@link BlankArgumentException} is picked up
+     * by its dedicated handler first because Spring resolves by specificity,
+     * not by declaration order).
+     */
     @ExceptionHandler(ArtelierException.class)
     public ResponseEntity<AppResponse<Void>> handleArtelierException(ArtelierException ex) {
         return ResponseEntity.status(ex.getStatus()).body(AppResponse.error(ex.getMessage()));
     }
+
+    /**
+     * Handles blank required arguments (null, empty or whitespace-only strings).
+     * Returns HTTP 400 and exposes the offending argument name in the error body.
+     */
+    @ExceptionHandler(BlankArgumentException.class)
+    public ResponseEntity<AppResponse<Object>> handleBlankArgument(BlankArgumentException ex) {
+        log.warn("Blank argument: {}", ex.getArgumentName());
+        return ResponseEntity.status(ex.getStatus())
+                .body(new AppResponse<>(
+                        false,
+                        ex.getMessage(),
+                        ex.getArgumentName() != null
+                                ? Map.of("argument", ex.getArgumentName())
+                                : null
+                ));
+    }
+
+    /**
+     * Handles null required arguments. {@link NullArgumentException} extends
+     * {@link IllegalArgumentException} (not {@link ArtelierException}), so it
+     * needs its own handler to avoid falling through to the generic 500 path.
+     */
+    @ExceptionHandler(NullArgumentException.class)
+    public ResponseEntity<AppResponse<Object>> handleNullArgument(NullArgumentException ex) {
+        log.warn("Null argument: {}", ex.getArgumentName());
+        return ResponseEntity.status(ex.getStatus())
+                .body(new AppResponse<>(
+                        false,
+                        ex.getMessage(),
+                        ex.getArgumentName() != null
+                                ? Map.of("argument", ex.getArgumentName())
+                                : null
+                ));
+    }
+
+    // ---------------------------------------------------------------------
+    // Bean validation / request binding
+    // ---------------------------------------------------------------------
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<AppResponse<Object>> handleValidation(MethodArgumentNotValidException ex) {
@@ -72,12 +122,56 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(AppResponse.error(ex.getMessage()));
     }
 
+    /**
+     * Safety net for plain {@link IllegalArgumentException}s that have not yet
+     * been migrated to {@link ArtelierException} subtypes. Prevents them from
+     * surfacing as HTTP 500. Once all call sites use the {@code Arguments}
+     * helpers, this handler can stay as a defensive fallback.
+     */
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<AppResponse<Void>> handleIllegalArgument(IllegalArgumentException ex) {
+        log.warn("Illegal argument: {}", ex.getMessage());
+        return ResponseEntity.badRequest()
+                .body(AppResponse.error(
+                        StringUtils.hasText(ex.getMessage())
+                                ? ex.getMessage()
+                                : "Invalid argument"
+                ));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<AppResponse<Void>> handleUnreadableBody(HttpMessageNotReadableException ex) {
+        log.debug("JSON parsing error", ex);
+        return ResponseEntity.badRequest()
+                .body(AppResponse.error("Invalid request body. Please check JSON format."));
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<AppResponse<Void>> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException ex) {
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                .body(AppResponse.error("Unsupported media type"));
+    }
+
+    // ---------------------------------------------------------------------
+    // Security
+    // ---------------------------------------------------------------------
+
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<AppResponse<Void>> handleAccessDenied(AccessDeniedException ex) {
         log.warn("Access denied: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(AppResponse.error("Access denied"));
     }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<AppResponse<Void>> handleAuthentication(AuthenticationException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(AppResponse.error("Authentication required"));
+    }
+
+    // ---------------------------------------------------------------------
+    // Routing / HTTP method
+    // ---------------------------------------------------------------------
 
     /**
      * Handles requests that use an HTTP method the route does not support. Keeps the
@@ -101,25 +195,12 @@ public class GlobalExceptionHandler {
                 .body(AppResponse.error("Resource not found"));
     }
 
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<AppResponse<Void>> handleGenericException(Exception ex) {
-        log.error("Unhandled exception", ex);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(AppResponse.error("Something went wrong"));
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<AppResponse<Void>> handleUnreadableBody(
-            HttpMessageNotReadableException ex) {
-        log.debug("JSON parsing error", ex);
-        return ResponseEntity.badRequest()
-                .body(AppResponse.error("Invalid request body. Please check JSON format."));
-    }
+    // ---------------------------------------------------------------------
+    // Third-party integrations
+    // ---------------------------------------------------------------------
 
     @ExceptionHandler(WompiException.class)
-    public ResponseEntity<AppResponse<Object>> handleWompiException(
-            WompiException ex) {
-
+    public ResponseEntity<AppResponse<Object>> handleWompiException(WompiException ex) {
         return ResponseEntity.badRequest()
                 .body(new AppResponse<>(
                         false,
@@ -131,15 +212,14 @@ public class GlobalExceptionHandler {
                 ));
     }
 
-    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
-    public ResponseEntity<AppResponse<Void>> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException ex) {
-        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
-                .body(AppResponse.error("Unsupported media type"));
-    }
+    // ---------------------------------------------------------------------
+    // Catch-all (kept last for readability; Spring resolves by specificity)
+    // ---------------------------------------------------------------------
 
-    @ExceptionHandler(AuthenticationException.class)
-    public ResponseEntity<AppResponse<Void>> handleAuthentication(AuthenticationException ex) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(AppResponse.error("Authentication required"));
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<AppResponse<Void>> handleGenericException(Exception ex) {
+        log.error("Unhandled exception", ex);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(AppResponse.error("Something went wrong"));
     }
 }

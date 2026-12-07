@@ -12,8 +12,9 @@ services:
       POSTGRES_USER: ${DB_USERNAME}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     ports:
-      # Expose PostgreSQL on the configured host port for local/external tooling.
-      - "${DB_PORT}:5432"
+      # Bind exclusively to localhost: host tools (DBeaver, psql) can connect,
+      # but the database is never exposed on external interfaces.
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       # Persist database files across container restarts and recreations.
       - postgres_data:/var/lib/postgresql/data
@@ -93,24 +94,79 @@ services:
   # ---------------------------------------------------------------------------
   # Artelier API (Spring Boot)
   # Main backend service built from the local multi-stage Dockerfile.
+  #
+  # Secrets are NOT read from a .env file on disk. Start the stack through
+  # Infisical so every variable below is injected into the compose process:
+  #
+  #   infisical run --env=dev -- docker compose up -d --build
+  #
+  # A bare name in "environment" (e.g. "- JWT_SECRET") forwards the value from
+  # that process; if the variable is missing in Infisical it is simply not set
+  # in the container, so application defaults still apply.
   # ---------------------------------------------------------------------------
   api:
     build: .
     restart: unless-stopped
     ports:
       # Map external host port to container port 8080.
-      - "${SERVER_PORT}:8080"
-    env_file:
-      # Load application secrets and environment configuration from .env.
-      - .env
+      - "${SERVER_PORT:-8080}:8080"
     environment:
-      # Override host/URL values to target internal Docker Compose service names.
-      DB_HOST: db
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:${DB_PORT}/${DB_NAME}
-      SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: 6379
+      # --- Overrides for the Docker Compose network (fixed container-side values) ---
+      # The container always listens on 8080 and Postgres on 5432 internally,
+      # regardless of the host ports chosen in SERVER_PORT / DB_PORT.
+      - SERVER_PORT=8080
+      - DB_HOST=db
+      - DB_PORT=5432
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/${DB_NAME}
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+      # Internal listener of the broker; localhost:9094 would not resolve from inside this container.
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      # --- Application ---
+      - APP_NAME
+      - ACTUATOR_EXPOSE
+      - SWAGGER_ENABLED
+      - CORS_ALLOWED_ORIGINS
+      # --- Database credentials ---
+      - DB_NAME
+      - DB_USERNAME
+      - DB_PASSWORD
+      # --- Flyway & JPA ---
+      - FLYWAY_ENABLED
+      - JPA_DDL_AUTO
+      - JPA_SHOW_SQL
+      # --- JWT ---
+      - JWT_SECRET
+      - JWT_KEY_ID
+      - JWT_ISSUER
+      - JWT_EXPIRATION_MS
+      - JWT_REFRESH_EXPIRATION_DAYS
+      # --- Cloudinary ---
+      - CLOUDINARY_CLOUD_NAME
+      - CLOUDINARY_API_KEY
+      - CLOUDINARY_API_SECRET
+      # --- Wompi ---
+      - WOMPI_BASE_URL
+      - WOMPI_PUBLIC_KEY
+      - WOMPI_PRIVATE_KEY
+      - WOMPI_EVENTS_KEY
+      - WOMPI_INTEGRITY_SECRET
+      - WOMPI_REDIRECT_URL
+      # --- Brevo (email) ---
+      - BREVO_BASE_URL
+      - BREVO_API_KEY
+      - BREVO_SENDER_NAME
+      - BREVO_SENDER_EMAIL
+      - BREVO_TEMPLATE_AUTH_VERIFICATION
+      # --- Email verification links ---
+      - MAIL_FRONTEND_URL
+      - MAIL_VERIFICATION_PATH
+      - MAIL_VERIFICATION_EXPIRATION_MS
+      # --- Caffeine (in-memory cache) ---
+      - CAFFEINE_MAXIMUM_SIZE
+      - CAFFEINE_EXPIRE_AFTER_WRITE
     depends_on:
-      # Wait until database, cache, and broker pass their healthchecks.
+      # Wait until database, cache, and broker pass their health checks.
       db:
         condition: service_healthy
       redis:

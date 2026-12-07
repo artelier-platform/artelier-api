@@ -17,11 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -35,19 +31,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
  * HTTP contract of the public catalog ({@link ProductController}), with the REAL security chain.
@@ -67,8 +54,6 @@ class ProductControllerTest {
 
     @MockitoBean
     private ProductService productService;
-
-    // ------------------------------------------------------------------ fixtures
 
     private static CategoryResponse ceramics() {
         return new CategoryResponse(CATEGORY_ID, "Ceramics", "ceramics", "Handmade ceramic products");
@@ -92,8 +77,6 @@ class ProductControllerTest {
     private static Page<ProductResponse> emptyPage() {
         return page(List.of(), 0, 20, 0);
     }
-
-    // ================================================================== GET /products
 
     @Nested
     @DisplayName("GET /products")
@@ -343,7 +326,7 @@ class ProductControllerTest {
         }
 
         @Test
-        @DisplayName("an ArtelierException keeps its own status and message")
+        @DisplayName("an AtelierException keeps its own status and message")
         void artelierExceptionIsTranslated() throws Exception {
             when(productService.getAllProducts(any(), any(Pageable.class)))
                     .thenThrow(new ArtelierException("Catalog unavailable", HttpStatus.SERVICE_UNAVAILABLE));
@@ -355,7 +338,6 @@ class ProductControllerTest {
         }
     }
 
-    // ================================================================== GET /products/{slug}
 
     @Nested
     @DisplayName("GET /products/{slug}")

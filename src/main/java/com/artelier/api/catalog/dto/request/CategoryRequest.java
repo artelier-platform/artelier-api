@@ -33,7 +33,7 @@ public record CategoryRequest(
         )
         @NotBlank(message = "Slug is required")
         @Size(max = 120)
-        @Pattern(regexp = "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+        @Pattern(regexp = "^[a-z0-9]++(?:-[a-z0-9]++)*+$",
                 message = "Slug must contain only lowercase letters, digits and single hyphens")
         String slug,
 

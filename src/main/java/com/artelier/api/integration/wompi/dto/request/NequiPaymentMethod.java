@@ -23,7 +23,7 @@ public class NequiPaymentMethod implements PaymentMethodBody {
 
     @Schema(description = "Payment method type.", example = "NEQUI",
             requiredMode = Schema.RequiredMode.REQUIRED)
-    private final String type = "NEQUI";
+    private static final String TYPE = "NEQUI";
 
     @NotBlank
     @JsonProperty("phone_number")

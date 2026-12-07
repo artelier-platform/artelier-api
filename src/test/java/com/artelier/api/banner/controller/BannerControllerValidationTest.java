@@ -3,6 +3,7 @@ package com.artelier.api.banner.controller;
 import com.artelier.api.banner.service.BannerService;
 import com.artelier.api.config.JacksonTestConfig;
 import com.artelier.api.config.WithSecurity;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,8 +19,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -27,10 +26,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.empty;
-import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -71,14 +67,14 @@ class BannerControllerValidationTest {
 
     private record Endpoint(String name, Function<String, RequestBuilder> request, boolean isUpdate) {
         @Override
-        public String toString() {
+        public @NonNull String toString() {
             return name;
         }
     }
 
     private record Mutation(String name, Consumer<Map<String, Object>> change) {
         @Override
-        public String toString() {
+        public @NonNull String toString() {
             return name;
         }
     }
@@ -119,8 +115,11 @@ class BannerControllerValidationTest {
                 }),
                 new Mutation("title of 121 characters", m -> m.put("title", "x".repeat(121))),
                 new Mutation("javascript: button url", m -> m.put("buttonUrl", "javascript:alert(1)")),
-                new Mutation("http:// image url", m -> m.put("backgroundImageUrl", "http://res.cloudinary.com/a.jpg")),
-                new Mutation("cloudinary id of 256 characters",
+                new Mutation("http:// image url (not https)",
+                        m -> m.put("backgroundImageUrl", "http://res.cloudinary.com/a.jpg")),
+                new Mutation("http:// model url (not https)",
+                        m -> m.put("model3dUrl", "http://res.cloudinary.com/model.glb")),
+                new Mutation("Cloudinary id of 256 characters",
                         m -> m.put("backgroundImageCloudinaryId", "x".repeat(256))));
     }
 

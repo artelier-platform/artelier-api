@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -37,9 +36,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockingDetails;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 /**
  * Caching contract of {@link ProductService}, verified with a real Spring cache proxy
@@ -115,18 +112,16 @@ class ProductServiceCacheTest {
 
     @BeforeEach
     void resetState() {
-        Mockito.reset(productRepository, categoryRepository, productMapper, cloudinaryService);
+        reset(productRepository, categoryRepository, productMapper, cloudinaryService);
         Cache cache = cacheManager.getCache("products");
         if (cache != null) {
             cache.clear();
         }
         when(productRepository.findByIsActiveTrue(any(Pageable.class)))
-                .thenAnswer(inv -> Page.empty(inv.<Pageable>getArgument(0)));
+                .thenAnswer(inv -> Page.empty(inv.getArgument(0)));
         when(productRepository.findByCategoryIdAndIsActiveTrue(any(), any(Pageable.class)))
-                .thenAnswer(inv -> Page.empty(inv.<Pageable>getArgument(1)));
+                .thenAnswer(inv -> Page.empty(inv.getArgument(1)));
     }
-
-    // ------------------------------------------------------------------ helpers
 
     private int listingReads() {
         return (int) mockingDetails(productRepository).getInvocations().stream()
@@ -147,15 +142,15 @@ class ProductServiceCacheTest {
                 .build();
     }
 
-    private static ProductRequest request(UUID categoryId) {
-        return new ProductRequest(categoryId, "Mug", "d", "s", new BigDecimal("10.00"),
+    private static ProductRequest request() {
+        return new ProductRequest(ProductServiceCacheTest.CATEGORY_A, "Mug", "d", "s", new BigDecimal("10.00"),
                 StockType.UNLIMITED, null, false, true, null);
     }
 
-    private void stubExistingProductAndCategory(UUID productId, UUID categoryId) {
+    private void stubExistingProductAndCategory(UUID productId) {
         Category category = new Category();
-        category.setId(categoryId);
-        when(categoryRepository.findById(categoryId)).thenReturn(Optional.of(category));
+        category.setId(ProductServiceCacheTest.CATEGORY_A);
+        when(categoryRepository.findById(ProductServiceCacheTest.CATEGORY_A)).thenReturn(Optional.of(category));
         when(productRepository.findById(productId)).thenReturn(Optional.of(product()));
         when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
     }
@@ -180,8 +175,6 @@ class ProductServiceCacheTest {
                 arguments("another sort direction", null, PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "name")))
         );
     }
-
-    // ------------------------------------------------------------------ reads
 
     @Test
     @DisplayName("the same listing requested twice hits the database once")
@@ -239,10 +232,8 @@ class ProductServiceCacheTest {
         service.getBySlug("mug");
         service.getBySlug("mug");
 
-        Mockito.verify(productRepository, Mockito.times(2)).findBySlug("mug");
+        verify(productRepository, times(2)).findBySlug("mug");
     }
-
-    // ------------------------------------------------------------------ writes evict the listing
 
     @Test
     @DisplayName("createProduct invalidates the cached listing")
@@ -252,23 +243,23 @@ class ProductServiceCacheTest {
         when(categoryRepository.findById(CATEGORY_A)).thenReturn(Optional.of(category));
         when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        assertListingIsEvictedBy(() -> service.createProduct(request(CATEGORY_A), null));
+        assertListingIsEvictedBy(() -> service.createProduct(request(), null));
     }
 
     @Test
     @DisplayName("updateProduct invalidates the cached listing")
     void updateEvicts() {
         UUID productId = UUID.randomUUID();
-        stubExistingProductAndCategory(productId, CATEGORY_A);
+        stubExistingProductAndCategory(productId);
 
-        assertListingIsEvictedBy(() -> service.updateProduct(productId, request(CATEGORY_A), null));
+        assertListingIsEvictedBy(() -> service.updateProduct(productId, request(), null));
     }
 
     @Test
     @DisplayName("deleteProduct invalidates the cached listing (a deleted product must disappear)")
     void deleteEvicts() {
         UUID productId = UUID.randomUUID();
-        stubExistingProductAndCategory(productId, CATEGORY_A);
+        stubExistingProductAndCategory(productId);
 
         assertListingIsEvictedBy(() -> service.deleteProduct(productId));
     }
@@ -277,7 +268,7 @@ class ProductServiceCacheTest {
     @DisplayName("toggleActive invalidates the cached listing (a deactivated product must disappear)")
     void toggleEvicts() {
         UUID productId = UUID.randomUUID();
-        stubExistingProductAndCategory(productId, CATEGORY_A);
+        stubExistingProductAndCategory(productId);
 
         assertListingIsEvictedBy(() -> service.toggleActive(productId));
     }
@@ -286,7 +277,7 @@ class ProductServiceCacheTest {
     @DisplayName("a write invalidates EVERY cached listing, not only the first page")
     void writeEvictsAllEntries() {
         UUID productId = UUID.randomUUID();
-        stubExistingProductAndCategory(productId, CATEGORY_A);
+        stubExistingProductAndCategory(productId);
         service.getAllProducts(null, PAGE);
         service.getAllProducts(CATEGORY_A, PAGE);
         service.getAllProducts(null, PageRequest.of(3, 5, Sort.by("price")));

@@ -62,7 +62,7 @@ class AuthControllerTest {
                 UUID.randomUUID(), "gero@artelier.com", true, true, T, T);
         return new UserProfileResponse(
                 USER_ID, "Geronimo01", "Geronimo", "Rodriguez",
-                "+57", "3001234567", T, null,
+                "+57", "3001234567", null,
                 UserStatus.ACTIVE, Role.BUYER,
                 List.of(email), T);
     }

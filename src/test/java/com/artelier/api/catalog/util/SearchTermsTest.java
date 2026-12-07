@@ -15,14 +15,9 @@ import org.mockito.InOrder;
 import java.util.Locale;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 /**
  * Specification of {@link SearchTerms}: user input becomes a safe, lowercase, accent-free
@@ -33,6 +28,7 @@ class SearchTermsTest {
 
     private static final String SOURCE = "com.artelier.api.catalog.util.SearchTermsTest#";
 
+    @SuppressWarnings("unused")
     static Stream<Arguments> normalizationCases() {
         return Stream.of(
                 arguments("  artelier  ", "%artelier%"),
@@ -48,6 +44,7 @@ class SearchTermsTest {
         );
     }
 
+    @SuppressWarnings("unused")
     static Stream<Arguments> escapingCases() {
         return Stream.of(
                 arguments("50%", "%50\\%%"),

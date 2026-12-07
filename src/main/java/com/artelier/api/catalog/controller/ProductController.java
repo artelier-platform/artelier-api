@@ -1,9 +1,9 @@
 package com.artelier.api.catalog.controller;
 
-import com.artelier.api.shared.dto.AppResponse;
 import com.artelier.api.catalog.dto.response.ProductResponse;
-import com.artelier.api.shared.dto.swagger.SwaggerResponses;
 import com.artelier.api.catalog.service.ProductService;
+import com.artelier.api.shared.dto.AppResponse;
+import com.artelier.api.shared.dto.swagger.SwaggerResponses;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;

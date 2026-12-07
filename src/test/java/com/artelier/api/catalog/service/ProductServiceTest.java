@@ -24,22 +24,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.*;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
@@ -53,32 +45,17 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertIterableEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 /**
  * Specification of {@link ProductServiceImpl}.
  *
  * <p>These tests describe what the catalog MUST do according to the database schema (V3),
  * the Javadoc of the service contract and the public OpenAPI documentation. They are written
- * for TDD: where the implementation does not yet honour the contract, the test is red on purpose.</p>
+ * for TDD: where the implementation does not yet honor the contract, the test is red on purpose.</p>
  *
  * <p>Repositories, mapper and Cloudinary are mocked. Stubs are lenient on purpose: a test pins
  * the OUTCOME (what is saved, uploaded, deleted, thrown), not the order in which the
@@ -190,16 +167,20 @@ class ProductServiceTest {
         return uploaded;
     }
 
-    static Stream<MultipartFile> invalidImages() {
+    // ------------------------------------------------------------------ sources
+
+    @SuppressWarnings("unused")
+    static Stream<Arguments> invalidImages() {
         return Stream.of(
                 new MockMultipartFile("images", "notes.txt", "text/plain", "hello".getBytes(StandardCharsets.UTF_8)),
                 new MockMultipartFile("images", "empty.png", "image/png", new byte[0]),
                 new MockMultipartFile("images", "fake.png", "image/png", new byte[]{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}),
                 new MockMultipartFile("images", "vector.svg", "image/svg+xml",
                         "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes(StandardCharsets.UTF_8))
-        );
+        ).map(Arguments::arguments);
     }
 
+    @SuppressWarnings("unused")
     static Stream<Arguments> slugCases() {
         return Stream.of(
                 arguments("Handmade Ceramic Mug", "handmade-ceramic-mug"),
@@ -218,6 +199,7 @@ class ProductServiceTest {
         );
     }
 
+    @SuppressWarnings("unused")
     static Stream<Arguments> sanitizationCases() {
         Sort name = Sort.by("name");
         return Stream.of(
@@ -270,8 +252,10 @@ class ProductServiceTest {
     /** Every upload succeeds; the public id is derived from the file name. */
     private void stubUploads() {
         lenient().when(cloudinaryService.upload(any(MultipartFile.class))).thenAnswer(inv -> {
-            String original = ((MultipartFile) inv.getArgument(0)).getOriginalFilename();
-            return uploaded(publicId(original.substring(0, original.lastIndexOf('.'))));
+            MultipartFile f = inv.getArgument(0);
+            String original = f.getOriginalFilename();
+            String base = original == null ? "upload" : original.substring(0, original.lastIndexOf('.'));
+            return uploaded(publicId(base));
         });
     }
 
@@ -302,10 +286,13 @@ class ProductServiceTest {
         return product.getImages().stream().map(ProductImage::getSortOrder).toList();
     }
 
-    private static ArtelierException assertBadRequest(Executable action) {
+    /**
+     * Asserts that the action fails with a 400. Single-invocation wrapper so lambdas
+     * contain only the call under test (S5778).
+     */
+    private static void expectBadRequest(Executable action) {
         ArtelierException exception = assertThrows(ArtelierException.class, action);
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
-        return exception;
     }
 
     private void assertNothingSavedOrUploaded() {
@@ -404,7 +391,8 @@ class ProductServiceTest {
             when(productRepository.findByIsActiveTrue(any(Pageable.class)))
                     .thenThrow(new DataAccessResourceFailureException("db down"));
 
-            assertThrows(DataAccessResourceFailureException.class, () -> service.getAllProducts(null, requested));
+            assertThrows(DataAccessResourceFailureException.class,
+                    () -> service.getAllProducts(null, requested));
         }
 
         @Test
@@ -415,7 +403,8 @@ class ProductServiceTest {
                     .thenReturn(new PageImpl<>(List.of(broken), requested, 6));
             when(productMapper.toResponse(broken)).thenThrow(new IllegalStateException("cannot map"));
 
-            assertThrows(IllegalStateException.class, () -> service.getAllProducts(null, requested));
+            assertThrows(IllegalStateException.class,
+                    () -> service.getAllProducts(null, requested));
         }
     }
 
@@ -488,9 +477,10 @@ class ProductServiceTest {
         void categoryNotFound() {
             UUID categoryId = UUID.randomUUID();
             List<MultipartFile> files = List.of(file("a"));
+            ProductRequest request = request(categoryId, "Mug", null);
 
             CategoryNotFoundException exception = assertThrows(CategoryNotFoundException.class,
-                    () -> service.createProduct(request(categoryId, "Mug", null), files));
+                    () -> service.createProduct(request, files));
 
             assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
             assertEquals(categoryId, exception.getCategoryId());
@@ -578,7 +568,7 @@ class ProductServiceTest {
             Product saved = savedProduct();
             assertEquals(2, saved.getImages().size());
 
-            ProductImage firstImage = saved.getImages().get(0);
+            ProductImage firstImage = saved.getImages().getFirst();
             assertEquals(publicId("first"), firstImage.getCloudinaryId());
             assertEquals("https://res.cloudinary.com/artelier/image/upload/" + publicId("first") + ".png",
                     firstImage.getUrl());
@@ -696,9 +686,9 @@ class ProductServiceTest {
             stubSaveAndMap();
             stubUploads();
             List<MultipartFile> files = List.of(file("a"), file("b"));
+            ProductRequest request = request(categoryId, "Mug", List.of(meta(true, 0), meta(true, 1)));
 
-            assertBadRequest(() -> service.createProduct(
-                    request(categoryId, "Mug", List.of(meta(true, 0), meta(true, 1))), files));
+            expectBadRequest(() -> service.createProduct(request, files));
 
             assertNothingSavedOrUploaded();
         }
@@ -712,8 +702,9 @@ class ProductServiceTest {
             stubSaveAndMap();
             stubUploads();
             List<MultipartFile> files = List.of(file("good"), invalid);
+            ProductRequest request = request(categoryId, "Mug", null);
 
-            assertBadRequest(() -> service.createProduct(request(categoryId, "Mug", null), files));
+            expectBadRequest(() -> service.createProduct(request, files));
 
             assertNothingSavedOrUploaded();
         }
@@ -729,9 +720,11 @@ class ProductServiceTest {
             MultipartFile b = file("b");
             MultipartFile c = file("c");
             stubUploadFailure(b);
+            List<MultipartFile> files = List.of(a, b, c);
+            ProductRequest request = request(categoryId, "Mug", null);
 
             assertThrows(CloudinaryUploadException.class,
-                    () -> service.createProduct(request(categoryId, "Mug", null), List.of(a, b, c)));
+                    () -> service.createProduct(request, files));
 
             verify(cloudinaryService, never()).upload(c);
             verify(cloudinaryService).delete(publicId("a"), IMAGE);
@@ -748,9 +741,10 @@ class ProductServiceTest {
             lenient().when(productRepository.save(any(Product.class)))
                     .thenThrow(new DataAccessResourceFailureException("db down"));
             List<MultipartFile> files = List.of(file("a"), file("b"));
+            ProductRequest request = request(categoryId, "Mug", null);
 
             assertThrows(DataAccessResourceFailureException.class,
-                    () -> service.createProduct(request(categoryId, "Mug", null), files));
+                    () -> service.createProduct(request, files));
 
             verify(cloudinaryService).delete(publicId("a"), IMAGE);
             verify(cloudinaryService).delete(publicId("b"), IMAGE);
@@ -764,9 +758,10 @@ class ProductServiceTest {
             stubCategory(categoryId);
             lenient().when(productRepository.save(any(Product.class)))
                     .thenThrow(new DataAccessResourceFailureException("db down"));
+            ProductRequest request = request(categoryId, "Mug", null);
 
             assertThrows(DataAccessResourceFailureException.class,
-                    () -> service.createProduct(request(categoryId, "Mug", null), null));
+                    () -> service.createProduct(request, null));
 
             verifyNoInteractions(productMapper);
         }
@@ -786,7 +781,7 @@ class ProductServiceTest {
         }
 
         @ParameterizedTest(name = "name [{0}] cannot produce a slug")
-        @ValueSource(strings = {"!!!", "@#$%", "   ", "---", "\u6771\u4eac"})
+        @ValueSource(strings = {"!!!", "@#$%", "   ", "---", "東京"})
         @DisplayName("400 – a name that leaves an empty slug is rejected (slug is NOT NULL and UNIQUE)")
         void nameWithoutSluggableCharactersIsRejected(String name) {
             UUID categoryId = UUID.randomUUID();
@@ -794,8 +789,9 @@ class ProductServiceTest {
             stubSaveAndMap();
             stubUploads();
             List<MultipartFile> files = List.of(file("a"));
+            ProductRequest request = request(categoryId, name, null);
 
-            assertBadRequest(() -> service.createProduct(request(categoryId, name, null), files));
+            expectBadRequest(() -> service.createProduct(request, files));
 
             assertNothingSavedOrUploaded();
         }
@@ -813,7 +809,10 @@ class ProductServiceTest {
         void manyCollisions() {
             Set<String> taken = Set.of("mug", "mug-1", "mug-2", "mug-3", "mug-4");
             lenient().when(productRepository.existsBySlug(anyString()))
-                    .thenAnswer(inv -> taken.contains(inv.<String>getArgument(0)));
+                    .thenAnswer(inv -> {
+                        String slug = inv.getArgument(0);
+                        return taken.contains(slug);
+                    });
 
             assertEquals("mug-5", createAndCapture("Mug").getSlug());
         }
@@ -843,8 +842,9 @@ class ProductServiceTest {
         @DisplayName("400 on create – combinations the database would reject must never reach it")
         void invalidCombinationOnCreate(StockType type, Integer quantity) {
             List<MultipartFile> files = List.of(file("a"));
+            ProductRequest request = request(categoryId, "Mug", type, quantity);
 
-            assertBadRequest(() -> service.createProduct(request(categoryId, "Mug", type, quantity), files));
+            expectBadRequest(() -> service.createProduct(request, files));
 
             assertNothingSavedOrUploaded();
         }
@@ -854,8 +854,9 @@ class ProductServiceTest {
         @DisplayName("400 on update – same rule, and the stored product is left untouched")
         void invalidCombinationOnUpdate(StockType type, Integer quantity) {
             List<MultipartFile> files = List.of(file("a"));
+            ProductRequest request = request(categoryId, "New", type, quantity);
 
-            assertBadRequest(() -> service.updateProduct(productId, request(categoryId, "New", type, quantity), files));
+            expectBadRequest(() -> service.updateProduct(productId, request, files));
 
             assertNothingSavedOrUploaded();
             assertEquals("Old name", existing.getName());
@@ -880,7 +881,9 @@ class ProductServiceTest {
         @Test
         @DisplayName("400 – MADE_TO_ORDER with a quantity (the DB requires NULL for it)")
         void madeToOrderWithQuantityIsRejected() {
-            assertBadRequest(() -> service.createProduct(request(categoryId, "Mug", StockType.MADE_TO_ORDER, 5), null));
+            ProductRequest request = request(categoryId, "Mug", StockType.MADE_TO_ORDER, 5);
+
+            expectBadRequest(() -> service.createProduct(request, null));
 
             assertNothingSavedOrUploaded();
         }
@@ -910,9 +913,11 @@ class ProductServiceTest {
             UUID unknown = UUID.randomUUID();
             when(productRepository.findById(unknown)).thenReturn(Optional.empty());
             stubCategory(categoryId);
+            ProductRequest request = request(categoryId, "New", null);
+            List<MultipartFile> files = List.of(file("a"));
 
             ProductNotFoundException exception = assertThrows(ProductNotFoundException.class,
-                    () -> service.updateProduct(unknown, request(categoryId, "New", null), List.of(file("a"))));
+                    () -> service.updateProduct(unknown, request, files));
 
             assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
             assertEquals(unknown, exception.getProductId());
@@ -923,9 +928,10 @@ class ProductServiceTest {
         @DisplayName("404 – unknown category: CategoryNotFoundException, product untouched, nothing saved or uploaded")
         void categoryNotFound() {
             List<MultipartFile> files = List.of(file("new"));
+            ProductRequest request = request(categoryId, "New name", null);
 
             CategoryNotFoundException exception = assertThrows(CategoryNotFoundException.class,
-                    () -> service.updateProduct(productId, request(categoryId, "New name", null), files));
+                    () -> service.updateProduct(productId, request, files));
 
             assertEquals(categoryId, exception.getCategoryId());
             assertEquals("Old name", existing.getName());
@@ -983,56 +989,40 @@ class ProductServiceTest {
         void withoutFilesKeepsImages(List<MultipartFile> files) {
             stubCategory(categoryId);
             stubSaveAndMap();
+            ProductRequest request = request(categoryId, "Mug", List.of(meta(true, 9)));
 
-            service.updateProduct(productId, request(categoryId, "Mug", List.of(meta(true, 9))), files);
+            service.updateProduct(productId, request, files);
 
             assertEquals(2, existing.getImages().size());
             verifyNoInteractions(cloudinaryService);
         }
 
-        @Test
-        @DisplayName("updating with the SAME name keeps the slug (a product does not collide with itself)")
-        void sameNameKeepsSlug() {
+        @ParameterizedTest(name = "name \"{0}\" with slug [{1}] taken -> \"{2}\"")
+        @CsvSource({
+                "Old name,   old-name, old-name",
+                "OLD NAME!!, old-name, old-name",
+                "Taken,      taken,    taken-1"
+        })
+        @DisplayName("slug on update: same name or spelling keeps it, a collision with ANOTHER product appends a suffix")
+        void slugOnUpdate(String name, String takenSlug, String expectedSlug) {
             stubCategory(categoryId);
             stubSaveAndMap();
-            lenient().when(productRepository.existsBySlug("old-name")).thenReturn(true);
+            lenient().when(productRepository.existsBySlug(takenSlug)).thenReturn(true);
+            ProductRequest request = request(categoryId, name, null);
 
-            service.updateProduct(productId, request(categoryId, "Old name", null), null);
+            service.updateProduct(productId, request, null);
 
-            assertEquals("old-name", existing.getSlug());
-        }
-
-        @Test
-        @DisplayName("a different spelling that yields the same slug keeps the slug")
-        void differentSpellingSameSlug() {
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            lenient().when(productRepository.existsBySlug("old-name")).thenReturn(true);
-
-            service.updateProduct(productId, request(categoryId, "OLD NAME!!", null), null);
-
-            assertEquals("old-name", existing.getSlug());
-        }
-
-        @Test
-        @DisplayName("renaming to a name whose slug belongs to ANOTHER product appends a suffix")
-        void renameCollidesWithAnotherProduct() {
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            lenient().when(productRepository.existsBySlug("taken")).thenReturn(true);
-
-            service.updateProduct(productId, request(categoryId, "Taken", null), null);
-
-            assertEquals("taken-1", existing.getSlug());
+            assertEquals(expectedSlug, existing.getSlug());
         }
 
         @Test
         @DisplayName("400 – a name without sluggable characters is rejected and the product stays untouched")
-        void unsluggableName() {
+        void nameThatCannotProduceSlug() {
             stubCategory(categoryId);
             stubSaveAndMap();
+            ProductRequest request = request(categoryId, "!!!", null);
 
-            assertBadRequest(() -> service.updateProduct(productId, request(categoryId, "!!!", null), null));
+            expectBadRequest(() -> service.updateProduct(productId, request, null));
 
             assertEquals("Old name", existing.getName());
             assertEquals("old-name", existing.getSlug());
@@ -1045,12 +1035,13 @@ class ProductServiceTest {
             stubCategory(categoryId);
             stubSaveAndMap();
             stubUploads();
+            ProductRequest request = request(categoryId, "Old name", List.of(meta(true, 2)));
+            List<MultipartFile> files = List.of(file("new"));
 
-            service.updateProduct(productId, request(categoryId, "Old name", List.of(meta(true, 2))),
-                    List.of(file("new")));
+            service.updateProduct(productId, request, files);
 
             assertEquals(1, existing.getImages().size());
-            ProductImage image = existing.getImages().get(0);
+            ProductImage image = existing.getImages().getFirst();
             assertEquals(publicId("new"), image.getCloudinaryId());
             assertTrue(image.getIsPrimary());
             assertEquals(2, image.getSortOrder());
@@ -1070,8 +1061,9 @@ class ProductServiceTest {
             stubCategory(categoryId);
             stubSaveAndMap();
             stubUploads();
+            ProductRequest request = request(categoryId, "Mug", null);
 
-            service.updateProduct(productId, request(categoryId, "Mug", null), List.of(file("a"), file("b")));
+            service.updateProduct(productId, request, List.of(file("a"), file("b")));
 
             assertEquals(List.of(true, false), primaries(existing));
             assertEquals(List.of(0, 1), sortOrders(existing));
@@ -1084,9 +1076,9 @@ class ProductServiceTest {
             stubSaveAndMap();
             stubUploads();
             List<MultipartFile> files = List.of(file("a"), file("b"));
+            ProductRequest request = request(categoryId, "Mug", List.of(meta(true, 0), meta(true, 1)));
 
-            assertBadRequest(() -> service.updateProduct(productId,
-                    request(categoryId, "Mug", List.of(meta(true, 0), meta(true, 1))), files));
+            expectBadRequest(() -> service.updateProduct(productId, request, files));
 
             assertNothingSavedOrUploaded();
             assertEquals(2, existing.getImages().size());
@@ -1100,8 +1092,9 @@ class ProductServiceTest {
             stubSaveAndMap();
             stubUploads();
             List<MultipartFile> files = List.of(file("good"), invalid);
+            ProductRequest request = request(categoryId, "Mug", null);
 
-            assertBadRequest(() -> service.updateProduct(productId, request(categoryId, "Mug", null), files));
+            expectBadRequest(() -> service.updateProduct(productId, request, files));
 
             assertNothingSavedOrUploaded();
         }
@@ -1115,9 +1108,11 @@ class ProductServiceTest {
             MultipartFile a = file("a");
             MultipartFile b = file("b");
             stubUploadFailure(b);
+            ProductRequest request = request(categoryId, "Mug", null);
+            List<MultipartFile> files = List.of(a, b);
 
             assertThrows(CloudinaryUploadException.class,
-                    () -> service.updateProduct(productId, request(categoryId, "Mug", null), List.of(a, b)));
+                    () -> service.updateProduct(productId, request, files));
 
             verify(cloudinaryService).delete(publicId("a"), IMAGE);
             verify(cloudinaryService, never()).delete(eq(publicId("old-1")), anyString());
@@ -1132,9 +1127,11 @@ class ProductServiceTest {
             stubCategory(categoryId);
             stubUploads();
             lenient().when(productRepository.save(existing)).thenThrow(new OptimisticLockingFailureException("stale"));
+            ProductRequest request = request(categoryId, "Mug", null);
+            List<MultipartFile> files = List.of(file("new"));
 
             assertThrows(OptimisticLockingFailureException.class,
-                    () -> service.updateProduct(productId, request(categoryId, "Mug", null), List.of(file("new"))));
+                    () -> service.updateProduct(productId, request, files));
 
             verify(cloudinaryService).delete(publicId("new"), IMAGE);
             verify(cloudinaryService, never()).delete(eq(publicId("old-1")), anyString());
@@ -1147,9 +1144,10 @@ class ProductServiceTest {
         void saveFailureWithoutImages() {
             stubCategory(categoryId);
             lenient().when(productRepository.save(existing)).thenThrow(new OptimisticLockingFailureException("stale"));
+            ProductRequest request = request(categoryId, "Mug", null);
 
             assertThrows(OptimisticLockingFailureException.class,
-                    () -> service.updateProduct(productId, request(categoryId, "Mug", null), null));
+                    () -> service.updateProduct(productId, request, null));
 
             verifyNoInteractions(productMapper, cloudinaryService);
         }

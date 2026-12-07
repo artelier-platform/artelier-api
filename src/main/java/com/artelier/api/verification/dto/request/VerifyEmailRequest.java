@@ -29,6 +29,7 @@ import org.jspecify.annotations.NonNull;
  * @param token valid email verification token
  */
 
+@SuppressWarnings("unused")
 @Schema(description = "Request used to verify an email address")
 public record VerifyEmailRequest(
 

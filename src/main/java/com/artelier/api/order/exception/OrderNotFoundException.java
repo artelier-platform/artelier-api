@@ -35,29 +35,16 @@ public class OrderNotFoundException extends ArtelierException {
      * @return a new {@code OrderNotFoundException} with HTTP 404
      */
     public static OrderNotFoundException byId(UUID orderId) {
-        return new OrderNotFoundException(orderId, null);
-    }
-
-    /**
-     * Creates an {@code OrderNotFoundException} for a missing order identifier,
-     * chaining an underlying cause.
-     *
-     * @param orderId the order identifier that was not found; must not be {@code null}
-     * @param cause   the underlying cause; may be {@code null}
-     * @return a new {@code OrderNotFoundException} with HTTP 404
-     */
-    public static OrderNotFoundException byId(UUID orderId, Throwable cause) {
-        return new OrderNotFoundException(orderId, cause);
+        return new OrderNotFoundException(orderId);
     }
 
     /**
      * Creates a new {@code OrderNotFoundException} for a missing order.
      *
      * @param orderId the order identifier that was not found; must not be {@code null}
-     * @param cause   the underlying cause; may be {@code null}
      */
-    private OrderNotFoundException(UUID orderId, Throwable cause) {
-        super("Order not found: " + orderId, HttpStatus.NOT_FOUND, cause);
+    private OrderNotFoundException(UUID orderId) {
+        super("Order not found: " + orderId, HttpStatus.NOT_FOUND, null);
         this.orderId = orderId;
     }
 }

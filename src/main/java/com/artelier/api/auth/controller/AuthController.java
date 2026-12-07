@@ -3,15 +3,18 @@ package com.artelier.api.auth.controller;
 import com.artelier.api.auth.dto.request.LoginRequest;
 import com.artelier.api.auth.dto.request.RefreshTokenRequest;
 import com.artelier.api.auth.dto.request.RegisterRequest;
-import com.artelier.api.shared.dto.AppResponse;
 import com.artelier.api.auth.dto.response.AuthResponse;
 import com.artelier.api.auth.service.AuthService;
+import com.artelier.api.shared.dto.AppResponse;
 import com.artelier.api.user.dto.response.UserProfileResponse;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @AllArgsConstructor
 @RestController

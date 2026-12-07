@@ -41,6 +41,7 @@ import java.util.UUID;
  * @param comment     optional review comment (maximum 2000 characters); may be
  *                    {@code null}
  */
+@SuppressWarnings("unused")
 @Schema(description = "Request used to create a product review")
 public record ReviewRequest(
 

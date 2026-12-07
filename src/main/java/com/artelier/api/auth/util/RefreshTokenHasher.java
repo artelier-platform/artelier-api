@@ -14,7 +14,7 @@ import java.nio.charset.StandardCharsets;
 public class RefreshTokenHasher {
 
     /**
-     * Generates a SHA-256 hash from a raw refresh token.
+     * Generates an SHA-256 hash from a raw refresh token.
      *
      * @param rawToken the original refresh token
      * @return the hexadecimal representation of the token's SHA-256 hash

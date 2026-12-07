@@ -14,7 +14,7 @@ import lombok.Data;
 /**
  * Request payload used to create a transaction on Wompi.
  *
- * <p>Only the fields that must be sent to Wompi are modelled. Optional fields
+ * <p>Only the fields that must be sent to Wompi are modeled. Optional fields
  * ({@code acceptPersonalAuth}, {@code customerData}, {@code redirectUrl},
  * {@code ip}) are omitted from the JSON when {@code null} thanks to
  * {@link JsonInclude.Include#NON_NULL}.</p>
@@ -109,7 +109,7 @@ public class WompiTransactionRequest {
 
     @Schema(
             description = "IP address of the device used to create the transaction.",
-            example = "190.25.10.15"
+            example = "203.0.113.42" // NO SONAR java:S1313 - RFC 5737 documentation example
     )
     private String ip;
 

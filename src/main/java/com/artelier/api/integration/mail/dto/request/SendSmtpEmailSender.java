@@ -12,6 +12,7 @@ import lombok.Builder;
  * @param email Email of the sender from which the emails will be sent. Mandatory if sender ID is not passed (optional).
  * @param id    ID of the sender from which the emails will be sent. Used for dedicated IP pools. Mandatory if email is not passed (optional).
  */
+@SuppressWarnings("ALL")
 @Builder
 public record SendSmtpEmailSender(
 

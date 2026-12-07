@@ -24,13 +24,6 @@ import org.springframework.http.HttpStatus;
  */
 @Getter
 public class InvalidPaginationException extends ArtelierException {
-
-    /**
-     * Default human-readable message used when no pagination values are provided.
-     */
-    private static final String DEFAULT_MESSAGE =
-            "Page index must be >= 0 and size must be > 0";
-
     /**
      * The requested page index, when provided; {@code null} otherwise.
      */
@@ -41,15 +34,6 @@ public class InvalidPaginationException extends ArtelierException {
      */
     private final Integer size;
 
-    /**
-     * Creates an {@code InvalidPaginationException} with the default message
-     * and HTTP status {@link HttpStatus#BAD_REQUEST}.
-     *
-     * @return a new {@code InvalidPaginationException} with HTTP 400
-     */
-    public static InvalidPaginationException invalid() {
-        return new InvalidPaginationException(DEFAULT_MESSAGE, null, null);
-    }
 
     /**
      * Creates an {@code InvalidPaginationException} including the offending
@@ -66,17 +50,6 @@ public class InvalidPaginationException extends ArtelierException {
                 size
         );
         return new InvalidPaginationException(message, page, size);
-    }
-
-    /**
-     * Creates an {@code InvalidPaginationException} with a custom message
-     * and HTTP status {@link HttpStatus#BAD_REQUEST}.
-     *
-     * @param message the detail message explaining the reason for the exception
-     * @return a new {@code InvalidPaginationException} with HTTP 400
-     */
-    public static InvalidPaginationException withMessage(String message) {
-        return new InvalidPaginationException(message, null, null);
     }
 
     /**

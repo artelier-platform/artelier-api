@@ -45,21 +45,7 @@ public class BannerItemNotFoundException extends ArtelierException {
      * @return a new {@code BannerItemNotFoundException} with HTTP 404
      */
     public static BannerItemNotFoundException of(UUID bannerId, UUID itemId) {
-        return new BannerItemNotFoundException(bannerId, itemId, null);
-    }
-
-    /**
-     * Creates a {@code BannerItemNotFoundException} for a missing banner item
-     * within the specified banner, chaining an underlying cause.
-     *
-     * @param bannerId the owning banner identifier; must not be {@code null}
-     * @param itemId   the item identifier that did not match any record;
-     *                 must not be {@code null}
-     * @param cause    the underlying cause; may be {@code null}
-     * @return a new {@code BannerItemNotFoundException} with HTTP 404
-     */
-    public static BannerItemNotFoundException of(UUID bannerId, UUID itemId, Throwable cause) {
-        return new BannerItemNotFoundException(bannerId, itemId, cause);
+        return new BannerItemNotFoundException(bannerId, itemId);
     }
 
     /**
@@ -68,13 +54,12 @@ public class BannerItemNotFoundException extends ArtelierException {
      * @param bannerId the owning banner identifier; must not be {@code null}
      * @param itemId   the item identifier that did not match any record;
      *                 must not be {@code null}
-     * @param cause    the underlying cause; may be {@code null}
      */
-    private BannerItemNotFoundException(UUID bannerId, UUID itemId, Throwable cause) {
+    private BannerItemNotFoundException(UUID bannerId, UUID itemId) {
         super(
                 "Banner item not found: " + itemId + " in banner " + bannerId,
                 HttpStatus.NOT_FOUND,
-                cause
+                null
         );
         this.bannerId = bannerId;
         this.itemId = itemId;

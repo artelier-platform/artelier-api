@@ -12,6 +12,7 @@ import lombok.Builder;
  * @param email Email address to reply to (required).
  * @param name  Name in reply to. Maximum allowed characters are 70 (optional).
  */
+@SuppressWarnings("ALL")
 @Builder
 public record SendSmtpEmailReplyTo(
 

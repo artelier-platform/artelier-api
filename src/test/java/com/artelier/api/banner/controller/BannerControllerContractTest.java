@@ -1,11 +1,11 @@
 package com.artelier.api.banner.controller;
 
-import com.artelier.api.config.JacksonTestConfig;
-import com.artelier.api.config.WithSecurity;
 import com.artelier.api.banner.dto.response.BannerResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
-import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.banner.service.BannerService;
+import com.artelier.api.config.JacksonTestConfig;
+import com.artelier.api.config.WithSecurity;
+import com.artelier.api.shared.exception.ArtelierException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,14 +21,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
  * HTTP contract of the public {@code GET /banners} endpoint: full payload mapping, ordering,

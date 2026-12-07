@@ -1,8 +1,8 @@
 package com.artelier.api.auth.service;
 
+import com.artelier.api.auth.enums.SessionRevocationReason;
 import com.artelier.api.auth.model.IssuedSession;
 import com.artelier.api.user.entity.User;
-import com.artelier.api.auth.enums.SessionRevocationReason;
 
 import java.util.UUID;
 

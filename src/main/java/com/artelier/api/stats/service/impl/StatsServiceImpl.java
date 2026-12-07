@@ -1,16 +1,18 @@
 package com.artelier.api.stats.service.impl;
 
+import com.artelier.api.catalog.repository.ProductRepository;
 import com.artelier.api.order.dto.projection.TopProductProjection;
-import com.artelier.api.stats.dto.response.StatsResponse;
 import com.artelier.api.order.enums.OrderStatus;
 import com.artelier.api.order.repository.OrderItemRepository;
 import com.artelier.api.order.repository.OrderRepository;
-import com.artelier.api.catalog.repository.ProductRepository;
+import com.artelier.api.stats.dto.response.StatsResponse;
 import com.artelier.api.stats.service.StatsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.ZoneId;
+
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -73,7 +75,7 @@ public class StatsServiceImpl implements StatsService {
      * pending orders, active products, and the top-selling product.
      *
      * <p>The reference instant is the first day of the current UTC month at
-     * midnight UTC, computed via {@link YearMonth#now(ZoneOffset)} so that the
+     * midnight UTC, computed via {@link YearMonth#now(ZoneId)} so that the
      * boundary is stable regardless of the JVM's default time zone. All four
      * queries execute within a single read-only transaction, so the response is
      * internally consistent (e.g. {@code pendingOrders} and

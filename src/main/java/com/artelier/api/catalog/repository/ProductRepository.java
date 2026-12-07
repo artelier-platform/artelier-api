@@ -18,6 +18,7 @@ import java.util.UUID;
  *
  * @see Product
  */
+@SuppressWarnings("unused")
 @Repository
 public interface ProductRepository extends JpaRepository<Product, UUID> {
 

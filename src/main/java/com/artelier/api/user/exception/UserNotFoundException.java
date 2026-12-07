@@ -41,19 +41,7 @@ public class UserNotFoundException extends ArtelierException {
      * @return a new {@code UserNotFoundException} with HTTP 404
      */
     public static UserNotFoundException of(UUID userId) {
-        return new UserNotFoundException(userId, null);
-    }
-
-    /**
-     * Creates a {@code UserNotFoundException} for the specified user
-     * identifier, chaining an underlying cause.
-     *
-     * @param userId the missing user identifier; must not be {@code null}
-     * @param cause  the underlying cause; may be {@code null}
-     * @return a new {@code UserNotFoundException} with HTTP 404
-     */
-    public static UserNotFoundException of(UUID userId, Throwable cause) {
-        return new UserNotFoundException(userId, cause);
+        return new UserNotFoundException(userId);
     }
 
     /**
@@ -65,13 +53,12 @@ public class UserNotFoundException extends ArtelierException {
      * responses.</p>
      *
      * @param userId the missing user identifier; must not be {@code null}
-     * @param cause  the underlying cause; may be {@code null}
      */
-    private UserNotFoundException(UUID userId, Throwable cause) {
+    private UserNotFoundException(UUID userId) {
         super(
                 "User with ID " + userId + " not found",
                 HttpStatus.NOT_FOUND,
-                cause);
+                null);
         this.userId = userId;
     }
 }

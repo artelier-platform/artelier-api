@@ -141,7 +141,7 @@ public class UserEmail {
      *
      * <p>Non-{@code null} exactly when {@link #isVerified} is {@code true}. Set by
      * the verification flow in the same transaction as the flag; never updated
-     * afterwards.</p>
+     * afterward.</p>
      */
     private Instant verifiedAt;
 
@@ -149,7 +149,7 @@ public class UserEmail {
      * Timestamp indicating when the email record was created.
      *
      * <p>Populated automatically by {@link #onCreate()} on persist and never
-     * updated afterwards (see {@code updatable = false}).</p>
+     * updated afterward (see {@code updatable = false}).</p>
      */
     @Column(nullable = false, updatable = false)
     private Instant createdAt;

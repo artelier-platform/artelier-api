@@ -61,8 +61,7 @@ public class AccountVerificationServiceImpl
 
     /**
      * Activates the user identified by {@code userId} if, and only if, they are
-     * currently pending verification, have at least one verified email and have a
-     * verified phone.
+     * currently pending verification and have at least one verified email.
      *
      * <p>The method is idempotent: invoking it on an already-active user, or on
      * a pending user without any verified email, leaves the persisted state
@@ -96,10 +95,7 @@ public class AccountVerificationServiceImpl
                         .stream()
                         .anyMatch(UserEmail::isVerified);
 
-        boolean hasVerifiedPhone = user.getPhoneVerifiedAt() != null;
-
         if (hasVerifiedEmail
-                && hasVerifiedPhone
                 && user.getStatus() == UserStatus.PENDING_VERIFICATION) {
 
             user.setStatus(UserStatus.ACTIVE);

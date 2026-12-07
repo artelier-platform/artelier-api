@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Validation contract of the banner request DTOs, checked with a plain Bean Validation
  * {@link Validator} (no Spring context, no HTTP).
  *
- * <p>The rules come from the DTO javadoc, from the V7 migration (column sizes, background CHECK)
+ * <p>The rules come from the DTO Javadoc, from the V7 migration (column sizes, background CHECK)
  * and from the approved decisions: D2-A (only https URLs for assets; https or root-relative
  * paths for the button). Item rules are exercised against BOTH {@link ItemBannerRequest} and
  * {@link ItemBannerUpdateRequest} so the two can never drift apart.</p>
@@ -67,7 +67,7 @@ class BannerRequestValidationTest {
 
     enum Variant { CREATE, UPDATE }
 
-    /** Mutable draft of an item payload that can be built as a create or an update request. */
+    /** Mutable draft of an item payload that can be built as a creation or an update request. */
     private static final class Draft {
         int sortOrder = 1;
         String title = "Summer";
@@ -117,7 +117,7 @@ class BannerRequestValidationTest {
         return "x".repeat(length);
     }
 
-    /** An https URL of exactly {@code length} characters. */
+    /** A https URL of exactly {@code length} characters. */
     private static String httpsUrlOfLength(int length) {
         String prefix = "https://res.cloudinary.com/";
         return prefix + "a".repeat(length - prefix.length());
@@ -476,17 +476,26 @@ class BannerRequestValidationTest {
     @MethodSource("unsafeAssetUrls")
     @DisplayName("backgroundImageUrl must be an absolute https URL")
     void rejectsUnsafeBackgroundImageUrl(Variant variant, String url) {
-        assertViolatesOn(draft().with(d -> {
-            d.backgroundImageUrl = url;
-            d.model3dUrl = MODEL_URL; // keep the background rule satisfied
-        }).build(variant), "backgroundImageUrl");
+        assertViolatesOn(
+                draft().with(d -> {
+                    d.backgroundImageUrl = url;
+                    d.model3dUrl = MODEL_URL;
+                }).build(variant),
+                "backgroundImageUrl"
+        );
     }
 
     @ParameterizedTest
     @MethodSource("unsafeAssetUrls")
     @DisplayName("model3dUrl must be an absolute https URL")
     void rejectsUnsafeModelUrl(Variant variant, String url) {
-        assertViolatesOn(draft().with(d -> d.model3dUrl = url).build(variant), "model3dUrl");
+        assertViolatesOn(
+                draft().with(d -> {
+                    d.backgroundImageUrl = IMAGE_URL;
+                    d.model3dUrl = url;
+                }).build(variant),
+                "model3dUrl"
+        );
     }
 
     @ParameterizedTest

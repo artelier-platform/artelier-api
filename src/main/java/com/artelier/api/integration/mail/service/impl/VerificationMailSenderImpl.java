@@ -62,8 +62,6 @@ public class VerificationMailSenderImpl implements VerificationMailSender {
      * Detail message used when wrapping a {@link FeignException} into an
      * {@link EmailDeliveryException}.
      */
-    private static final String DELIVERY_ERROR_MESSAGE =
-            "The verification email could not be sent.";
 
     private final BrevoService brevoService;
     private final UserEmailRepository userEmailRepository;
@@ -131,7 +129,7 @@ public class VerificationMailSenderImpl implements VerificationMailSender {
             return brevoService.sendTransacEmail(sendSmtpEmail);
 
         } catch (FeignException e) {
-            throw EmailDeliveryException.of(DELIVERY_ERROR_MESSAGE, e);
+            throw EmailDeliveryException.of(e);
         }
     }
 

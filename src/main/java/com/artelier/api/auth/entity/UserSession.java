@@ -1,15 +1,15 @@
 package com.artelier.api.auth.entity;
 
 import com.artelier.api.auth.enums.SessionRevocationReason;
+import com.artelier.api.user.entity.User;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.UUID;
-import com.artelier.api.user.entity.User;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 /**
  * Persistent entity representing an active or historical user authentication session.
@@ -51,14 +51,14 @@ public class UserSession {
      * Cryptographic hash of the current active refresh token.
      */
     @NotBlank
-    @Column(nullable = false, unique = true, length = 255)
+    @Column(nullable = false, unique = true)
     private String refreshTokenHash;
 
     /**
      * Cryptographic hash of the previously consumed refresh token,
      * retained temporarily for reuse detection and security auditing.
      */
-    @Column(unique = true, length = 255)
+    @Column(unique = true)
     private String previousRefreshTokenHash;
 
     /**

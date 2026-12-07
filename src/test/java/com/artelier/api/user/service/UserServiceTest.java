@@ -18,6 +18,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -35,24 +36,19 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 /**
  * Contract tests for {@link UserService}.
  *
- * <p>They assert observable behaviour (state of the entity, what the caller
+ * <p>They assert observable behavior (state of the entity, what the caller
  * receives, what must NOT happen), not how the implementation gets there.
  * Lenient stubs on purpose: the order of internal checks is the implementer's
  * call.</p>
@@ -71,25 +67,20 @@ class UserServiceTest {
 
     @InjectMocks private UserServiceImpl userService;
 
-    // =========================================================
-    // Fixtures
-    // =========================================================
-
     private static final String BASE_FIRST = "Geronimo";
     private static final String BASE_LAST = "Rodriguez";
     private static final String BASE_URL = "https://img.test/old.jpg";
-    private static final Instant PHONE_VERIFIED_AT = Instant.parse("2026-11-05T18:30:00Z");
+    private static final String USERNAME = "geronimo";
 
     private static User userWithStatus(UserStatus status) {
         return User.builder()
                 .id(UUID.randomUUID())
-                .username("geronimo")
+                .username(USERNAME)
                 .passwordHash("hash")
                 .firstName(BASE_FIRST)
                 .lastName(BASE_LAST)
                 .phoneCountryCode("+57")
                 .phoneNumber("3001234567")
-                .phoneVerifiedAt(PHONE_VERIFIED_AT)
                 .profileImageUrl(BASE_URL)
                 .role(Role.BUYER)
                 .status(status)
@@ -100,7 +91,7 @@ class UserServiceTest {
     private static UserProfileResponse profileOf(User u) {
         return new UserProfileResponse(
                 u.getId(), u.getUsername(), u.getFirstName(), u.getLastName(),
-                u.getPhoneCountryCode(), u.getPhoneNumber(), u.getPhoneVerifiedAt(),
+                u.getPhoneCountryCode(), u.getPhoneNumber(),
                 u.getProfileImageUrl(), u.getStatus(), u.getRole(), List.of(), u.getCreatedAt());
     }
 
@@ -128,6 +119,11 @@ class UserServiceTest {
         return ex;
     }
 
+    /** Single-invocation wrapper so lambdas only contain the call under test (S5778). */
+    private static void expectThrown(Class<? extends Throwable> type, Executable executable) {
+        assertThatThrownBy(executable::execute).isInstanceOf(type);
+    }
+
     static Stream<Arguments> partialUpdates() {
         return Stream.of(
                 Arguments.of("only firstName",
@@ -144,10 +140,6 @@ class UserServiceTest {
                         BASE_FIRST, BASE_LAST, BASE_URL)
         );
     }
-
-    // =========================================================
-    // getProfile
-    // =========================================================
 
     @Nested
     @DisplayName("getProfile")
@@ -176,9 +168,9 @@ class UserServiceTest {
         @DisplayName("404 – unknown user, and the mapper is never called")
         void notFound() {
             UUID id = givenNoUser();
+            Executable call = () -> userService.getProfile(id);
 
-            UserNotFoundException ex = thrown(UserNotFoundException.class,
-                    HttpStatus.NOT_FOUND, () -> userService.getProfile(id));
+            UserNotFoundException ex = thrown(UserNotFoundException.class, HttpStatus.NOT_FOUND, call::execute);
 
             assertThat(ex.getUserId()).isEqualTo(id);
             verifyNoInteractions(userMapper);
@@ -187,17 +179,13 @@ class UserServiceTest {
         @Test
         @DisplayName("null userId is a caller error, not a lookup")
         void nullId() {
-            assertThatThrownBy(() -> userService.getProfile(null))
-                    .isInstanceOf(NullArgumentException.class) // ← era IllegalArgumentException
-                    .isInstanceOf(IllegalArgumentException.class);
+            Executable call = () -> userService.getProfile(null);
+
+            expectThrown(NullArgumentException.class, call);
 
             verifyNoInteractions(userRepository, userMapper);
         }
     }
-
-    // =========================================================
-    // updateProfile
-    // =========================================================
 
     @Nested
     @DisplayName("updateProfile")
@@ -214,7 +202,6 @@ class UserServiceTest {
             assertThat(user.getFirstName()).isEqualTo("Nuevo");
             assertThat(user.getLastName()).isEqualTo("Apellido");
             assertThat(user.getProfileImageUrl()).isEqualTo("https://img.test/p.jpg");
-            // The mapper must run AFTER the mutation, not before.
             assertThat(result.firstName()).isEqualTo("Nuevo");
             assertThat(result.lastName()).isEqualTo("Apellido");
             assertThat(result.profileImageUrl()).isEqualTo("https://img.test/p.jpg");
@@ -246,13 +233,12 @@ class UserServiceTest {
             userService.updateProfile(user.getId(),
                     new UpdateUserProfileRequest("Nuevo", "Apellido", "https://img.test/p.jpg"));
 
-            assertThat(user.getUsername()).isEqualTo("geronimo");
+            assertThat(user.getUsername()).isEqualTo(USERNAME);
             assertThat(user.getRole()).isEqualTo(Role.BUYER);
             assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
             assertThat(user.getPasswordHash()).isEqualTo("hash");
             assertThat(user.getPhoneCountryCode()).isEqualTo("+57");
             assertThat(user.getPhoneNumber()).isEqualTo("3001234567");
-            assertThat(user.getPhoneVerifiedAt()).isEqualTo(PHONE_VERIFIED_AT);
             assertThat(user.getEmails()).isSameAs(emailsBefore).isEmpty();
         }
 
@@ -272,11 +258,11 @@ class UserServiceTest {
         @DisplayName("403 – suspended account: nothing changes and nothing is mapped")
         void suspendedAccountIsRejected() {
             User user = givenUser(UserStatus.SUSPENDED);
+            UpdateUserProfileRequest request = new UpdateUserProfileRequest(
+                    "Nuevo", "Apellido", "https://img.test/p.jpg");
+            Executable call = () -> userService.updateProfile(user.getId(), request);
 
-            // El servicio lanza UserSuspendedException (subclase de ArtelierException → 403).
-            UserSuspendedException ex = thrown(UserSuspendedException.class, HttpStatus.FORBIDDEN, () ->
-                    userService.updateProfile(user.getId(),
-                            new UpdateUserProfileRequest("Nuevo", "Apellido", "https://img.test/p.jpg")));
+            UserSuspendedException ex = thrown(UserSuspendedException.class, HttpStatus.FORBIDDEN, call::execute);
 
             assertThat(ex.getUserId()).isEqualTo(user.getId());
             assertThat(user.getFirstName()).isEqualTo(BASE_FIRST);
@@ -290,9 +276,10 @@ class UserServiceTest {
         @DisplayName("404 – unknown user")
         void notFound() {
             UUID id = givenNoUser();
+            UpdateUserProfileRequest request = new UpdateUserProfileRequest("Nuevo", null, null);
+            Executable call = () -> userService.updateProfile(id, request);
 
-            UserNotFoundException ex = thrown(UserNotFoundException.class, HttpStatus.NOT_FOUND, () ->
-                    userService.updateProfile(id, new UpdateUserProfileRequest("Nuevo", null, null)));
+            UserNotFoundException ex = thrown(UserNotFoundException.class, HttpStatus.NOT_FOUND, call::execute);
 
             assertThat(ex.getUserId()).isEqualTo(id);
             verifyNoInteractions(userMapper);
@@ -302,25 +289,20 @@ class UserServiceTest {
         @DisplayName("null userId or null request are caller errors")
         void nullArguments() {
             User user = givenUser(UserStatus.ACTIVE);
+            UpdateUserProfileRequest request = new UpdateUserProfileRequest("Nuevo", null, null);
+            UUID userId = user.getId();
 
-            assertThatThrownBy(() -> userService.updateProfile(null,
-                    new UpdateUserProfileRequest("Nuevo", null, null)))
-                    .isInstanceOf(NullArgumentException.class)     // ← añadido
-                    .isInstanceOf(IllegalArgumentException.class); // ← se mantiene
-            assertThatThrownBy(() -> userService.updateProfile(user.getId(), null))
-                    .isInstanceOf(NullArgumentException.class)     // ← añadido
-                    .isInstanceOf(IllegalArgumentException.class); // ← se mantiene
+            Executable nullUserId = () -> userService.updateProfile(null, request);
+            Executable nullRequest = () -> userService.updateProfile(userId, null);
 
-            // Nada se mutó: el fallo fue antes de tocar la entidad.
+            expectThrown(NullArgumentException.class, nullUserId);
+            expectThrown(NullArgumentException.class, nullRequest);
+
             assertThat(user.getFirstName()).isEqualTo(BASE_FIRST);
             assertThat(user.getLastName()).isEqualTo(BASE_LAST);
             assertThat(user.getProfileImageUrl()).isEqualTo(BASE_URL);
         }
     }
-
-    // =========================================================
-    // suspend
-    // =========================================================
 
     @Nested
     @DisplayName("suspend")
@@ -354,7 +336,7 @@ class UserServiceTest {
             userService.suspend(user.getId());
 
             assertThat(user.getRole()).isEqualTo(Role.BUYER);
-            assertThat(user.getUsername()).isEqualTo("geronimo");
+            assertThat(user.getUsername()).isEqualTo(USERNAME);
             assertThat(user.getFirstName()).isEqualTo(BASE_FIRST);
             assertThat(user.getPasswordHash()).isEqualTo("hash");
             assertThat(user.getEmails()).isEmpty();
@@ -364,9 +346,9 @@ class UserServiceTest {
         @DisplayName("404 – unknown user")
         void notFound() {
             UUID id = givenNoUser();
+            Executable call = () -> userService.suspend(id);
 
-            UserNotFoundException ex = thrown(UserNotFoundException.class,
-                    HttpStatus.NOT_FOUND, () -> userService.suspend(id));
+            UserNotFoundException ex = thrown(UserNotFoundException.class, HttpStatus.NOT_FOUND, call::execute);
 
             assertThat(ex.getUserId()).isEqualTo(id);
         }
@@ -374,16 +356,13 @@ class UserServiceTest {
         @Test
         @DisplayName("null userId is a caller error")
         void nullId() {
-            assertThatThrownBy(() -> userService.suspend(null))
-                    .isInstanceOf(NullArgumentException.class)     // ← añadido
-                    .isInstanceOf(IllegalArgumentException.class); // ← se mantiene
+            Executable call = () -> userService.suspend(null);
+
+            expectThrown(NullArgumentException.class, call);
+
             verifyNoInteractions(userRepository);
         }
     }
-
-    // =========================================================
-    // activate (administrative: lifts a suspension)
-    // =========================================================
 
     @Nested
     @DisplayName("activate")
@@ -417,7 +396,7 @@ class UserServiceTest {
             userService.activate(user.getId());
 
             assertThat(user.getRole()).isEqualTo(Role.BUYER);
-            assertThat(user.getUsername()).isEqualTo("geronimo");
+            assertThat(user.getUsername()).isEqualTo(USERNAME);
             assertThat(user.getFirstName()).isEqualTo(BASE_FIRST);
             assertThat(user.getPasswordHash()).isEqualTo("hash");
         }
@@ -426,9 +405,9 @@ class UserServiceTest {
         @DisplayName("404 – unknown user")
         void notFound() {
             UUID id = givenNoUser();
+            Executable call = () -> userService.activate(id);
 
-            UserNotFoundException ex = thrown(UserNotFoundException.class,
-                    HttpStatus.NOT_FOUND, () -> userService.activate(id));
+            UserNotFoundException ex = thrown(UserNotFoundException.class, HttpStatus.NOT_FOUND, call::execute);
 
             assertThat(ex.getUserId()).isEqualTo(id);
         }
@@ -436,16 +415,13 @@ class UserServiceTest {
         @Test
         @DisplayName("null userId is a caller error")
         void nullId() {
-            assertThatThrownBy(() -> userService.activate(null))
-                    .isInstanceOf(NullArgumentException.class)     // ← añadido
-                    .isInstanceOf(IllegalArgumentException.class); // ← se mantiene
+            Executable call = () -> userService.activate(null);
+
+            expectThrown(NullArgumentException.class, call);
+
             verifyNoInteractions(userRepository);
         }
     }
-
-    // =========================================================
-    // listUsers
-    // =========================================================
 
     @Nested
     @DisplayName("listUsers")
@@ -454,8 +430,9 @@ class UserServiceTest {
         @Test
         @DisplayName("negative page is rejected (InvalidPaginationException), repository never hit")
         void negativePageIsRejected() {
-            assertThatThrownBy(() -> userService.listUsers(-1, 10))
-                    .isInstanceOf(InvalidPaginationException.class);
+            Executable call = () -> userService.listUsers(-1, 10);
+
+            expectThrown(InvalidPaginationException.class, call);
 
             verifyNoInteractions(userRepository, userMapper);
         }
@@ -464,8 +441,9 @@ class UserServiceTest {
         @ValueSource(ints = {0, -1, 101, Integer.MAX_VALUE})
         @DisplayName("size outside 1..100 is rejected (InvalidPaginationException)")
         void invalidSizeIsRejected(int size) {
-            assertThatThrownBy(() -> userService.listUsers(0, size))
-                    .isInstanceOf(InvalidPaginationException.class);
+            Executable call = () -> userService.listUsers(0, size);
+
+            expectThrown(InvalidPaginationException.class, call);
 
             verifyNoInteractions(userRepository, userMapper);
         }

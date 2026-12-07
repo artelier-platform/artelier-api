@@ -61,7 +61,7 @@ public class AppResponse<T> {
      * response produced by the global exception handler. Clients should branch on
      * this flag rather than on the HTTP status alone, because some error
      * conditions are surfaced with the same status as success in legacy
-     * endpoints (the flag disambiguates).</p>
+     * endpoints (the flag disambiguate).</p>
      */
     @Schema(
             description = "Indicates whether the request was successful",

@@ -4,6 +4,7 @@ import com.artelier.api.shared.exception.ArtelierException;
 import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
+import java.io.Serial;
 import java.util.UUID;
 
 /**
@@ -33,6 +34,7 @@ import java.util.UUID;
 @Getter
 public class OrderMissingPrimaryEmailException extends ArtelierException {
 
+    @Serial
     private static final long serialVersionUID = 1L;
 
     /**
@@ -47,28 +49,6 @@ public class OrderMissingPrimaryEmailException extends ArtelierException {
     private final UUID userId;
 
     /**
-     * Creates an {@code OrderMissingPrimaryEmailException} for the specified order.
-     *
-     * @param orderId the order that cannot be paid; must not be {@code null}
-     * @return a new {@code OrderMissingPrimaryEmailException} with HTTP 422
-     */
-    public static OrderMissingPrimaryEmailException forOrder(UUID orderId) {
-        return new OrderMissingPrimaryEmailException(orderId, null, null);
-    }
-
-    /**
-     * Creates an {@code OrderMissingPrimaryEmailException} for the specified order,
-     * chaining an underlying cause.
-     *
-     * @param orderId the order that cannot be paid; must not be {@code null}
-     * @param cause   the underlying cause; may be {@code null}
-     * @return a new {@code OrderMissingPrimaryEmailException} with HTTP 422
-     */
-    public static OrderMissingPrimaryEmailException forOrder(UUID orderId, Throwable cause) {
-        return new OrderMissingPrimaryEmailException(orderId, null, cause);
-    }
-
-    /**
      * Creates an {@code OrderMissingPrimaryEmailException} for the specified order
      * and user.
      *
@@ -77,20 +57,7 @@ public class OrderMissingPrimaryEmailException extends ArtelierException {
      * @return a new {@code OrderMissingPrimaryEmailException} with HTTP 422
      */
     public static OrderMissingPrimaryEmailException forOrderAndUser(UUID orderId, UUID userId) {
-        return new OrderMissingPrimaryEmailException(orderId, userId, null);
-    }
-
-    /**
-     * Creates an {@code OrderMissingPrimaryEmailException} for the specified order
-     * and user, chaining an underlying cause.
-     *
-     * @param orderId the order that cannot be paid; must not be {@code null}
-     * @param userId  the owner of the order; may be {@code null}
-     * @param cause   the underlying cause; may be {@code null}
-     * @return a new {@code OrderMissingPrimaryEmailException} with HTTP 422
-     */
-    public static OrderMissingPrimaryEmailException forOrderAndUser(UUID orderId, UUID userId, Throwable cause) {
-        return new OrderMissingPrimaryEmailException(orderId, userId, cause);
+        return new OrderMissingPrimaryEmailException(orderId, userId);
     }
 
     /**
@@ -103,13 +70,12 @@ public class OrderMissingPrimaryEmailException extends ArtelierException {
      *
      * @param orderId the order that cannot be paid; must not be {@code null}
      * @param userId  the owner of the order; may be {@code null}
-     * @param cause   the underlying cause; may be {@code null}
      */
-    private OrderMissingPrimaryEmailException(UUID orderId, UUID userId, Throwable cause) {
+    private OrderMissingPrimaryEmailException(UUID orderId, UUID userId) {
         super(
                 "User has no primary email for payment on order " + orderId,
                 HttpStatus.UNPROCESSABLE_CONTENT,
-                cause
+                null
         );
         this.orderId = orderId;
         this.userId = userId;

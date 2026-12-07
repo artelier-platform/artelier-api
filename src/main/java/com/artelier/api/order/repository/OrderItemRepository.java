@@ -15,13 +15,14 @@ import java.util.UUID;
  *
  * @see OrderItem
  */
+@SuppressWarnings("unused")
 @Repository
 public interface OrderItemRepository extends JpaRepository<OrderItem, UUID> {
 
     /**
      * Returns the top-selling products by total units sold, sorted descending.
      *
-     * <p>The query aggregates quantities across every order, so cancelled or
+     * <p>The query aggregates quantities across every order, so canceled or
      * unpaid orders are included. Callers that need to restrict to paid orders
      * should add a {@code WHERE o.status = PAID} clause or a separate query.</p>
      *

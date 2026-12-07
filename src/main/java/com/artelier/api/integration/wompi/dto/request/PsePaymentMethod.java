@@ -34,7 +34,7 @@ public class PsePaymentMethod implements PaymentMethodBody {
             example = "PSE",
             requiredMode = Schema.RequiredMode.REQUIRED
     )
-    private final String type = "PSE";
+    private static final String TYPE = "PSE";
 
     @NotNull
     @JsonProperty("user_type")
@@ -80,7 +80,7 @@ public class PsePaymentMethod implements PaymentMethodBody {
     @JsonProperty("reference_one")
     @Schema(
             description = "Customer IP address (financial services anti-fraud field).",
-            example = "192.168.0.1"
+            example = "203.0.113.42" // NO SONAR java:S1313 - RFC 5737 documentation example
     )
     private String referenceOne;
 
