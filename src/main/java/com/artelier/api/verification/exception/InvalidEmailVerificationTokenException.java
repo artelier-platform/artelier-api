@@ -56,15 +56,6 @@ public class InvalidEmailVerificationTokenException extends ArtelierException {
      */
     private final Reason reason;
 
-    /**
-     * Creates a new {@code InvalidEmailVerificationTokenException} for an invalid
-     * or expired token.
-     *
-     * @return a new {@code InvalidEmailVerificationTokenException} with {@link Reason#INVALID_OR_EXPIRED}
-     */
-    public static InvalidEmailVerificationTokenException invalidOrExpired() {
-        return new InvalidEmailVerificationTokenException(Reason.INVALID_OR_EXPIRED, null);
-    }
 
     /**
      * Creates a new {@code InvalidEmailVerificationTokenException} for an invalid
@@ -75,16 +66,6 @@ public class InvalidEmailVerificationTokenException extends ArtelierException {
      */
     public static InvalidEmailVerificationTokenException invalidOrExpired(Throwable cause) {
         return new InvalidEmailVerificationTokenException(Reason.INVALID_OR_EXPIRED, cause);
-    }
-
-    /**
-     * Creates a new {@code InvalidEmailVerificationTokenException} when the token
-     * subject is not a valid UUID.
-     *
-     * @return a new {@code InvalidEmailVerificationTokenException} with {@link Reason#MALFORMED_SUBJECT}
-     */
-    public static InvalidEmailVerificationTokenException malformedSubject() {
-        return new InvalidEmailVerificationTokenException(Reason.MALFORMED_SUBJECT, null);
     }
 
     /**

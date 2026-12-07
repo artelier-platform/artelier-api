@@ -18,9 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -53,27 +51,27 @@ class ImageValidatorTest {
         return out;
     }
 
-    static byte[] jpeg() {
+    private static byte[] jpeg() {
         return pad(0xFF, 0xD8, 0xFF, 0xE0);
     }
 
-    static byte[] png() {
+    private static byte[] png() {
         return pad(0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A);
     }
 
-    static byte[] gif89a() {
+    private static byte[] gif89a() {
         return pad('G', 'I', 'F', '8', '9', 'a');
     }
 
-    static byte[] gif87a() {
+    private static byte[] gif87a() {
         return pad('G', 'I', 'F', '8', '7', 'a');
     }
 
-    static byte[] webp() {
+    private static byte[] webp() {
         return pad('R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P');
     }
 
-    static byte[] svg() {
+    private static byte[] svg() {
         return "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>"
                 .getBytes(StandardCharsets.UTF_8);
     }
@@ -83,7 +81,8 @@ class ImageValidatorTest {
     }
 
     private static ArtelierException rejected(MultipartFile file) {
-        ArtelierException exception = assertThrows(ArtelierException.class, () -> ImageValidator.validate(file));
+        ArtelierException exception = assertThrows(ArtelierException.class,
+                () -> ImageValidator.validate(file));
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
         return exception;
     }
@@ -94,6 +93,7 @@ class ImageValidatorTest {
 
     // ------------------------------------------------------------------ sources
 
+    @SuppressWarnings("unused")
     static Stream<Arguments> validImages() {
         return Stream.of(
                 arguments("image/jpeg", jpeg()),
@@ -105,6 +105,7 @@ class ImageValidatorTest {
         );
     }
 
+    @SuppressWarnings("unused")
     static Stream<Arguments> invalidSignatures() {
         return Stream.of(
                 arguments("image/png", "random bytes", pad(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)),
@@ -123,6 +124,7 @@ class ImageValidatorTest {
         );
     }
 
+    @SuppressWarnings("unused")
     static Stream<Arguments> declaredTypeDoesNotMatchContent() {
         return Stream.of(
                 arguments("image/png", "JPEG bytes", jpeg()),
@@ -147,7 +149,8 @@ class ImageValidatorTest {
         @Test
         @DisplayName("null file is rejected as empty")
         void nullFile() {
-            ArtelierException exception = assertThrows(ArtelierException.class, () -> ImageValidator.validate(null));
+            ArtelierException exception = assertThrows(ArtelierException.class,
+                    () -> ImageValidator.validate(null));
             assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
             assertEquals(EMPTY, exception.getMessage());
         }
@@ -174,19 +177,21 @@ class ImageValidatorTest {
         @Test
         @DisplayName("a 5 MB image (limit included) is accepted")
         void exactlyMaxIsAccepted() {
-            assertDoesNotThrow(() -> ImageValidator.validate(file("image/png", pngOfSize(ImageValidator.MAX_BYTES))));
+            MultipartFile file = file("image/png", pngOfSize(ImageValidator.MAX_BYTES));
+            assertDoesNotThrow(() -> ImageValidator.validate(file));
         }
 
         @Test
         @DisplayName("one byte over 5 MB is rejected")
         void oneByteOverIsRejected() {
-            assertRejected(file("image/png", pngOfSize(ImageValidator.MAX_BYTES + 1)), TOO_BIG);
+            MultipartFile file = file("image/png", pngOfSize(ImageValidator.MAX_BYTES + 1));
+            assertRejected(file, TOO_BIG);
         }
 
         @Test
         @DisplayName("the limit is exactly 5 MB")
         void limitIsFiveMegabytes() {
-            assertEquals(5L * 1024 * 1024, ImageValidator.MAX_BYTES);
+            assertEquals(ImageValidator.MAX_BYTES, 5L * 1024 * 1024);
         }
     }
 
@@ -201,14 +206,17 @@ class ImageValidatorTest {
         @ValueSource(strings = {"", " ", "application/pdf", "application/octet-stream", "text/image",
                 "video/mp4", "image", "imagepng", "text/plain"})
         @DisplayName("anything that is not image/* is rejected, even if the bytes are a real PNG")
+        @SuppressWarnings("java:S2068") // "imagepng" is an intentionally malformed content type, not a secret
         void notAnImage(String contentType) {
-            assertRejected(file(contentType, png()), NOT_AN_IMAGE);
+            MultipartFile file = file(contentType, png());
+            assertRejected(file, NOT_AN_IMAGE);
         }
 
         @Test
         @DisplayName("the content type is checked before the signature")
         void contentTypeBeforeSignature() {
-            assertRejected(file("application/pdf", new byte[64]), NOT_AN_IMAGE);
+            MultipartFile file = file("application/pdf", new byte[64]);
+            assertRejected(file, NOT_AN_IMAGE);
         }
     }
 
@@ -222,21 +230,26 @@ class ImageValidatorTest {
         @MethodSource(SOURCE + "validImages")
         @DisplayName("real JPEG, PNG, GIF (87a and 89a) and WEBP files are accepted")
         void validImagesAreAccepted(String contentType, byte[] bytes) {
-            assertDoesNotThrow(() -> ImageValidator.validate(file(contentType, bytes)));
+            MultipartFile file = file(contentType, bytes);
+            assertDoesNotThrow(() -> ImageValidator.validate(file));
         }
 
         @ParameterizedTest(name = "{0}: {1}")
         @MethodSource(SOURCE + "invalidSignatures")
         @DisplayName("broken, truncated or look-alike signatures are rejected")
         void invalidSignaturesAreRejected(String contentType, String label, byte[] bytes) {
-            assertRejected(file(contentType, bytes), UNSUPPORTED);
+            MultipartFile file = file(contentType, bytes);
+            assertRejected(file, UNSUPPORTED);
         }
 
         @ParameterizedTest(name = "declared {0} with {1}")
         @MethodSource(SOURCE + "declaredTypeDoesNotMatchContent")
         @DisplayName("the declared type must match the real content; SVG and other formats are rejected")
         void declaredTypeMustMatchContent(String contentType, String label, byte[] bytes) {
-            rejected(file(contentType, bytes));
+            MultipartFile file = file(contentType, bytes);
+            ArtelierException exception = assertThrows(ArtelierException.class,
+                    () -> ImageValidator.validate(file));
+            assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
         }
     }
 

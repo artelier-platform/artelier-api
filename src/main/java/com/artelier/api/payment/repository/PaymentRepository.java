@@ -19,6 +19,7 @@ import java.util.UUID;
  *
  * @see Payment
  */
+@SuppressWarnings("unused")
 public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
     /**

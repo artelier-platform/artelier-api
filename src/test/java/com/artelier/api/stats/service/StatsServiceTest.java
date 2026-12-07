@@ -1,11 +1,11 @@
 package com.artelier.api.stats.service;
 
+import com.artelier.api.catalog.repository.ProductRepository;
 import com.artelier.api.order.dto.projection.TopProductProjection;
-import com.artelier.api.stats.dto.response.StatsResponse;
 import com.artelier.api.order.enums.OrderStatus;
 import com.artelier.api.order.repository.OrderItemRepository;
 import com.artelier.api.order.repository.OrderRepository;
-import com.artelier.api.catalog.repository.ProductRepository;
+import com.artelier.api.stats.dto.response.StatsResponse;
 import com.artelier.api.stats.service.impl.StatsServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

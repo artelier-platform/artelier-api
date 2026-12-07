@@ -24,6 +24,7 @@ import java.util.UUID;
  *
  * @see Order
  */
+@SuppressWarnings("unused")
 @Repository
 public interface OrderRepository extends JpaRepository<Order, UUID> {
 

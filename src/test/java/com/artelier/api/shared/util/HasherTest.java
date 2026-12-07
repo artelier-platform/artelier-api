@@ -73,6 +73,7 @@ class HasherTest {
 
     @Test
     @DisplayName("null data is rejected with IllegalArgumentException")
+    @SuppressWarnings("ConstantConditions") // testing null input
     void nullData() {
         assertThatThrownBy(() -> Hasher.hash("SHA-256", null, StandardCharsets.UTF_8))
                 .isInstanceOf(IllegalArgumentException.class);

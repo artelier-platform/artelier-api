@@ -1,13 +1,8 @@
 package com.artelier.api.shared.util;
 
-import com.artelier.api.shared.exception.jwt.InvalidJwtSecretException;
 import com.artelier.api.auth.enums.TokenReason;
-import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.IncorrectClaimException;
-import io.jsonwebtoken.JwtException;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.MalformedJwtException;
-import io.jsonwebtoken.MissingClaimException;
+import com.artelier.api.shared.exception.jwt.InvalidJwtSecretException;
+import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import io.jsonwebtoken.security.SignatureException;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Tokens are built with JwtTokenBuilder (the real production path) and, for the
- * hostile cases (unsigned, forged, no issuer), directly with jjwt.
+ * hostile cases (unsigned, forged, no issuer), directly with the JWT library.
  */
 @DisplayName("JwtTokenParser")
 class JwtTokenParserTest {
@@ -51,25 +46,33 @@ class JwtTokenParserTest {
     void setUp() {
         parser = new JwtTokenParser(SECRET, EXPIRATION, ISSUER);
         validToken = JwtTokenBuilder.generateToken(
-                SECRET, EXPIRATION, ISSUER, "key-1", SUBJECT.toString(), TOKEN_ID.toString(),
-                ACCESS, Map.of("role", "ADMIN", "tokenVersion", 3));
+                SECRET, EXPIRATION, ISSUER, "key-1",
+                new TokenSpec(SUBJECT.toString(), TOKEN_ID.toString(), ACCESS,
+                        Map.of("role", "ADMIN", "tokenVersion", 3)));
     }
 
     private static String expiredToken() {
-        return JwtTokenBuilder.generateToken(SECRET, -60_000L, ISSUER, SUBJECT.toString(), ACCESS);
+        return JwtTokenBuilder.generateToken(
+                SECRET, -60_000L, ISSUER,
+                new TokenSpec(SUBJECT.toString(), null, ACCESS, null));
     }
 
     private static String tokenWithoutSubject() {
-        return JwtTokenBuilder.generateToken(SECRET, EXPIRATION, ISSUER, null, ACCESS);
-    }
-
-    private static String tokenWithSubject(String subject) {
-        return JwtTokenBuilder.generateToken(SECRET, EXPIRATION, ISSUER, subject, ACCESS);
-    }
-
-    private static String tokenWithId(String id) {
         return JwtTokenBuilder.generateToken(
-                SECRET, EXPIRATION, ISSUER, null, SUBJECT.toString(), id, ACCESS);
+                SECRET, EXPIRATION, ISSUER,
+                new TokenSpec(null, null, ACCESS, null));
+    }
+
+    private static String tokenWithSubject() {
+        return JwtTokenBuilder.generateToken(
+                SECRET, EXPIRATION, ISSUER,
+                new TokenSpec("not-a-uuid", null, ACCESS, null));
+    }
+
+    private static String tokenWithId() {
+        return JwtTokenBuilder.generateToken(
+                SECRET, EXPIRATION, ISSUER,
+                new TokenSpec(SUBJECT.toString(), "not-a-uuid", ACCESS, null));
     }
 
     private static String signedTokenWithoutIssuer() {
@@ -101,10 +104,6 @@ class JwtTokenParserTest {
         return parts[0] + "." + forgedPayload + "." + parts[2];
     }
 
-    // =========================================================
-    // validateToken(token, expected)
-    // =========================================================
-
     @Nested
     @DisplayName("validateToken(token, expected)")
     class ValidateToken {
@@ -120,7 +119,8 @@ class JwtTokenParserTest {
         @DisplayName("true when the expected reason matches the token's reason")
         void matchesEachReason(TokenReason reason) {
             String token = JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, SUBJECT.toString(), reason);
+                    SECRET, EXPIRATION, ISSUER,
+                    new TokenSpec(SUBJECT.toString(), null, reason, null));
 
             assertThat(parser.validateToken(token, reason)).isTrue();
         }
@@ -129,7 +129,8 @@ class JwtTokenParserTest {
         @DisplayName("false when the expected reason does not match")
         void wrongReason() {
             String refresh = JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, SUBJECT.toString(), TokenReason.REFRESH);
+                    SECRET, EXPIRATION, ISSUER,
+                    new TokenSpec(SUBJECT.toString(), null, TokenReason.REFRESH, null));
 
             assertThat(parser.validateToken(refresh, ACCESS)).isFalse();
         }
@@ -146,7 +147,8 @@ class JwtTokenParserTest {
         @DisplayName("false when signed with another secret")
         void wrongSecret() {
             String token = JwtTokenBuilder.generateToken(
-                    OTHER_SECRET, EXPIRATION, ISSUER, SUBJECT.toString(), ACCESS);
+                    OTHER_SECRET, EXPIRATION, ISSUER,
+                    new TokenSpec(SUBJECT.toString(), null, ACCESS, null));
 
             assertThat(parser.validateToken(token, ACCESS)).isFalse();
         }
@@ -155,7 +157,8 @@ class JwtTokenParserTest {
         @DisplayName("false for another issuer")
         void wrongIssuer() {
             String token = JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, "https://evil.test", SUBJECT.toString(), ACCESS);
+                    SECRET, EXPIRATION, "https://evil.test",
+                    new TokenSpec(SUBJECT.toString(), null, ACCESS, null));
 
             assertThat(parser.validateToken(token, ACCESS)).isFalse();
         }
@@ -193,10 +196,6 @@ class JwtTokenParserTest {
         }
     }
 
-    // =========================================================
-    // validateTokenOrThrow
-    // =========================================================
-
     @Nested
     @DisplayName("validateTokenOrThrow")
     class ValidateTokenOrThrow {
@@ -211,8 +210,9 @@ class JwtTokenParserTest {
         @DisplayName("SignatureException when signed with another secret")
         void wrongSecret() {
             JwtTokenParser other = new JwtTokenParser(OTHER_SECRET, EXPIRATION, ISSUER);
+            String token = validToken;
 
-            assertThatThrownBy(() -> other.validateTokenOrThrow(validToken))
+            assertThatThrownBy(() -> other.validateTokenOrThrow(token))
                     .isInstanceOf(SignatureException.class);
         }
 
@@ -220,15 +220,18 @@ class JwtTokenParserTest {
         @DisplayName("IncorrectClaimException for another issuer")
         void wrongIssuer() {
             JwtTokenParser other = new JwtTokenParser(SECRET, EXPIRATION, "https://evil.test");
+            String token = validToken;
 
-            assertThatThrownBy(() -> other.validateTokenOrThrow(validToken))
+            assertThatThrownBy(() -> other.validateTokenOrThrow(token))
                     .isInstanceOf(IncorrectClaimException.class);
         }
 
         @Test
         @DisplayName("ExpiredJwtException for an expired token")
         void expired() {
-            assertThatThrownBy(() -> parser.validateTokenOrThrow(expiredToken()))
+            String token = expiredToken();
+
+            assertThatThrownBy(() -> parser.validateTokenOrThrow(token))
                     .isInstanceOf(ExpiredJwtException.class);
         }
 
@@ -248,10 +251,6 @@ class JwtTokenParserTest {
         }
     }
 
-    // =========================================================
-    // extractAllClaims
-    // =========================================================
-
     @Nested
     @DisplayName("extractAllClaims")
     class ExtractAllClaims {
@@ -259,18 +258,21 @@ class JwtTokenParserTest {
         @Test
         @DisplayName("returns the verified payload")
         void payload() {
-            assertThat(parser.extractAllClaims(validToken).getIssuer()).isEqualTo(ISSUER);
-            assertThat(parser.extractAllClaims(validToken).getSubject()).isEqualTo(SUBJECT.toString());
-            assertThat(parser.extractAllClaims(validToken).get("reason"))
-                    .isEqualTo(ACCESS.name());
+            Claims claims = parser.extractAllClaims(validToken);
+
+            assertThat(claims)
+                    .containsEntry("iss", ISSUER)
+                    .containsEntry("sub", SUBJECT.toString())
+                    .containsEntry("reason", ACCESS.name());
         }
 
         @Test
         @DisplayName("wrong secret: SignatureException")
         void wrongSecret() {
             JwtTokenParser other = new JwtTokenParser(OTHER_SECRET, EXPIRATION, ISSUER);
+            String token = validToken;
 
-            assertThatThrownBy(() -> other.extractAllClaims(validToken))
+            assertThatThrownBy(() -> other.extractAllClaims(token))
                     .isInstanceOf(SignatureException.class);
         }
 
@@ -278,22 +280,27 @@ class JwtTokenParserTest {
         @DisplayName("another issuer: IncorrectClaimException")
         void wrongIssuer() {
             JwtTokenParser other = new JwtTokenParser(SECRET, EXPIRATION, "https://evil.test");
+            String token = validToken;
 
-            assertThatThrownBy(() -> other.extractAllClaims(validToken))
+            assertThatThrownBy(() -> other.extractAllClaims(token))
                     .isInstanceOf(IncorrectClaimException.class);
         }
 
         @Test
         @DisplayName("no issuer claim: MissingClaimException")
         void missingIssuer() {
-            assertThatThrownBy(() -> parser.extractAllClaims(signedTokenWithoutIssuer()))
+            String token = signedTokenWithoutIssuer();
+
+            assertThatThrownBy(() -> parser.extractAllClaims(token))
                     .isInstanceOf(MissingClaimException.class);
         }
 
         @Test
         @DisplayName("expired: ExpiredJwtException")
         void expired() {
-            assertThatThrownBy(() -> parser.extractAllClaims(expiredToken()))
+            String token = expiredToken();
+
+            assertThatThrownBy(() -> parser.extractAllClaims(token))
                     .isInstanceOf(ExpiredJwtException.class);
         }
 
@@ -307,21 +314,21 @@ class JwtTokenParserTest {
         @Test
         @DisplayName("forged payload: SignatureException")
         void forged() {
-            assertThatThrownBy(() -> parser.extractAllClaims(forgedToken()))
+            String token = forgedToken();
+
+            assertThatThrownBy(() -> parser.extractAllClaims(token))
                     .isInstanceOf(SignatureException.class);
         }
 
         @Test
         @DisplayName("unsigned token is refused (the 'alg=none' attack)")
         void unsigned() {
-            assertThatThrownBy(() -> parser.extractAllClaims(unsignedToken()))
+            String token = unsignedToken();
+
+            assertThatThrownBy(() -> parser.extractAllClaims(token))
                     .isInstanceOf(JwtException.class);
         }
     }
-
-    // =========================================================
-    // Subject and id
-    // =========================================================
 
     @Nested
     @DisplayName("subject and id")
@@ -343,7 +350,9 @@ class JwtTokenParserTest {
         @Test
         @DisplayName("extractSubjectAsUuid: a subject that is not a UUID gives JwtException with the cause")
         void subjectNotUuid() {
-            assertThatThrownBy(() -> parser.extractSubjectAsUuid(tokenWithSubject("not-a-uuid")))
+            String token = tokenWithSubject();
+
+            assertThatThrownBy(() -> parser.extractSubjectAsUuid(token))
                     .isInstanceOf(JwtException.class)
                     .hasMessageContaining("Invalid UUID format")
                     .hasCauseInstanceOf(IllegalArgumentException.class);
@@ -352,7 +361,9 @@ class JwtTokenParserTest {
         @Test
         @DisplayName("extractSubjectAsUuid: no subject gives JwtException")
         void subjectMissing() {
-            assertThatThrownBy(() -> parser.extractSubjectAsUuid(tokenWithoutSubject()))
+            String token = tokenWithoutSubject();
+
+            assertThatThrownBy(() -> parser.extractSubjectAsUuid(token))
                     .isInstanceOf(JwtException.class)
                     .hasMessageContaining("valid subject");
         }
@@ -366,7 +377,9 @@ class JwtTokenParserTest {
         @Test
         @DisplayName("extractIdAsUuid: an id that is not a UUID gives JwtException with the cause")
         void idNotUuid() {
-            assertThatThrownBy(() -> parser.extractIdAsUuid(tokenWithId("not-a-uuid")))
+            String token = tokenWithId();
+
+            assertThatThrownBy(() -> parser.extractIdAsUuid(token))
                     .isInstanceOf(JwtException.class)
                     .hasMessageContaining("Invalid UUID format")
                     .hasCauseInstanceOf(IllegalArgumentException.class);
@@ -376,7 +389,8 @@ class JwtTokenParserTest {
         @DisplayName("extractIdAsUuid: no id gives JwtException")
         void idMissing() {
             String noId = JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, SUBJECT.toString(), ACCESS);
+                    SECRET, EXPIRATION, ISSUER,
+                    new TokenSpec(SUBJECT.toString(), null, ACCESS, null));
 
             assertThatThrownBy(() -> parser.extractIdAsUuid(noId))
                     .isInstanceOf(JwtException.class)
@@ -386,14 +400,12 @@ class JwtTokenParserTest {
         @Test
         @DisplayName("an invalid token fails before any parsing of the subject")
         void invalidTokenFailsFirst() {
-            assertThatThrownBy(() -> parser.extractSubjectAsUuid(forgedToken()))
+            String token = forgedToken();
+
+            assertThatThrownBy(() -> parser.extractSubjectAsUuid(token))
                     .isInstanceOf(SignatureException.class);
         }
     }
-
-    // =========================================================
-    // Custom claims
-    // =========================================================
 
     @Nested
     @DisplayName("extractClaim")
@@ -434,14 +446,12 @@ class JwtTokenParserTest {
         @Test
         @DisplayName("an invalid token fails the extraction")
         void invalidToken() {
-            assertThatThrownBy(() -> parser.extractClaim(forgedToken(), "role"))
+            String token = forgedToken();
+
+            assertThatThrownBy(() -> parser.extractClaim(token, "role"))
                     .isInstanceOf(SignatureException.class);
         }
     }
-
-    // =========================================================
-    // Reason
-    // =========================================================
 
     @Nested
     @DisplayName("reason")
@@ -458,7 +468,8 @@ class JwtTokenParserTest {
         @DisplayName("extractReason round-trips every TokenReason")
         void extractEach(TokenReason reason) {
             String token = JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, SUBJECT.toString(), reason);
+                    SECRET, EXPIRATION, ISSUER,
+                    new TokenSpec(SUBJECT.toString(), null, reason, null));
 
             assertThat(parser.extractReason(token)).isEqualTo(reason);
         }
@@ -473,7 +484,8 @@ class JwtTokenParserTest {
         @DisplayName("validateReason throws when the reason does not match")
         void validateMismatch() {
             String refresh = JwtTokenBuilder.generateToken(
-                    SECRET, EXPIRATION, ISSUER, SUBJECT.toString(), TokenReason.REFRESH);
+                    SECRET, EXPIRATION, ISSUER,
+                    new TokenSpec(SUBJECT.toString(), null, TokenReason.REFRESH, null));
 
             assertThatThrownBy(() -> parser.validateReason(refresh, ACCESS))
                     .isInstanceOf(JwtException.class)
@@ -525,10 +537,6 @@ class JwtTokenParserTest {
         }
     }
 
-    // =========================================================
-    // Dates
-    // =========================================================
-
     @Nested
     @DisplayName("dates")
     class Dates {
@@ -555,14 +563,12 @@ class JwtTokenParserTest {
         @Test
         @DisplayName("isTokenExpired throws for an expired token instead of returning true")
         void expiredThrows() {
-            assertThatThrownBy(() -> parser.isTokenExpired(expiredToken()))
+            String token = expiredToken();
+
+            assertThatThrownBy(() -> parser.isTokenExpired(token))
                     .isInstanceOf(ExpiredJwtException.class);
         }
     }
-
-    // =========================================================
-    // Constructors / charset
-    // =========================================================
 
     @Nested
     @DisplayName("constructors")
@@ -582,7 +588,8 @@ class JwtTokenParserTest {
         void nonAsciiSecretNeedsSameCharset() {
             String secret = "ñ".repeat(20) + "abcdefghijklmnopqrst";
             String token = JwtTokenBuilder.generateToken(
-                    secret, EXPIRATION, ISSUER, SUBJECT.toString(), ACCESS);
+                    secret, EXPIRATION, ISSUER,
+                    new TokenSpec(SUBJECT.toString(), null, ACCESS, null));
 
             assertThat(new JwtTokenParser(secret, EXPIRATION, ISSUER)
                     .validateToken(token, ACCESS)).isTrue();

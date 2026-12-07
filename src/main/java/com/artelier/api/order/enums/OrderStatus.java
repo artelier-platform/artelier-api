@@ -31,6 +31,6 @@ public enum OrderStatus {
     /** Order shipped by an admin. */
     SHIPPED,
 
-    /** Order cancelled by the buyer while pending payment. */
+    /** Order canceled by the buyer while pending payment. */
     CANCELLED
 }

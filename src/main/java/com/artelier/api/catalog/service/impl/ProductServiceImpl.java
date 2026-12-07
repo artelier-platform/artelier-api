@@ -31,11 +31,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.text.Normalizer;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 /**
  * Default {@link ProductService} implementation.
@@ -299,8 +295,8 @@ public class ProductServiceImpl implements ProductService {
     }
 
     /**
-     * Transliterates accents, lowercases and collapses every run of non
-     * alphanumeric characters into a single hyphen, without edge hyphens.
+     * Transliterates accents, lowercases and collapses every run of non-alphanumeric
+     * characters into a single hyphen, without edge hyphens.
      *
      * @throws ArtelierException (400) if nothing sluggable is left
      */
@@ -309,7 +305,8 @@ public class ProductServiceImpl implements ProductService {
                 .replaceAll("\\p{M}+", "")
                 .toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9]+", SLUG_SEPARATOR)
-                .replaceAll("^-+|-+$", "");
+                .replaceAll("^-", "")
+                .replaceAll("-$", "");
 
         if (normalized.isEmpty()) {
             throw ArtelierException.badRequest("The product name must contain letters or digits");

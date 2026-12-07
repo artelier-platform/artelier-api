@@ -3,17 +3,13 @@ package com.artelier.api.user.service;
 import com.artelier.api.messaging.kafka.email.event.EmailVerificationRequested;
 import com.artelier.api.messaging.kafka.email.producer.EmailVerificationProducer;
 import com.artelier.api.shared.exception.ArtelierException;
+import com.artelier.api.shared.exception.NullArgumentException;
 import com.artelier.api.user.dto.response.UserEmailResponse;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.entity.UserEmail;
 import com.artelier.api.user.enums.Role;
 import com.artelier.api.user.enums.UserStatus;
-import com.artelier.api.user.exception.EmailCollectionPolicyViolationException;
-import com.artelier.api.user.exception.UserEmailAlreadyRegisteredException;
-import com.artelier.api.user.exception.UserEmailNotFoundException;
-import com.artelier.api.user.exception.UserEmailNotVerifiedException;
-import com.artelier.api.user.exception.UserNotFoundException;
-import com.artelier.api.user.exception.UserSuspendedException;
+import com.artelier.api.user.exception.*;
 import com.artelier.api.user.mapper.UserEmailMapper;
 import com.artelier.api.user.repository.UserEmailRepository;
 import com.artelier.api.user.repository.UserRepository;
@@ -24,11 +20,7 @@ import com.artelier.api.verification.service.AccountVerificationService;
 import com.artelier.api.verification.service.EmailVerificationTokens;
 import com.artelier.api.verification.service.VerificationRateLimiter;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -45,27 +37,13 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.refEq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 /**
  * Contract tests for UserEmailService.
@@ -365,10 +343,18 @@ class UserEmailServiceTest {
             assertNothingChanged();
         }
 
+        @Test
+        @DisplayName("null address is a caller error, never persisted")
+        void nullAddress() {
+            assertThatThrownBy(() -> service.addEmail(userId, null))
+                    .isInstanceOf(NullArgumentException.class);
+
+            assertNothingChanged();
+        }
+
         @ParameterizedTest(name = "[{0}] is not a valid address")
-        @NullSource
         @ValueSource(strings = {"", "   ", "not-an-email", "a@"})
-        @DisplayName("null, blank or malformed address is a caller error, never persisted")
+        @DisplayName("blank or malformed address is a caller error, never persisted")
         void invalidAddress(String address) {
             assertThatThrownBy(() -> service.addEmail(userId, address))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -380,7 +366,7 @@ class UserEmailServiceTest {
         @DisplayName("null userId is a caller error")
         void nullUserId() {
             assertThatThrownBy(() -> service.addEmail(null, "new@example.com"))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(NullArgumentException.class);
 
             assertNothingChanged();
         }
@@ -715,9 +701,9 @@ class UserEmailServiceTest {
             UUID emailId = UUID.randomUUID();
 
             assertThatThrownBy(() -> service.setPrimary(null, emailId))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(NullArgumentException.class);
             assertThatThrownBy(() -> service.setPrimary(userId, null))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(NullArgumentException.class);
 
             assertNothingChanged();
         }
@@ -857,9 +843,9 @@ class UserEmailServiceTest {
             UUID emailId = UUID.randomUUID();
 
             assertThatThrownBy(() -> service.removeEmail(null, emailId))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(NullArgumentException.class);
             assertThatThrownBy(() -> service.removeEmail(userId, null))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(NullArgumentException.class);
 
             assertNothingChanged();
         }
@@ -989,9 +975,9 @@ class UserEmailServiceTest {
             UUID emailId = UUID.randomUUID();
 
             assertThatThrownBy(() -> service.resendVerificationEmail(null, emailId))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(NullArgumentException.class);
             assertThatThrownBy(() -> service.resendVerificationEmail(userId, null))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(NullArgumentException.class);
 
             verifyNoInteractions(rateLimiter, tokens, verificationProducer);
         }

@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 # Multi-stage Dockerfile for Artelier API (Spring Boot on Java 21)
 # Stage 1 compiles and packages the application JAR using Maven.
 # Stage 2 creates a minimal runtime image running as a non-root user.
@@ -39,5 +39,5 @@ USER appuser
 # Document the default HTTP port exposed by the Spring Boot application.
 EXPOSE 8080
 
-# Start the application JAR with Java preview features enabled.
-ENTRYPOINT ["java", "--enable-preview", "-jar", "app.jar"]
+# Start the application JAR.
+ENTRYPOINT ["java", "-jar", "app.jar"]

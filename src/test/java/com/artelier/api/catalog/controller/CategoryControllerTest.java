@@ -32,18 +32,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
  * HTTP contract of {@link CategoryController}, with the REAL security chain.
@@ -80,6 +72,7 @@ class CategoryControllerTest {
 
     private static final String VALID_BODY = body("Ceramics", "ceramics", "Handmade ceramic products");
 
+    @SuppressWarnings("unused")
     static Stream<Arguments> invalidPayloads() {
         return Stream.of(
                 arguments("missing name", "{\"slug\":\"ceramics\"}", "name"),
@@ -95,6 +88,7 @@ class CategoryControllerTest {
         );
     }
 
+    @SuppressWarnings("unused")
     static Stream<Arguments> validBoundaryPayloads() {
         return Stream.of(
                 arguments("name of exactly 100 chars", body("a".repeat(100), "ceramics", null)),
@@ -278,7 +272,7 @@ class CategoryControllerTest {
 
         @ParameterizedTest(name = "slug [{0}] is rejected")
         @ValueSource(strings = {"Ceramics", "has space", "under_score", "-leading", "trailing-", "double--hyphen",
-                "\u00f1and\u00fa", "slash/inside", "dots.inside", "percent%20"})
+                "ñandú", "slash/inside", "dots.inside", "percent%20"})
         @WithMockUser(roles = "ADMIN")
         @DisplayName("400 – slugs that are not URL-friendly are rejected before reaching the service")
         void nonUrlFriendlySlugsAreRejected(String slug) throws Exception {

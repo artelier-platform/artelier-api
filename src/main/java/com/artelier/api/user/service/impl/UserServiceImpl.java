@@ -62,7 +62,7 @@ public class UserServiceImpl implements UserService {
      */
     private final UserMapper userMapper;
 
-    private final String userIdNotNullParameter = "User ID";
+    private static final String USER_ID_NOT_NULL_PARAMETER = "User ID";
 
     /**
      * Suspends the account identified by {@code userId}.
@@ -79,7 +79,7 @@ public class UserServiceImpl implements UserService {
     @Transactional
     @Override
     public void suspend(UUID userId) {
-        requireNonNull(userId, userIdNotNullParameter);
+        requireNonNull(userId, USER_ID_NOT_NULL_PARAMETER);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> UserNotFoundException.of(userId));
         user.setStatus(UserStatus.SUSPENDED);
@@ -101,7 +101,7 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     public void activate(UUID userId) {
-        requireNonNull(userId, userIdNotNullParameter);
+        requireNonNull(userId, USER_ID_NOT_NULL_PARAMETER);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> UserNotFoundException.of(userId));
         user.setStatus(UserStatus.ACTIVE);
@@ -143,7 +143,7 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     public UserProfileResponse getProfile(UUID userId) {
-        requireNonNull(userId, userIdNotNullParameter);
+        requireNonNull(userId, USER_ID_NOT_NULL_PARAMETER);
         return userRepository.findById(userId)
                 .map(userMapper::toProfileResponse)
                 .orElseThrow(() -> UserNotFoundException.of(userId));
@@ -169,7 +169,7 @@ public class UserServiceImpl implements UserService {
      @Transactional
      @Override
      public UserProfileResponse updateProfile(UUID userId, UpdateUserProfileRequest request) {
-     requireNonNull(userId, userIdNotNullParameter);
+     requireNonNull(userId, USER_ID_NOT_NULL_PARAMETER);
          String updateUserProfileRequestNullParameter = "Update User Profile Request";
          requireNonNull(request, updateUserProfileRequestNullParameter);
 

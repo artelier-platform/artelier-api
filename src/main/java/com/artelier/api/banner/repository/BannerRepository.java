@@ -23,6 +23,7 @@ import java.util.UUID;
  *
  * @see Banner
  */
+@SuppressWarnings("unused")
 @Repository
 public interface BannerRepository extends JpaRepository<Banner, UUID> {
 

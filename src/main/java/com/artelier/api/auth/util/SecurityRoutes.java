@@ -66,7 +66,7 @@ public final class SecurityRoutes {
 
     /**
      * Endpoints that allow public access exclusively for HTTP GET requests.
-     * Typically includes catalog browsing routes such as categories, products, and banners.
+     * Typically, includes catalog browsing routes such as categories, products, and banners.
      */
     public static final List<String> PUBLIC_GET_ROUTES = List.of(
             "/categories/**",

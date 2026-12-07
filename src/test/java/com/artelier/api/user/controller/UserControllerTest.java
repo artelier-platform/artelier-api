@@ -29,23 +29,19 @@ import java.util.stream.Stream;
 
 import static com.artelier.api.config.TestAuth.admin;
 import static com.artelier.api.config.TestAuth.buyer;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
  * HTTP contract of /users/{userId}/profile.
- *
  * Access rules defended here:
  *  - GET: the owner or an ADMIN.
  *  - PUT: ONLY the owner (an admin must not edit someone else's personal data).
  *  - A malformed userId is a 400, never a 500 and never reaches the service.
  */
+@SuppressWarnings("SameReturnValue")
 @WebMvcTest(UserController.class)
 @WithSecurity
 @DisplayName("UserController")
@@ -69,7 +65,7 @@ class UserControllerTest {
                 UUID.fromString("11111111-1111-1111-1111-111111111111"),
                 "owner@example.com", true, true, T, T);
         return new UserProfileResponse(OWNER_ID, "owner", "Geronimo", "Rodriguez", "+57", "3001234567",
-                T, "https://img.test/p.jpg", UserStatus.ACTIVE, Role.BUYER, List.of(email), T);
+                "https://img.test/p.jpg", UserStatus.ACTIVE, Role.BUYER, List.of(email), T);
     }
 
     private static String updateJson() {
@@ -241,17 +237,17 @@ class UserControllerTest {
         }
 
         @Test
-        @DisplayName("200 – empty body is a valid partial update (all fields null)")
+        @DisplayName("400 – empty body: firstName and lastName are required")
         void emptyBody() throws Exception {
-            UpdateUserProfileRequest expected = new UpdateUserProfileRequest(null, null, null);
-            when(userService.updateProfile(OWNER_ID, expected)).thenReturn(profileOf());
-
             mockMvc.perform(put(PROFILE_URL, OWNER_ID).with(buyer(OWNER_ID))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{}"))
-                    .andExpect(status().isOk());
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Validation failed"))
+                    .andExpect(jsonPath("$.data[?(@.field == 'firstName')]").isNotEmpty())
+                    .andExpect(jsonPath("$.data[?(@.field == 'lastName')]").isNotEmpty());
 
-            verify(userService).updateProfile(OWNER_ID, expected);
+            verifyNoInteractions(userService);
         }
 
         @Test
@@ -359,12 +355,12 @@ class UserControllerTest {
         @Test
         @DisplayName("403 – suspended account (the service rejects it)")
         void suspendedAccount() throws Exception {
-            when(userService.updateProfile(OWNER_ID, new UpdateUserProfileRequest("Nuevo", null, null)))
+            when(userService.updateProfile(OWNER_ID, new UpdateUserProfileRequest("Nuevo", "Apellido", null)))
                     .thenThrow(UserSuspendedException.of(OWNER_ID));
 
             mockMvc.perform(put(PROFILE_URL, OWNER_ID).with(buyer(OWNER_ID))
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{ \"firstName\": \"Nuevo\" }"))
+                            .content("{ \"firstName\": \"Nuevo\", \"lastName\": \"Apellido\" }"))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.success").value(false))
                     .andExpect(jsonPath("$.message").value("User with ID " + OWNER_ID + " is suspended"));
@@ -373,12 +369,12 @@ class UserControllerTest {
         @Test
         @DisplayName("404 – the user does not exist")
         void notFound() throws Exception {
-            when(userService.updateProfile(OWNER_ID, new UpdateUserProfileRequest("Nuevo", null, null)))
+            when(userService.updateProfile(OWNER_ID, new UpdateUserProfileRequest("Nuevo", "Apellido", null)))
                     .thenThrow(UserNotFoundException.of(OWNER_ID));
 
             mockMvc.perform(put(PROFILE_URL, OWNER_ID).with(buyer(OWNER_ID))
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{ \"firstName\": \"Nuevo\" }"))
+                            .content("{ \"firstName\": \"Nuevo\", \"lastName\": \"Apellido\" }"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.message").value("User with ID " + OWNER_ID + " not found"));
         }

@@ -18,7 +18,7 @@ import org.springframework.validation.annotation.Validated;
  *
  * <p>Example properties:</p>
  * <pre>
- * brevo.base-url=https://api.brevo.com
+ * brevo.base-url=<a href="https://api.brevo.com">...</a>
  * brevo.api.key=change-me
  * brevo.sender.name=Artelier Cajica
  * brevo.sender.email=no-reply@example.com

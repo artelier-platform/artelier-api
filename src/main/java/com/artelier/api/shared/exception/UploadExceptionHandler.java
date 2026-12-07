@@ -1,6 +1,7 @@
 package com.artelier.api.shared.exception;
 
 import com.artelier.api.shared.dto.AppResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -26,6 +27,7 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
  * {@link ArtelierException} — that hierarchy is reserved for business errors
  * thrown by Artelier code. This handler is the adapter between the two worlds.</p>
  */
+@Slf4j
 @RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class UploadExceptionHandler {
@@ -37,10 +39,13 @@ public class UploadExceptionHandler {
      * @return a {@code 413 Payload Too Large} response
      */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
+    @SuppressWarnings("unused")
     public ResponseEntity<AppResponse<Void>> handleMaxUploadSize(
             MaxUploadSizeExceededException ex
-    ) {
-        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+    )
+    {
+        log.warn("Upload failed: file exceeds maximum size", ex);
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
                 .body(AppResponse.error("File exceeds the maximum allowed size"));
     }
 
@@ -51,9 +56,11 @@ public class UploadExceptionHandler {
      * @return a {@code 400 Bad Request} response naming the missing part
      */
     @ExceptionHandler(MissingServletRequestPartException.class)
+    @SuppressWarnings("unused")
     public ResponseEntity<AppResponse<Void>> handleMissingPart(
             MissingServletRequestPartException ex
     ) {
+        log.warn("Upload failed: missing required part", ex);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(AppResponse.error(
                         "Missing required part '" + ex.getRequestPartName() + "'"

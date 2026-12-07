@@ -45,20 +45,7 @@ public class PaymentNotFoundException extends ArtelierException {
      * @return a new {@code PaymentNotFoundException} with HTTP 404
      */
     public static PaymentNotFoundException byReference(String reference) {
-        return new PaymentNotFoundException(reference, null, null);
-    }
-
-    /**
-     * Creates a {@code PaymentNotFoundException} for a lookup by merchant
-     * reference, chaining an underlying cause.
-     *
-     * @param reference the reference that did not match any payment; must not
-     *                  be {@code null}
-     * @param cause     the underlying cause; may be {@code null}
-     * @return a new {@code PaymentNotFoundException} with HTTP 404
-     */
-    public static PaymentNotFoundException byReference(String reference, Throwable cause) {
-        return new PaymentNotFoundException(reference, null, cause);
+        return new PaymentNotFoundException(reference, null);
     }
 
     /**
@@ -70,20 +57,7 @@ public class PaymentNotFoundException extends ArtelierException {
      * @return a new {@code PaymentNotFoundException} with HTTP 404
      */
     public static PaymentNotFoundException byOrderId(UUID orderId) {
-        return new PaymentNotFoundException(null, orderId, null);
-    }
-
-    /**
-     * Creates a {@code PaymentNotFoundException} for a lookup by order
-     * identifier, chaining an underlying cause.
-     *
-     * @param orderId the order that has no associated payment; must not be
-     *                {@code null}
-     * @param cause   the underlying cause; may be {@code null}
-     * @return a new {@code PaymentNotFoundException} with HTTP 404
-     */
-    public static PaymentNotFoundException byOrderId(UUID orderId, Throwable cause) {
-        return new PaymentNotFoundException(null, orderId, cause);
+        return new PaymentNotFoundException(null, orderId);
     }
 
     /**
@@ -94,10 +68,9 @@ public class PaymentNotFoundException extends ArtelierException {
      *                  order-based lookups
      * @param orderId   the order identifier with no payment, or {@code null}
      *                  for reference-based lookups
-     * @param cause     the underlying cause; may be {@code null}
      */
-    private PaymentNotFoundException(String reference, UUID orderId, Throwable cause) {
-        super(buildMessage(reference, orderId), HttpStatus.NOT_FOUND, cause);
+    private PaymentNotFoundException(String reference, UUID orderId) {
+        super(buildMessage(reference, orderId), HttpStatus.NOT_FOUND, null);
         this.reference = reference;
         this.orderId = orderId;
     }

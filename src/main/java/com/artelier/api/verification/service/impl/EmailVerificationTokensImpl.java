@@ -5,6 +5,7 @@ import com.artelier.api.auth.security.UserJwtService;
 import com.artelier.api.verification.exception.InvalidEmailVerificationTokenException;
 import com.artelier.api.verification.service.EmailVerificationTokens;
 import io.jsonwebtoken.JwtException;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.Objects;
@@ -40,6 +41,7 @@ import java.util.UUID;
  * @see UserJwtService
  */
 @Service
+@RequiredArgsConstructor
 public class EmailVerificationTokensImpl implements EmailVerificationTokens {
 
     /**
@@ -48,16 +50,6 @@ public class EmailVerificationTokensImpl implements EmailVerificationTokens {
      * class does not read configuration directly.
      */
     private final UserJwtService userJwtService;
-
-    /**
-     * Constructs a new {@code EmailVerificationTokensImpl}.
-     *
-     * @param userJwtService the JWT service used to issue and parse verification
-     *                       tokens; must not be {@code null}
-     */
-    public EmailVerificationTokensImpl(UserJwtService userJwtService) {
-        this.userJwtService = userJwtService;
-    }
 
     /**
      * Issues a signed JWT verification token for a specific email record identifier

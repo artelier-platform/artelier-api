@@ -1,16 +1,16 @@
 package com.artelier.api.shared.dto.swagger;
 
-import com.artelier.api.shared.dto.AppResponse;
 import com.artelier.api.auth.dto.response.AuthResponse;
 import com.artelier.api.banner.dto.response.BannerResponse;
-import com.artelier.api.catalog.dto.response.CategoryResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
-import com.artelier.api.order.dto.response.OrderResponse;
-import com.artelier.api.payment.dto.response.PaymentResponse;
+import com.artelier.api.catalog.dto.response.CategoryResponse;
 import com.artelier.api.catalog.dto.response.ProductResponse;
-import com.artelier.api.stats.dto.response.StatsResponse;
 import com.artelier.api.catalog.dto.response.UploadedAssetResponse;
 import com.artelier.api.integration.wompi.dto.response.WompiFinancialInstitutionsResponse;
+import com.artelier.api.order.dto.response.OrderResponse;
+import com.artelier.api.payment.dto.response.PaymentResponse;
+import com.artelier.api.shared.dto.AppResponse;
+import com.artelier.api.stats.dto.response.StatsResponse;
 import org.springframework.data.domain.Page;
 
 import java.util.List;
@@ -59,6 +59,7 @@ import java.util.List;
  * {@code static} and non-{@code final} so that frameworks can subclass them if
  * they ever need to (e.g. for proxying in tests).</p>
  */
+@SuppressWarnings("ALL")
 public final class SwaggerResponses {
 
     /**

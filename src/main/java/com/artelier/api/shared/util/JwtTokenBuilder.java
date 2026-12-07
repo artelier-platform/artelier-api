@@ -1,20 +1,19 @@
 package com.artelier.api.shared.util;
 
-import com.artelier.api.auth.enums.TokenReason;
 import com.artelier.api.shared.exception.jwt.InvalidJwtSecretException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import io.jsonwebtoken.security.WeakKeyException;
 
+import javax.crypto.SecretKey;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
-import javax.crypto.SecretKey;
+import static com.artelier.api.shared.util.Arguments.requireNonNull;
 
 /**
  * Utility builder class extending {@link JwtCore} to construct and sign JSON Web Tokens (JWT)
@@ -36,13 +35,14 @@ import javax.crypto.SecretKey;
  * never exposed.</p>
  *
  * <p><strong>Optional fields.</strong> {@code keyId} is included in the JWT header
- * only when non-null and non-blank; {@code idToken} and {@code claims} are omitted
- * when {@code null}. This lets the same builder serve both access tokens (which
- * typically set {@code idToken} to the session id) and simple verification tokens
- * (which only need a subject).</p>
+ * only when non-null and non-blank; {@link TokenSpec#idToken()} and
+ * {@link TokenSpec#claims()} are omitted when {@code null}. This lets the same
+ * builder serve both access tokens (which typically set {@code idToken} to the
+ * session id) and simple verification tokens (which only need a subject).</p>
  *
  * @see JwtCore
  * @see JwtTokenParser
+ * @see TokenSpec
  */
 public class JwtTokenBuilder extends JwtCore {
 
@@ -84,20 +84,22 @@ public class JwtTokenBuilder extends JwtCore {
     }
 
     /**
-     * Generates a signed JWT compact string using the specified parameters, claims, and optional key ID.
+     * Generates a signed JWT compact string using the specified parameters, a
+     * {@link TokenSpec} carrying the variable token data, and an optional key ID.
      *
-     * <p>Claims set on the token:</p>
+     * <p>This is the canonical overload; the other one delegates to it. Claims set
+     * on the token:</p>
      * <ul>
      *   <li>{@code iss} — the supplied issuer</li>
-     *   <li>{@code sub} — the supplied subject (typically the user or email id)</li>
-     *   <li>{@code jti} — the supplied {@code idToken}, omitted when {@code null}</li>
+     *   <li>{@code sub} — {@link TokenSpec#subject()}</li>
+     *   <li>{@code jti} — {@link TokenSpec#idToken()}, omitted when {@code null}</li>
      *   <li>{@code iat} — the current instant</li>
      *   <li>{@code exp} — {@code iat + expirationMillis}</li>
-     *   <li>{@code reason} — the supplied {@link TokenReason}, indicating the purpose
+     *   <li>{@code reason} — {@link TokenSpec#reason()}, indicating the purpose
      *       for which the token was issued (e.g., access, refresh, email verification)</li>
      *   <li>{@code kid} — the supplied {@code keyId}, included in the header only
      *       when non-null and non-blank</li>
-     *   <li>every entry of {@code claims}, when non-null and non-empty</li>
+     *   <li>every entry of {@link TokenSpec#claims()}, when non-null and non-empty</li>
      * </ul>
      *
      * <p>The signing key is derived once per distinct {@code secret} value and
@@ -109,28 +111,20 @@ public class JwtTokenBuilder extends JwtCore {
      * @param issuer           the expected token issuer
      * @param keyId            the optional key identifier to include in the JWT header
      *                         (can be {@code null} or blank)
-     * @param subject          the subject (typically the user ID) of the token
-     * @param idToken          the unique identifier (typically the session ID) of the token
-     * @param reason           the reason for which the token is issued
-     *                         (e.g., {@link TokenReason#ACCESS}, {@link TokenReason#REFRESH},
-     *                         {@link TokenReason#EMAIL_VERIFICATION}); must not be {@code null}
-     * @param claims           a map of custom claims to include in the token payload
-     *                         (can be {@code null} or empty)
+     * @param spec             the variable token data (subject, idToken, reason, claims);
+     *                         must not be {@code null} and its {@code reason} must not be {@code null}
      * @return the compact signed JWT string
      * @throws IllegalArgumentException if the derived secret key is shorter than 32 bytes
-     * @throws NullPointerException     if {@code reason} is {@code null}
+     * @throws NullPointerException     if {@code spec} or its {@code reason} is {@code null}
      */
     public static String generateToken(
             String secret,
             long expirationMillis,
             String issuer,
             String keyId,
-            String subject,
-            String idToken,
-            TokenReason reason,
-            Map<String, Object> claims
+            TokenSpec spec
     ) {
-        Objects.requireNonNull(reason, "reason must not be null");
+        requireNonNull(spec, "spec");
 
         SecretKey signingKey = signingKeyFor(secret);
 
@@ -138,17 +132,18 @@ public class JwtTokenBuilder extends JwtCore {
 
         var builder = Jwts.builder()
                 .issuer(issuer)
-                .subject(subject)
-                .id(idToken)
+                .subject(spec.subject())
+                .id(spec.idToken())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusMillis(expirationMillis)))
-                .claim("reason", reason.name())
+                .claim("reason", spec.reason().name())
                 .signWith(signingKey);
 
         if (keyId != null && !keyId.isBlank()) {
             builder.header().keyId(keyId);
         }
 
+        Map<String, Object> claims = spec.claims();
         if (claims != null && !claims.isEmpty()) {
             builder.claims(claims);
         }
@@ -157,132 +152,29 @@ public class JwtTokenBuilder extends JwtCore {
     }
 
     /**
-     * Generates a signed JWT compact string using the specified parameters, key identifier, subject,
-     * session token identifier, and token reason, without additional custom claims.
+     * Generates a signed JWT compact string using the specified parameters and a
+     * {@link TokenSpec}, without a key identifier.
      *
-     * <p>This is a convenience overload of
-     * {@link #generateToken(String, long, String, String, String, String, TokenReason, Map)}
-     * with no custom claims.</p>
+     * <p>Convenience overload of
+     * {@link #generateToken(String, long, String, String, TokenSpec)} with
+     * {@code keyId} set to {@code null}.</p>
      *
      * @param secret           the secret string used to derive the signing key
      * @param expirationMillis the token expiration time in milliseconds
      * @param issuer           the expected token issuer
-     * @param keyId            the optional key identifier to include in the JWT header
-     *                         (can be {@code null} or blank)
-     * @param subject          the subject of the token
-     * @param idToken          the unique session token identifier
-     * @param reason           the reason for which the token is issued
-     *                         (e.g., {@link TokenReason#ACCESS}, {@link TokenReason#REFRESH},
-     *                         {@link TokenReason#EMAIL_VERIFICATION}); must not be {@code null}
+     * @param spec             the variable token data (subject, idToken, reason, claims);
+     *                         must not be {@code null} and its {@code reason} must not be {@code null}
      * @return the compact signed JWT string
      * @throws IllegalArgumentException if the derived secret key is shorter than 32 bytes
-     * @throws NullPointerException     if {@code reason} is {@code null}
+     * @throws NullPointerException     if {@code spec} or its {@code reason} is {@code null}
      */
     public static String generateToken(
             String secret,
             long expirationMillis,
             String issuer,
-            String keyId,
-            String subject,
-            String idToken,
-            TokenReason reason
+            TokenSpec spec
     ) {
-        return generateToken(secret, expirationMillis, issuer, keyId, subject, idToken, reason, null);
-    }
-
-    /**
-     * Generates a signed JWT compact string using the specified parameters, key identifier, and subject,
-     * without token identifiers or custom claims.
-     *
-     * <p>This is a convenience overload of
-     * {@link #generateToken(String, long, String, String, String, String, TokenReason)}
-     * that omits the token identifier ({@code idToken} defaults to {@code null}).</p>
-     *
-     * @param secret           the secret string used to derive the signing key
-     * @param expirationMillis the token expiration time in milliseconds
-     * @param issuer           the expected token issuer
-     * @param keyId            the optional key identifier to include in the JWT header
-     *                         (can be {@code null} or blank)
-     * @param subject          the subject of the token
-     * @param reason           the reason for which the token is issued
-     *                         (e.g., {@link TokenReason#ACCESS}, {@link TokenReason#REFRESH},
-     *                         {@link TokenReason#EMAIL_VERIFICATION}); must not be {@code null}
-     * @return the compact signed JWT string
-     * @throws IllegalArgumentException if the derived secret key is shorter than 32 bytes
-     * @throws NullPointerException     if {@code reason} is {@code null}
-     */
-    public static String generateToken(
-            String secret,
-            long expirationMillis,
-            String issuer,
-            String keyId,
-            String subject,
-            TokenReason reason
-    ) {
-        return generateToken(secret, expirationMillis, issuer, keyId, subject, null, reason, null);
-    }
-
-    /**
-     * Generates a basic signed JWT compact string using only the secret, expiration, issuer,
-     * subject, and token reason.
-     *
-     * <p>This is a convenience overload of
-     * {@link #generateToken(String, long, String, String, String, String, TokenReason, Map)}
-     * that omits the key identifier, the token identifier, and custom claims
-     * ({@code keyId} and {@code idToken} default to {@code null}).</p>
-     *
-     * @param secret           the secret string used to derive the signing key
-     * @param expirationMillis the token expiration time in milliseconds
-     * @param issuer           the expected token issuer
-     * @param subject          the subject of the token
-     * @param reason           the reason for which the token is issued
-     *                         (e.g., {@link TokenReason#ACCESS}, {@link TokenReason#REFRESH},
-     *                         {@link TokenReason#EMAIL_VERIFICATION}); must not be {@code null}
-     * @return the compact signed JWT string
-     * @throws IllegalArgumentException if the derived secret key is shorter than 32 bytes
-     * @throws NullPointerException     if {@code reason} is {@code null}
-     */
-    public static String generateToken(
-            String secret,
-            long expirationMillis,
-            String issuer,
-            String subject,
-            TokenReason reason
-    ) {
-        return generateToken(secret, expirationMillis, issuer, null, subject, null, reason, null);
-    }
-
-    /**
-     * Generates a signed JWT compact string using the specified parameters, subject, token reason,
-     * and custom claims, without a key identifier or token identifier.
-     *
-     * <p>This is a convenience overload of
-     * {@link #generateToken(String, long, String, String, String, String, TokenReason, Map)}
-     * that omits the key identifier and the token identifier
-     * ({@code keyId} and {@code idToken} default to {@code null}).</p>
-     *
-     * @param secret           the secret string used to derive the signing key
-     * @param expirationMillis the token expiration time in milliseconds
-     * @param issuer           the expected token issuer
-     * @param subject          the subject of the token
-     * @param reason           the reason for which the token is issued
-     *                         (e.g., {@link TokenReason#ACCESS}, {@link TokenReason#REFRESH},
-     *                         {@link TokenReason#EMAIL_VERIFICATION}); must not be {@code null}
-     * @param claims           a map of custom claims to include in the token payload
-     *                         (can be {@code null} or empty)
-     * @return the compact signed JWT string
-     * @throws IllegalArgumentException if the derived secret key is shorter than 32 bytes
-     * @throws NullPointerException     if {@code reason} is {@code null}
-     */
-    public static String generateToken(
-            String secret,
-            long expirationMillis,
-            String issuer,
-            String subject,
-            TokenReason reason,
-            Map<String, Object> claims
-    ) {
-        return generateToken(secret, expirationMillis, issuer, null, subject, null, reason, claims);
+        return generateToken(secret, expirationMillis, issuer, null, spec);
     }
 
     /**

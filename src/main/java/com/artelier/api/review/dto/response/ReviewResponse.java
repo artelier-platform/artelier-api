@@ -40,6 +40,7 @@ import java.util.UUID;
  * @param updatedAt  timestamp when the review was last modified; never
  *                   {@code null}
  */
+@SuppressWarnings("unused")
 @Schema(
         name = "ReviewResponse",
         description = "Product review information"

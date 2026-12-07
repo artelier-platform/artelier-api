@@ -149,7 +149,7 @@ public class UserController {
             @PathVariable UUID userId,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        if (!isOwner(principal, userId) && !isAdmin(principal)) {
+        if (isOwner(principal, userId) && !isAdmin(principal)) {
             throw new AccessDeniedException("Not allowed to read this profile");
         }
         return ResponseEntity.ok(AppResponse.success(
@@ -236,7 +236,7 @@ public class UserController {
             @AuthenticationPrincipal UserPrincipal principal,
             @Valid @RequestBody UpdateUserProfileRequest request
     ) {
-        if (!isOwner(principal, userId)) {
+        if (isOwner(principal, userId)) {
             throw new AccessDeniedException("Not allowed to update this profile");
         }
         return ResponseEntity.ok(AppResponse.success(
@@ -244,7 +244,7 @@ public class UserController {
     }
 
     private static boolean isOwner(UserPrincipal p, UUID userId) {
-        return p != null && userId.equals(p.getUser().getId());
+        return p == null || !userId.equals(p.getUser().getId());
     }
 
     private static boolean isAdmin(UserPrincipal p) {

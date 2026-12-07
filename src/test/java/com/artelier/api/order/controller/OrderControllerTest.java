@@ -1,17 +1,18 @@
 package com.artelier.api.order.controller;
 
-import com.artelier.api.shared.config.SecurityConfig;
+import com.artelier.api.auth.security.UserPrincipal;
 import com.artelier.api.config.WithSecurity;
 import com.artelier.api.order.dto.request.OrderRequest;
 import com.artelier.api.order.dto.response.OrderItemResponse;
 import com.artelier.api.order.dto.response.OrderResponse;
-import com.artelier.api.user.entity.User;
 import com.artelier.api.order.enums.OrderStatus;
+import com.artelier.api.order.service.OrderService;
+import com.artelier.api.shared.config.SecurityConfig;
+import com.artelier.api.shared.exception.ArtelierException;
+import com.artelier.api.user.entity.User;
 import com.artelier.api.user.enums.Role;
 import com.artelier.api.user.enums.UserStatus;
-import com.artelier.api.shared.exception.ArtelierException;
-import com.artelier.api.auth.security.UserPrincipal;
-import com.artelier.api.order.service.OrderService;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -31,21 +32,15 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.ArgumentMatchers.same;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -118,7 +113,7 @@ class OrderControllerTest {
 
     record InvalidBody(String label, String json, String field) {
         @Override
-        public String toString() {
+        public @NonNull String toString() {
             return label;
         }
     }
@@ -424,14 +419,14 @@ class OrderControllerTest {
             assertThat(pageable.getPageNumber()).isEqualTo(2);
             assertThat(pageable.getPageSize()).isEqualTo(5);
             assertThat(pageable.getSort().getOrderFor("createdAt")).isNotNull();
-            assertThat(pageable.getSort().getOrderFor("createdAt").getDirection())
+            assertThat(Objects.requireNonNull(pageable.getSort().getOrderFor("createdAt")).getDirection())
                     .isEqualTo(Sort.Direction.DESC);
         }
 
         @Test
         @DisplayName("400 – unknown status value is rejected before reaching the service")
         void unknownStatus() throws Exception {
-            mockMvc.perform(get("/orders").param("status", "UNKNOWN").with(user(admin)))
+            mockMvc.perform(get("/orders").param("status", "UNK 1NOWN").with(user(admin)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.success").value(false))
                     .andExpect(jsonPath("$.message").value("Invalid value for parameter 'status'"));
@@ -577,7 +572,6 @@ class OrderControllerTest {
         }
     }
 
-    // GET /orders/{id}
 
     @Nested
     @DisplayName("GET /orders/{id}")

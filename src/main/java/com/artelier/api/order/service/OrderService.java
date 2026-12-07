@@ -86,13 +86,13 @@ public interface OrderService {
      * Applies a status transition bypassing the role guard. Reserved for the
      * payment flow.
      *
-     * <p>Cancelled orders cannot be modified: attempting to do so results in a
+     * <p>Canceled orders cannot be modified: attempting to do so results in a
      * {@code 400 Bad Request}.</p>
      *
      * @param orderId   the order identifier; must not be {@code null}
      * @param newStatus the target status; must not be {@code null}
      * @throws com.artelier.api.order.exception.OrderNotFoundException if the order does not exist
-     * @throws com.artelier.api.shared.exception.ArtelierException      with {@code 400} if the order is cancelled
+     * @throws com.artelier.api.shared.exception.ArtelierException      with {@code 400} if the order is canceled
      */
     void updateOrderStatusInternal(UUID orderId, OrderStatus newStatus);
 

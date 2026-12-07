@@ -3,20 +3,20 @@ package com.artelier.api.auth.service;
 import com.artelier.api.auth.dto.request.LoginRequest;
 import com.artelier.api.auth.dto.request.RegisterRequest;
 import com.artelier.api.auth.dto.response.AuthResponse;
-import com.artelier.api.auth.model.IssuedSession;
-import com.artelier.api.user.dto.response.UserProfileResponse;
-import com.artelier.api.user.entity.User;
 import com.artelier.api.auth.entity.UserSession;
-import com.artelier.api.user.enums.Role;
 import com.artelier.api.auth.enums.SessionRevocationReason;
-import com.artelier.api.user.enums.UserStatus;
-import com.artelier.api.shared.exception.ArtelierException;
-import com.artelier.api.user.mapper.UserMapper;
-import com.artelier.api.user.repository.UserEmailRepository;
-import com.artelier.api.user.repository.UserRepository;
+import com.artelier.api.auth.model.IssuedSession;
 import com.artelier.api.auth.security.UserJwtService;
 import com.artelier.api.auth.service.impl.AuthServiceImpl;
 import com.artelier.api.auth.service.impl.LoginAttemptServiceImpl;
+import com.artelier.api.shared.exception.ArtelierException;
+import com.artelier.api.user.dto.response.UserProfileResponse;
+import com.artelier.api.user.entity.User;
+import com.artelier.api.user.enums.Role;
+import com.artelier.api.user.enums.UserStatus;
+import com.artelier.api.user.mapper.UserMapper;
+import com.artelier.api.user.repository.UserRepository;
+import com.artelier.api.user.service.UserEmailService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -41,13 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
-import com.artelier.api.user.service.UserEmailService;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AuthService")
@@ -55,12 +49,12 @@ class AuthServiceTest {
 
     private static final String PASSWORD = "StrongPass123";
     private static final long EXPIRATION_MS = 900_000L;
+    private static final String DEFAULT_USERNAME = "Geronimo01";
 
     @Mock private UserRepository userRepository;
-    @Mock private UserEmailRepository userEmailRepository;
     @Mock private UserEmailService userEmailService;
     @Mock private UserSessionService userSessionService;
-    @Mock private UserJwtService UserJwtService;
+    @Mock private UserJwtService userJwtService;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private LoginAttemptServiceImpl loginAttemptService;
     @Mock private UserMapper userMapper;
@@ -74,7 +68,7 @@ class AuthServiceTest {
     private static User userWithStatus(UserStatus status) {
         return User.builder()
                 .id(UUID.randomUUID())
-                .username("Geronimo01")
+                .username(DEFAULT_USERNAME)
                 .passwordHash("hashed")
                 .firstName("Geronimo")
                 .lastName("Rodriguez")
@@ -88,7 +82,7 @@ class AuthServiceTest {
     private static UserProfileResponse profileOf(User u) {
         return new UserProfileResponse(
                 u.getId(), u.getUsername(), u.getFirstName(), u.getLastName(),
-                u.getPhoneCountryCode(), u.getPhoneNumber(), null, null,
+                u.getPhoneCountryCode(), u.getPhoneNumber(), null,
                 u.getStatus(), u.getRole(), List.of(), null);
     }
 
@@ -112,15 +106,15 @@ class AuthServiceTest {
 
     /** Stubs what turns an issued session into an AuthResponse. */
     private void stubTokens(User user, IssuedSession issued) {
-        when(UserJwtService.generateAccessToken(user.getId(), issued.session().getId(), user.getRole()))
+        when(userJwtService.generateAccessToken(user.getId(), issued.session().getId(), user.getRole()))
                 .thenReturn("access-token");
-        when(UserJwtService.getAccessExpirationMs()).thenReturn(EXPIRATION_MS);
+        when(userJwtService.getAccessExpirationMs()).thenReturn(EXPIRATION_MS);
         when(userMapper.toProfileResponse(user)).thenReturn(profileOf(user));
     }
 
     /** The repository lookup is case-insensitive; the test must not depend on how the service normalizes. */
-    private static String sameUsername(String expected) {
-        return argThat(actual -> expected.equalsIgnoreCase(actual));
+    private static String sameUsername() {
+        return argThat(AuthServiceTest.DEFAULT_USERNAME::equalsIgnoreCase);
     }
 
     private static void assertStatus(Runnable action, HttpStatus expected) {
@@ -142,7 +136,7 @@ class AuthServiceTest {
         void createsUserEmailAndSession() {
             UUID userId = UUID.randomUUID();
 
-            when(userRepository.existsByUsernameIgnoreCase("Geronimo01")).thenReturn(false);
+            when(userRepository.existsByUsernameIgnoreCase(DEFAULT_USERNAME)).thenReturn(false);
             when(passwordEncoder.encode(PASSWORD)).thenReturn("encoded");
             when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> {
                 User u = inv.getArgument(0);
@@ -152,12 +146,12 @@ class AuthServiceTest {
             when(userMapper.toProfileResponse(any(User.class)))
                     .thenAnswer(inv -> profileOf(inv.getArgument(0)));
 
-            UserProfileResponse response = authService.register(registerRequest("Geronimo01"));
+            UserProfileResponse response = authService.register(registerRequest(DEFAULT_USERNAME));
 
             ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
             verify(userRepository).saveAndFlush(saved.capture());
             User user = saved.getValue();
-            assertThat(user.getUsername()).isEqualTo("Geronimo01"); // as typed
+            assertThat(user.getUsername()).isEqualTo(DEFAULT_USERNAME); // as typed
             assertThat(user.getPasswordHash()).isEqualTo("encoded");
             assertThat(user.getFirstName()).isEqualTo("Geronimo");
             assertThat(user.getLastName()).isEqualTo("Rodriguez");
@@ -173,8 +167,8 @@ class AuthServiceTest {
             order.verify(userRepository).saveAndFlush(any(User.class));
             order.verify(userEmailService).addEmail(userId, "geronimo@example.com");
 
-            // Register returns the profile only; the client signs in afterwards.
-            verifyNoInteractions(userSessionService, UserJwtService);
+            // Register returns the profile only; the client signs in afterward.
+            verifyNoInteractions(userSessionService, userJwtService);
         }
 
         @Test
@@ -186,28 +180,28 @@ class AuthServiceTest {
                     HttpStatus.CONFLICT);
 
             verify(userRepository, never()).saveAndFlush(any());
-            verifyNoInteractions(passwordEncoder, userEmailService, userSessionService, UserJwtService);
+            verifyNoInteractions(passwordEncoder, userEmailService, userSessionService, userJwtService);
         }
 
         @Test
         @DisplayName("409 – concurrent registration: the DB unique constraint wins the race")
         void raceOnUniqueConstraint() {
-            when(userRepository.existsByUsernameIgnoreCase("Geronimo01")).thenReturn(false);
+            when(userRepository.existsByUsernameIgnoreCase(DEFAULT_USERNAME)).thenReturn(false);
             when(passwordEncoder.encode(any())).thenReturn("encoded");
             when(userRepository.saveAndFlush(any(User.class)))
                     .thenThrow(new DataIntegrityViolationException("uk_users_username_lower"));
 
-            assertStatus(() -> authService.register(registerRequest("Geronimo01")),
+            assertStatus(() -> authService.register(registerRequest(DEFAULT_USERNAME)),
                     HttpStatus.CONFLICT);
 
-            verifyNoInteractions(userEmailService, userSessionService, UserJwtService);
+            verifyNoInteractions(userEmailService, userSessionService, userJwtService);
         }
 
         @Test
         @DisplayName("409 – email already used: no session and no tokens are issued")
         void emailAlreadyUsed() {
             UUID userId = UUID.randomUUID();
-            when(userRepository.existsByUsernameIgnoreCase("Geronimo01")).thenReturn(false);
+            when(userRepository.existsByUsernameIgnoreCase(DEFAULT_USERNAME)).thenReturn(false);
             when(passwordEncoder.encode(any())).thenReturn("encoded");
             when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> {
                 User u = inv.getArgument(0);
@@ -217,10 +211,10 @@ class AuthServiceTest {
             doThrow(ArtelierException.conflict("Email already in use"))
                     .when(userEmailService).addEmail(userId, "geronimo@example.com");
 
-            assertStatus(() -> authService.register(registerRequest("Geronimo01")),
+            assertStatus(() -> authService.register(registerRequest(DEFAULT_USERNAME)),
                     HttpStatus.CONFLICT);
 
-            verifyNoInteractions(userSessionService, UserJwtService);
+            verifyNoInteractions(userSessionService, userJwtService);
         }
     }
 
@@ -241,12 +235,12 @@ class AuthServiceTest {
 
             // The attempts key is lowercase so MimiRandomS / mimirandoms share one bucket.
             when(loginAttemptService.tryConsume("geronimo01")).thenReturn(true);
-            when(userRepository.findByUsernameIgnoreCase(sameUsername("Geronimo01"))).thenReturn(Optional.of(user));
+            when(userRepository.findByUsernameIgnoreCase(sameUsername())).thenReturn(Optional.of(user));
             when(passwordEncoder.matches(PASSWORD, "hashed")).thenReturn(true);
             when(userSessionService.create(user)).thenReturn(issued);
             stubTokens(user, issued);
 
-            AuthResponse response = authService.login(new LoginRequest("Geronimo01", PASSWORD));
+            AuthResponse response = authService.login(new LoginRequest(DEFAULT_USERNAME, PASSWORD));
 
             assertThat(response.accessToken()).isEqualTo("access-token");
             assertThat(response.refreshToken()).isEqualTo("refresh-1");
@@ -287,7 +281,7 @@ class AuthServiceTest {
             assertStatus(() -> authService.login(new LoginRequest("pending@example.com", PASSWORD)),
                     HttpStatus.UNAUTHORIZED);
 
-            verifyNoInteractions(userSessionService, UserJwtService);
+            verifyNoInteractions(userSessionService, userJwtService);
         }
 
         @Test
@@ -299,7 +293,7 @@ class AuthServiceTest {
             assertStatus(() -> authService.login(new LoginRequest("ghost", PASSWORD)),
                     HttpStatus.UNAUTHORIZED);
 
-            verifyNoInteractions(userSessionService, UserJwtService);
+            verifyNoInteractions(userSessionService, userJwtService);
         }
 
         @Test
@@ -307,14 +301,14 @@ class AuthServiceTest {
         void wrongPassword() {
             User user = userWithStatus(UserStatus.ACTIVE);
             when(loginAttemptService.tryConsume("geronimo01")).thenReturn(true);
-            when(userRepository.findByUsernameIgnoreCase(sameUsername("Geronimo01"))).thenReturn(Optional.of(user));
+            when(userRepository.findByUsernameIgnoreCase(sameUsername())).thenReturn(Optional.of(user));
             when(passwordEncoder.matches("wrong-password", "hashed")).thenReturn(false);
 
-            assertStatus(() -> authService.login(new LoginRequest("Geronimo01", "wrong-password")),
+            assertStatus(() -> authService.login(new LoginRequest(DEFAULT_USERNAME, "wrong-password")),
                     HttpStatus.UNAUTHORIZED);
 
             verify(loginAttemptService, never()).reset(any());
-            verifyNoInteractions(userSessionService, UserJwtService);
+            verifyNoInteractions(userSessionService, userJwtService);
         }
 
         @Test
@@ -322,13 +316,13 @@ class AuthServiceTest {
         void suspendedWithCorrectPassword() {
             User user = userWithStatus(UserStatus.SUSPENDED);
             when(loginAttemptService.tryConsume("geronimo01")).thenReturn(true);
-            when(userRepository.findByUsernameIgnoreCase(sameUsername("Geronimo01"))).thenReturn(Optional.of(user));
+            when(userRepository.findByUsernameIgnoreCase(sameUsername())).thenReturn(Optional.of(user));
             when(passwordEncoder.matches(PASSWORD, "hashed")).thenReturn(true);
 
-            assertStatus(() -> authService.login(new LoginRequest("Geronimo01", PASSWORD)),
+            assertStatus(() -> authService.login(new LoginRequest(DEFAULT_USERNAME, PASSWORD)),
                     HttpStatus.FORBIDDEN);
 
-            verifyNoInteractions(userSessionService, UserJwtService);
+            verifyNoInteractions(userSessionService, userJwtService);
         }
 
         @Test
@@ -336,10 +330,10 @@ class AuthServiceTest {
         void suspendedWithWrongPassword() {
             User user = userWithStatus(UserStatus.SUSPENDED);
             when(loginAttemptService.tryConsume("geronimo01")).thenReturn(true);
-            when(userRepository.findByUsernameIgnoreCase(sameUsername("Geronimo01"))).thenReturn(Optional.of(user));
+            when(userRepository.findByUsernameIgnoreCase(sameUsername())).thenReturn(Optional.of(user));
             when(passwordEncoder.matches("wrong-password", "hashed")).thenReturn(false);
 
-            assertStatus(() -> authService.login(new LoginRequest("Geronimo01", "wrong-password")),
+            assertStatus(() -> authService.login(new LoginRequest(DEFAULT_USERNAME, "wrong-password")),
                     HttpStatus.UNAUTHORIZED);
         }
 
@@ -348,11 +342,11 @@ class AuthServiceTest {
         void rateLimited() {
             when(loginAttemptService.tryConsume("geronimo01")).thenReturn(false);
 
-            assertStatus(() -> authService.login(new LoginRequest("Geronimo01", PASSWORD)),
+            assertStatus(() -> authService.login(new LoginRequest(DEFAULT_USERNAME, PASSWORD)),
                     HttpStatus.TOO_MANY_REQUESTS);
 
             verifyNoInteractions(userRepository, userEmailService, passwordEncoder,
-                    userSessionService, UserJwtService);
+                    userSessionService, userJwtService);
         }
     }
 
@@ -389,7 +383,7 @@ class AuthServiceTest {
 
             assertStatus(() -> authService.refresh("old-refresh"), HttpStatus.FORBIDDEN);
 
-            verifyNoInteractions(UserJwtService);
+            verifyNoInteractions(userJwtService);
         }
 
         @Test
@@ -400,7 +394,7 @@ class AuthServiceTest {
 
             assertStatus(() -> authService.refresh("bad"), HttpStatus.UNAUTHORIZED);
 
-            verifyNoInteractions(UserJwtService);
+            verifyNoInteractions(userJwtService);
         }
     }
 

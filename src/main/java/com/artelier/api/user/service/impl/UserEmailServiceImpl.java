@@ -20,7 +20,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -329,7 +328,7 @@ public class UserEmailServiceImpl implements UserEmailService {
         UserEmail userEmail = userEmailRepository.findById(emailId)
                 .orElseThrow(() -> UserEmailNotFoundException.byId(emailId));
 
-        if (userEmail.isVerified()) {
+        if (userEmail.canBePrimary()) {
             return userEmailMapper.toResponse(userEmail);
         }
 
@@ -397,7 +396,7 @@ public class UserEmailServiceImpl implements UserEmailService {
             throw UserSuspendedException.of(userId);
         }
 
-        if (userEmail.isVerified()) {
+        if (userEmail.canBePrimary()) {
             return userEmailMapper.toResponse(userEmail);
         }
 
@@ -467,7 +466,7 @@ public class UserEmailServiceImpl implements UserEmailService {
                 .findByIdAndUserId(emailId, userId)
                 .orElseThrow(() -> UserEmailNotFoundException.byIdAndUserId(emailId, userId));
 
-        if (!userEmail.isVerified()) {
+        if (!userEmail.canBePrimary()) {
             throw UserEmailNotVerifiedException.of(emailId);
         }
 

@@ -20,10 +20,11 @@ import org.springframework.validation.annotation.Validated;
  * cloudinary.api-secret=change-me
  * </pre>
  */
+@SuppressWarnings("unused")
 @Getter
 @Setter
 @Validated
-@ConfigurationProperties(prefix = "cloudinary")
+@ConfigurationProperties(prefix = "Cloudinary")
 public class CloudinaryProperties {
 
     @NotBlank

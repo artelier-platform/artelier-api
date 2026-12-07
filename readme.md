@@ -1,24 +1,36 @@
 <a id="top"></a>
 
+<!--suppress HtmlDeprecatedAttribute -->
 <p align="center">
-  <img src="docs/primary_logo.png" alt="Artelier API" width="100%"/>
+  <img src="docs/primary_logo.svg" alt="Artelier API" width="1920"/>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white" alt="Java 21"/>
-  <img src="https://img.shields.io/badge/Spring_Boot-4.0-6DB33F?logo=springboot&logoColor=white" alt="Spring Boot"/>
-  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL"/>
-  <img src="https://img.shields.io/badge/JWT-Auth-black" alt="JWT"/>
-  <img src="https://img.shields.io/badge/Cloudinary-Media-3448C5" alt="Cloudinary"/>
+  <img src="https://img.shields.io/badge/Spring_Boot-4.2-6DB33F?logo=springboot&logoColor=white" alt="Spring Boot 4.2"/>
+  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 16"/>
+  <img src="https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white" alt="Redis 7"/>
+  <img src="https://img.shields.io/badge/Apache_Kafka-KRaft-231F20?logo=apachekafka&logoColor=white" alt="Kafka"/>
   <img src="https://img.shields.io/badge/Wompi-Payments-6C47FF" alt="Wompi"/>
-  <img src="https://img.shields.io/badge/version-1.0.0-blue" alt="version"/>
+  <img src="https://img.shields.io/badge/version-2.0.0-blue" alt="version 2.0.0"/>
   <img src="https://img.shields.io/github/last-commit/artelier-platform/artelier-api" alt="last commit"/>
   <img src="https://img.shields.io/badge/license-MIT-green" alt="license"/>
 </p>
 
 <p align="center">
+  <img src="https://sonarcloud.io/api/project_badges/measure?project=artelier-platform_artelier-api&metric=alert_status" alt="Quality Gate"/>
+  <img src="https://sonarcloud.io/api/project_badges/measure?project=artelier-platform_artelier-api&metric=coverage" alt="Coverage"/>
+  <img src="https://sonarcloud.io/api/project_badges/measure?project=artelier-platform_artelier-api&metric=bugs" alt="Bugs"/>
+  <img src="https://sonarcloud.io/api/project_badges/measure?project=artelier-platform_artelier-api&metric=vulnerabilities" alt="Vulnerabilities"/>
+</p>
+
+<p align="center">
   <b>REST API for Artelier Cajicá — an e-commerce platform for handmade ceramic and wood art.</b><br/>
-  Built with Java 21 · Spring Boot · PostgreSQL · JWT · Cloudinary · Wompi
+  <i>API REST para Artelier Cajicá: la tienda en línea de arte hecho a mano.</i><br/><br/>
+  <a href="https://artelier-web.vercel.app">🛍️ Storefront</a> ·
+  <a href="https://artelier-api-djt4.onrender.com">⚙️ Live API</a> ·
+  <a href="https://github.com/artelier-platform/artelier-web">🎨 Frontend repo</a> ·
+  <a href="https://www.instagram.com/arteliercajica">📸 Instagram</a>
 </p>
 
 ---
@@ -26,12 +38,15 @@
 ## Table of Contents
 
 - [About the Project](#-about-the-project)
-- [Tech Stack](#-stack-backend)
-- [Architecture Overview](#-architecture-overview)
-- [Testing](#-testing--quality)
+- [Features](#-features)
+- [Tech Stack](#-tech-stack)
+- [Architecture](#-architecture)
+- [Key Flows](#-key-flows)
+- [Security](#-security)
 - [Getting Started](#-getting-started)
 - [Environment Variables](#-environment-variables)
-- [Deploy](#-deployment--infrastructure)
+- [Testing & Quality](#-testing--quality)
+- [CI/CD & Deployment](#-cicd--deployment)
 - [Contributing](#-contributing)
 - [License](#-license)
 - [Author](#-author)
@@ -42,131 +57,268 @@
 
 **Artelier Cajicá** is a real handmade art brand based in Cajicá, Colombia. The brand sells
 one-of-a-kind ceramic and wood sculptures — each piece hand-painted, some made entirely from
-scratch using clay.
+scratch with clay.
 
-Up until now, sales have been mostly word-of-mouth. The artist has an Instagram account
-([@arteliercajica](https://www.instagram.com/arteliercajica)) with 109 posts but limited reach.
-This platform was built to solve that: a dedicated online store that showcases her work properly,
-handles orders and payments, and gives her a real digital presence.
+Until now, sales were mostly word-of-mouth and Instagram DMs
+([@arteliercajica](https://www.instagram.com/arteliercajica)). This platform gives the artist a
+dedicated online store that showcases her work properly, handles orders and payments, and builds
+a real digital presence.
 
-**What this project solves:**
+**What this API solves**
 
-- Replaces DM-based ordering with a structured shopping flow
-- Handles mixed-inventory products — both in-stock pieces and made-to-order work
-- Supports Colombian payment methods: Nequi, PSE, and card via **Wompi**
-- Gives the artist an admin dashboard to manage products, orders, and media uploads
-- Lays the groundwork for future content like process videos and workshop bookings
+- Replaces DM-based ordering with a structured, trackable shopping flow
+- Handles **mixed inventory**: in-stock pieces and made-to-order work (`UNLIMITED` / `AVAILABLE` stock types)
+- Accepts Colombian payment methods — **card, Nequi and PSE** — through **Wompi**
+- Gives the artist an **admin panel API** to manage products, categories, banners, orders, users and media
+- Sends transactional email asynchronously, so a slow mail provider never blocks a request
 
-This is also a full-stack portfolio project demonstrating a production-grade architecture
-with Spring Boot, JWT auth, Flyway migrations, Cloudinary integration, and CI/CD.
+**Why it is also a portfolio project**
 
----
-
-## 🚀 Stack Backend
-
-| Layer | Technology |
-|-------|------------|
-| **Language** | ![Java](https://img.shields.io/badge/Java-21-007396?logo=openjdk&logoColor=white) |
-| **Frameworks** | ![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.0-6DB33F?logo=springboot&logoColor=white) ![Spring Security](https://img.shields.io/badge/Spring_Security-JWT-6DB33F?logo=springsecurity&logoColor=white) ![Spring Cache](https://img.shields.io/badge/Spring_Cache-Caffeine-6DB33F?logo=spring&logoColor=white) |
-| **Persistence** | ![Spring Data JPA](https://img.shields.io/badge/Spring_Data_JPA-Hibernate-59666C?logo=hibernate&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white) ![Flyway](https://img.shields.io/badge/Flyway-Migrations-CC0200?logo=flyway&logoColor=white) |
-| **Payments** | ![Wompi](https://img.shields.io/badge/Wompi-CARD_·_PSE_·_NEQUI-6C47FF) |
-| **Infrastructure** | ![Bucket4j](https://img.shields.io/badge/Bucket4j-Rate_Limiting-blue) ![Cloudinary](https://img.shields.io/badge/Cloudinary-Image_Storage-3448C5?logo=cloudinary&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-Containerization-2496ED?logo=docker&logoColor=white) |
-| **Utilities** | ![MapStruct](https://img.shields.io/badge/MapStruct-1.6.3-orange) ![Lombok](https://img.shields.io/badge/Lombok-Enabled-red) ![dotenv](https://img.shields.io/badge/dotenv-Config-ECD53F?logo=dotenv&logoColor=black) |
-| **Docs & Monitoring** | ![Swagger](https://img.shields.io/badge/Swagger-OpenAPI-85EA2D?logo=swagger&logoColor=black) ![Spring Actuator](https://img.shields.io/badge/Spring_Actuator-Monitoring-6DB33F?logo=springboot&logoColor=white) |
+It is built the way a production service would be: modular monolith by domain, stateless JWT auth
+with rotating refresh tokens, Flyway migrations, Row Level Security, event-driven email through
+Kafka, layered caching, rate limiting, a CI/CD pipeline with quality gates, and secrets handled
+outside the repository.
 
 ---
 
-## 🏗 Architecture Overview
+## ✨ Features
 
-![Artelier API — Architecture.svg](docs/Artelier%20API%20%E2%80%94%20Architecture.svg)
+| Area                | What it does                                                                                                         |
+|---------------------|----------------------------------------------------------------------------------------------------------------------|
+| 🛍️ **Catalog**      | Products with multiple images, categories, slug-based URLs, accent-insensitive search (`unaccent`), paginated listings |
+| 📦 **Inventory**    | Per-product stock type for made-to-order (`UNLIMITED`) and one-of-a-kind pieces (`AVAILABLE`)                       |
+| 🖼️ **Banners**      | Home-page banners with ordered items: insert at a position, move, activate/deactivate                                |
+| 🧾 **Orders**       | Order creation, personal order history, admin listing with status filters and status updates                         |
+| 💳 **Payments**     | Wompi card, Nequi and PSE; signed transactions; webhook with signature validation; PSE bank list                     |
+| ⭐ **Reviews**       | Authenticated users create, edit and delete their product reviews                                                    |
+| 👤 **Users**        | Profiles, multiple emails per account, primary email, email verification, ban / unban from the admin panel           |
+| 🔐 **Auth**         | Short-lived JWT access tokens, opaque rotating refresh tokens, per-device sessions, reuse detection                  |
+| ✉️ **Email**        | Verification emails through Brevo, produced and consumed over Kafka with a Dead Letter Topic                         |
+| 🖼️ **Media**        | Image upload and validation, stored on Cloudinary                                                                    |
+| 📊 **Stats**        | Dashboard statistics for the admin panel                                                                             |
+| 📚 **Docs**         | OpenAPI / Swagger UI (toggleable per environment)                                                                    |
 
-The backend follows a layered architecture based on Spring Boot best practices:
+---
 
-- **Controller Layer** → Exposes REST endpoints (public and admin APIs)
-- **Service Layer** → Contains business logic and application rules
-- **Repository Layer** → Data access using Spring Data JPA
-- **Entity Layer** → JPA domain models and database mappings
-- **DTO Layer** → Request/response models for API communication
-- **Mapper Layer** → MapStruct-based transformations between entities and DTOs
-- **Security Layer** → JWT authentication, authorization filters and configurations
-- **Exception Layer** → Centralized error handling and custom exceptions
-- **Config Layer** → Application configuration (CORS, OpenAPI, Cloudinary, Cache, etc.)
+## 🧰 Tech Stack
 
-### Package Structure
+| Layer | Technologies |
+|-------|--------------|
+| **Language** | <img src="https://img.shields.io/badge/Java_21-ED8B00?logo=openjdk&logoColor=white" alt="Java_21"/> |
+| **Framework** | <img src="https://img.shields.io/badge/Spring_Boot_4.2-6DB33F?logo=springboot&logoColor=white" alt="Spring_Boot_4.2"/> <img src="https://img.shields.io/badge/Spring_Web_MVC-6DB33F?logo=spring&logoColor=white" alt="Spring_Web_MVC"/> <img src="https://img.shields.io/badge/Spring_Security-6DB33F?logo=springsecurity&logoColor=white" alt="Spring_Security"/> <img src="https://img.shields.io/badge/Spring_Cloud_OpenFeign-6DB33F?logo=spring&logoColor=white" alt="Spring_Cloud_OpenFeign"/> |
+| **Persistence** | <img src="https://img.shields.io/badge/Spring_Data_JPA-Hibernate_7-59666C?logo=hibernate&logoColor=white" alt="Spring_Data_JPA-Hibernate_7"/> <img src="https://img.shields.io/badge/PostgreSQL_16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL_16"/> <img src="https://img.shields.io/badge/Flyway-CC0200?logo=flyway&logoColor=white" alt="Flyway"/> |
+| **Cache & Messaging** | <img src="https://img.shields.io/badge/Redis_7-DC382D?logo=redis&logoColor=white" alt="Redis_7"/> <img src="https://img.shields.io/badge/Caffeine-In--memory-6DB33F?logo=spring&logoColor=white" alt="Caffeine-In--memory"/> <img src="https://img.shields.io/badge/Apache_Kafka-KRaft-231F20?logo=apachekafka&logoColor=white" alt="Apache_Kafka-KRaft"/> |
+| **Security** | <img src="https://img.shields.io/badge/JWT-JJWT_0.12-000000?logo=jsonwebtokens&logoColor=white" alt="JWT-JJWT_0.12"/> <img src="https://img.shields.io/badge/Bucket4j-Rate_Limiting-1F6FEB" alt="Bucket4j-Rate_Limiting"/> |
+| **Payments** | <img src="https://img.shields.io/badge/Wompi-CARD_·_PSE_·_NEQUI-6C47FF" alt="Wompi-CARD_·_PSE_·_NEQUI"/> |
+| **Integrations** | <img src="https://img.shields.io/badge/Cloudinary-Media-3448C5?logo=cloudinary&logoColor=white" alt="Cloudinary-Media"/> <img src="https://img.shields.io/badge/Brevo-Transactional_Email-0B996E" alt="Brevo-Transactional_Email"/> |
+| **Mapping & Boilerplate** | <img src="https://img.shields.io/badge/MapStruct_1.6-F78D1E" alt="MapStruct_1.6"/> <img src="https://img.shields.io/badge/Lombok-BC4521" alt="Lombok"/> |
+| **Docs & Monitoring** | <img src="https://img.shields.io/badge/Swagger-OpenAPI_3-85EA2D?logo=swagger&logoColor=black" alt="Swagger-OpenAPI_3"/> <img src="https://img.shields.io/badge/Spring_Actuator-6DB33F?logo=springboot&logoColor=white" alt="Spring_Actuator"/> |
+| **Testing** | <img src="https://img.shields.io/badge/JUnit_5-25A162?logo=junit5&logoColor=white" alt="JUnit_5"/> <img src="https://img.shields.io/badge/Mockito-78A641" alt="Mockito"/> <img src="https://img.shields.io/badge/Spring_MockMvc-6DB33F?logo=spring&logoColor=white" alt="Spring_MockMvc"/> <img src="https://img.shields.io/badge/H2-PostgreSQL_mode-1021FF" alt="H2-PostgreSQL_mode"/> |
+| **Quality** | <img src="https://img.shields.io/badge/JaCoCo-Coverage-BF1E2E" alt="JaCoCo-Coverage"/> <img src="https://img.shields.io/badge/SonarCloud-F3702A?logo=sonarcloud&logoColor=white" alt="SonarCloud"/> |
+| **DevOps** | <img src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white" alt="Docker"/> <img src="https://img.shields.io/badge/Docker_Compose-2496ED?logo=docker&logoColor=white" alt="Docker_Compose"/> <img src="https://img.shields.io/badge/GitHub_Actions-2088FF?logo=githubactions&logoColor=white" alt="GitHub_Actions"/> <img src="https://img.shields.io/badge/Maven_3.9-C71A36?logo=apachemaven&logoColor=white" alt="Maven_3.9"/> <img src="https://img.shields.io/badge/Infisical-Secrets-ECF230?logo=infisical&logoColor=black" alt="Infisical-Secrets"/> |
+| **Hosting** | <img src="https://img.shields.io/badge/Render-46E3B7?logo=render&logoColor=black" alt="Render"/> <img src="https://img.shields.io/badge/Supabase-3ECF8E?logo=supabase&logoColor=white" alt="Supabase"/> <img src="https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white" alt="Vercel"/> <img src="https://img.shields.io/badge/Cloudinary-3448C5?logo=cloudinary&logoColor=white" alt="Cloudinary"/> |
+
+---
+
+## 🏗 Architecture
+
+<p align="center">
+  <img src="docs/Diagrama_Arquitectura.svg" alt="Artelier API — Architecture diagram" width="100%"/>
+</p>
+
+The API is a **modular monolith organized by business domain**, not by technical layer. Every
+business module is self-contained and repeats the same internal structure, which keeps the code
+easy to navigate and leaves a clear path to split a module into a service if it ever needs to scale
+independently.
+
+### Module layout
+
+<p align="center">
+  <img src="docs/Diagrama_Componentes.svg" alt="Artelier API — Components diagram" width="100%"/>
+</p>
+
+**Business modules:** `auth`, `user`, `verification`, `catalog`, `banner`, `order`, `payment`,
+`review`, `stats` and `admin`.
+
+**Cross-cutting pieces:**
+
+- **`shared`** — security, CORS, OpenAPI and typed `@ConfigurationProperties`; the global
+  exception handler; JWT utilities; hashing; pagination sanitizing; the `AppResponse` envelope
+- **`integration`** — external services behind interfaces: `cloudinary` (media), `mail` (Brevo through
+  OpenFeign) and `wompi` (card, Nequi and PSE through OpenFeign, acceptance-token cache and
+  webhook signature validation)
+- **`messaging.kafka`** — asynchronous email verification: producer, consumer, event and Kafka
+  configuration
+- **Caching & rate limiting** — Caffeine for product listings and Wompi acceptance tokens, Redis
+  for verification-resend limits, Bucket4j for login attempts
+
+### Package structure
 
 ```
 com.artelier.api
-├── config          # Application configuration (OpenAPI, security, etc.)
-├── controller      # REST controllers
-├── dto             # DTOs, requests, responses and projections
-│   ├── projection
-│   ├── request
-│   └── response
-├── entity          # JPA entities
-├── enums           # Shared application enums
-├── exception       # Global exception handling
-├── integration     # External service integrations
+├── admin               # Admin endpoints (aggregates banner, catalog and user services)
+├── auth                # Login, registration, sessions and JWT security
+├── banner              # Home banners and their ordered items
+├── catalog             # Products, product images and categories
+├── order               # Orders and order items
+├── payment             # Payments and the Wompi webhook
+├── review              # Product reviews
+├── stats               # Dashboard statistics
+├── user                # Profiles and emails
+├── verification        # Email verification tokens and rate limiting
+├── integration         # External service integrations
 │   ├── cloudinary
-│   │   ├── config
-│   │   ├── dto
-│   │   ├── exception
-│   │   └── service
+│   ├── mail
 │   └── wompi
-│       ├── config
-│       ├── dto
-│       ├── enums
-│       ├── exception
-│       ├── service
-│       └── util
-├── mapper          # MapStruct mappers
-├── repository      # Data access layer
-├── security        # JWT and Spring Security
-└── service         # Business services
-    └── impl        # Service implementations
+├── messaging           # Asynchronous messaging
+│   └── kafka
+│       └── email       # Producer, consumer, event and Kafka configuration
+└── shared              # Cross-cutting code
+    ├── config          # Security, CORS, OpenAPI and typed properties
+    ├── dto
+    ├── exception       # Global exception handling
+    └── util            # JWT, hashing and helper utilities
 ```
+
+Each business module follows the same layout:
+
+```
+<module>
+├── controller          # REST endpoints
+├── dto
+│   ├── request         # API input contracts
+│   └── response        # API output contracts
+├── entity              # JPA domain models
+├── exception           # Module-specific exceptions (handled by GlobalExceptionHandler)
+├── mapper              # MapStruct entity ⇄ DTO transformations
+├── repository          # Spring Data JPA
+└── service
+    └── impl            # Business logic
+```
+
+### Data model
+
+Schema managed by **Flyway** (`V1`–`V8`), validated by Hibernate on startup (`ddl-auto=validate`).
+
+<p align="center">
+  <img src="docs/Diagrama_ER.svg" alt="Artelier API — Entity-relationship diagram" width="100%"/>
+</p>
+
+Migration `V8` enables the `unaccent` extension (accent-insensitive search) and turns on
+**Row Level Security** for the user, catalog, order, payment and banner tables.
 
 ---
 
-## 🧪 Testing & Quality
+## 🔄 Key Flows
 
-### Testing Stack
+### Authentication with rotating refresh tokens
 
-<p align="center">
-  <img src="https://img.shields.io/badge/JUnit_5-Test_Framework-25A162?logo=junit5&logoColor=white" alt="JUnit 5"/>
-  <img src="https://img.shields.io/badge/Mockito-Mocking-78A641?logo=mockito&logoColor=white" alt="Mockito"/>
-  <img src="https://img.shields.io/badge/Spring_MockMvc-HTTP_Testing-6DB33F?logo=spring&logoColor=white" alt="Spring MockMvc"/>
-  <img src="https://img.shields.io/badge/JaCoCo-Code_Coverage-BF1E2E" alt="JaCoCo"/>
-</p>
+Access tokens are short-lived JWTs (15 minutes by default). Refresh tokens are opaque random
+values: only their **hash** is stored, each use rotates them, and replaying an already-used token
+is treated as a theft signal.
 
-### Code Quality Metrics
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Client
+  participant A as Artelier API
+  participant D as PostgreSQL
 
-<p align="center">
-  <img src="https://sonarcloud.io/api/project_badges/measure?project=artelier-platform_artelier-api&metric=alert_status" alt="Quality Gate"/>
-  <img src="https://sonarcloud.io/api/project_badges/measure?project=artelier-platform_artelier-api&metric=coverage" alt="Coverage"/>
-  <img src="https://sonarcloud.io/api/project_badges/measure?project=artelier-platform_artelier-api&metric=bugs" alt="Bugs"/>
-  <img src="https://sonarcloud.io/api/project_badges/measure?project=artelier-platform_artelier-api&metric=vulnerabilities" alt="Vulnerabilities"/>
-  <img src="https://sonarcloud.io/api/project_badges/measure?project=artelier-platform_artelier-api&metric=code_smells" alt="Code Smells"/>
-  <img src="https://sonarcloud.io/api/project_badges/measure?project=artelier-platform_artelier-api&metric=duplicated_lines_density" alt="Duplications"/>
-</p>
+  C->>A: POST /auth/login
+  A->>A: Bucket4j login-attempt check
+  A->>D: Validate credentials, create session (hashed refresh token)
+  A-->>C: Access JWT (15 min) + refresh token (7 days)
 
-The project includes a **comprehensive automated test suite** covering both
-**service and controller layers**, with coverage tracked via **JaCoCo**
-and static analysis performed using **SonarCloud**.
+  Note over C,A: Access token expires
+  C->>A: POST /auth/refresh {refreshToken}
+  A->>D: Look up session by token hash
+  alt Token valid and unused
+    A->>D: Rotate: revoke old, issue new refresh token
+    A-->>C: New access JWT + new refresh token
+  else Token already used (reuse detected)
+    A->>D: Revoke the user's sessions
+    A-->>C: 401 Unauthorized
+  end
 
-### Running Tests
-
-```bash
-# Run all tests
-./mvnw test
-
-# Run with coverage report
-./mvnw verify
-
-# Open the coverage report
-open target/site/jacoco/index.html
+  C->>A: POST /auth/logout {refreshToken}
+  A->>D: Revoke session (USER_LOGOUT)
 ```
 
-The JaCoCo report is generated at `target/site/jacoco/index.html` after running `mvn verify`.
+### Payment with Wompi
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Client
+  participant A as Artelier API
+  participant W as Wompi
+
+  C->>A: POST /orders
+  A-->>C: Order created (pending payment)
+  C->>A: POST /payments/orders/{orderId} (CARD · NEQUI · PSE)
+  A->>W: Fetch acceptance tokens (cached with Caffeine)
+  A->>W: Create transaction with integrity signature
+  A-->>C: Payment created (PENDING) + redirect data
+
+  W-->>A: POST /payments/webhook (transaction.updated)
+  A->>A: Validate event signature (events key)
+  alt Signature invalid
+    A-->>W: 401 Unauthorized
+  else Valid
+    A->>A: Confirm payment and update order status
+    A-->>W: 200 OK
+  end
+  C->>A: GET /payments/orders/{orderId}
+  A-->>C: Current payment status
+```
+
+Payment statuses: `PENDING`, `APPROVED`, `DECLINED`, `VOIDED`. Payment methods: `CARD`, `NEQUI`,
+`PSE`.
+
+### Email verification over Kafka
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as User
+  participant A as Artelier API
+  participant K as Kafka
+  participant B as Brevo
+
+  U->>A: Register / add email
+  A->>K: Publish EmailVerificationRequested
+  A-->>U: 2xx, account in PENDING_VERIFICATION
+  K->>A: Consumer (group artelier-email-service)
+  A->>B: Send template email with verification link
+  Note over K,A: Failed messages are routed to a Dead Letter Topic
+  U->>A: GET /user/emails/verify?token=...
+  A-->>U: Email verified, account becomes ACTIVE
+```
+
+Sending a verification email is decoupled from the HTTP request: the request only publishes an
+event, so provider latency or outages never block registration. Resend requests are rate-limited
+with Redis.
+
+---
+
+## 🔒 Security
+
+| Concern                  | Implementation                                                                                                                         |
+|--------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
+| **Authentication**       | Stateless JWT (JJWT) with `key-id` and issuer claims; no server-side HTTP session                                                      |
+| **Refresh tokens**       | Opaque, random, stored only as a hash; rotated on every use; reuse detection revokes sessions                                          |
+| **Sessions**             | One session per device, revocable with a reason (`USER_LOGOUT`, `LOGOUT_ALL`, `PASSWORD_CHANGED`, `ACCOUNT_SUSPENDED`, `SESSION_EXPIRED`, `SECURITY_ACTION`) |
+| **Authorization**        | Role-based (`ADMIN`, `BUYER`) with route-level rules plus `@PreAuthorize`; ownership checks in the service layer                       |
+| **Unverified accounts**  | Users in `PENDING_VERIFICATION` can only reach `/user/emails/**`, `/auth/refresh` and `/auth/logout`                                   |
+| **Brute force**          | Bucket4j rate limiting on login attempts; Redis-backed limits on verification emails                                                   |
+| **Payments**             | Wompi integrity signature on outgoing transactions; webhook rejected with `401` unless the event signature validates                   |
+| **Database**             | PostgreSQL Row Level Security enabled on core tables; TLS required in deployed environments                                            |
+| **Uploads**              | File type validation and a 5 MB limit on multipart requests                                                                            |
+| **CORS**                 | Explicit allow-list through `CORS_ALLOWED_ORIGINS`                                                                                     |
+| **Secrets**              | Never committed. Managed with Infisical (or a local `.env` that is git-ignored)                                                        |
+| **Containers**           | Multi-stage build, JRE-only runtime image, non-root user, infrastructure ports bound to `127.0.0.1`                                    |
+| **Dependencies**         | Patched versions of Tomcat, PostgreSQL JDBC, Hibernate, lz4-java and snappy-java are pinned in the `pom.xml` until the Boot BOM catches up |
+| **Production hardening** | Swagger disabled and only `health` exposed through Actuator in the production profile                                                  |
 
 ---
 
@@ -174,200 +326,191 @@ The JaCoCo report is generated at `target/site/jacoco/index.html` after running 
 
 ### Prerequisites
 
-![Java](https://img.shields.io/badge/Java-21-007396?logo=openjdk&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-Containerization-2496ED?logo=docker&logoColor=white)
-![Docker Compose](https://img.shields.io/badge/Docker_Compose-Orchestration-2496ED?logo=docker&logoColor=white)
-![Maven](https://img.shields.io/badge/Maven-3.9+-C71A36?logo=apachemaven&logoColor=white)
+- **Java 21** and **Maven 3.9+**
+- **Docker** and **Docker Compose**
+- *(optional)* **Infisical CLI** for secrets management
 
 ### 1. Clone the repo
 
 ```bash
-git clone https://github.com/MimiRandomS/artelier-api.git
+git clone https://github.com/artelier-platform/artelier-api.git
 cd artelier-api
 ```
 
-### 2. Configure environment
+### 2. Configure the environment
+
+Every variable is documented in [Environment Variables](#-environment-variables), with reference
+files in `.env.example.dev` (development) and `.env.example.prod` (production). Pick one option:
+
+**Option A — Infisical (recommended).** Create the variables from `.env.example.dev` in an
+Infisical project (environment `dev`) and prefix every command below with
+`infisical run --env=dev --`. No file with secrets stays on disk.
+
+**Option B — local `.env` file.**
 
 ```bash
-cp .env.example .env
-# Fill in your values — see Environment Variables section below
+cp .env.example.dev .env
+# Fill in your values
 ```
 
-### 3. Start only the database
+When running with Maven, the API loads `.env` on startup. The `api` service in
+`docker-compose.yml` does **not** read it: it forwards variables from the environment of the
+`docker compose` process, so start the full stack through Infisical (step 5) or export the
+variables in your shell first.
+
+### 3. Start the infrastructure
 
 ```bash
-docker compose up -d db
+docker compose up -d db redis kafka
+# with Infisical:
+# infisical run --env=dev -- docker compose up -d db redis kafka
 ```
 
-This starts a PostgreSQL 16 container. Flyway runs automatically on app startup
-and applies all migrations — no manual database setup required.
+Starts **PostgreSQL 16**, **Redis 7** (AOF persistence) and a single-node **Kafka** broker (KRaft).
+All three are published on `127.0.0.1` only, and have health checks. **Flyway** applies all
+migrations when the app starts — no manual database setup.
 
 ### 4. Run the API
 
-```bash
-./mvnw spring-boot:run
+When the API runs on your machine (outside Docker), point it at the published ports:
+
+```properties
+DB_HOST=localhost
+SPRING_DATA_REDIS_HOST=localhost
+KAFKA_BOOTSTRAP_SERVERS=localhost:9094
+# The default datasource URL enforces sslmode=require; the local container has no SSL, so override it:
+SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/artelier_dev
 ```
 
-The API will be available at `http://localhost:8080`.  
-Swagger UI: `http://localhost:8080/swagger-ui.html`
+Then:
+
+```bash
+mvn spring-boot:run
+# with Infisical:
+# infisical run --env=dev -- mvn spring-boot:run
+```
+
+The API is available at `http://localhost:8080` and Swagger UI at `http://localhost:8080/swagger`.
 
 ### 5. Full local stack with Docker
 
 ```bash
-docker compose up -d
-
+infisical run --env=dev -- docker compose up -d --build
 ```
 
-Builds the application image using the multi-stage `Dockerfile` and starts
-both PostgreSQL and the Spring Boot app together. The API service overrides
-`DB_HOST` internally to point to the `db` service, and disables `sslmode=require`
-for local development.
+Builds the application image with the multi-stage `Dockerfile` and starts PostgreSQL, Redis, Kafka
+and the API together. The `api` service overrides host and port values to use the internal service
+names (`db:5432`, `redis:6379`, `kafka:9092`), whatever host ports you chose.
 
-> The `Dockerfile` uses a two-stage build: Maven compiles and packages the JAR
-> in an isolated build stage, then the final image runs only the JRE — keeping
-> the production image lean.
+> **Docker image:** stage 1 (`maven:3.9-eclipse-temurin-21`) caches dependencies and packages the
+> JAR; stage 2 (`eclipse-temurin:21-jre-jammy`) runs only the JRE as a **non-root** user.
 
 ---
 
 ## ⚙️ Environment Variables
 
-Copy `.env.example.dev` (for local development) or `.env.example.prod` (for production) to `.env` and fill in the values:
+The API is configured entirely through environment variables. The complete, commented list lives
+in the repository, so it is not duplicated here:
 
-```env
-#################################
-# APPLICATION
-#################################
+| File | Purpose |
+|------|---------|
+| [`.env.example.dev`](.env.example.dev) | Local development reference (sandbox keys, Swagger on, verbose Actuator) |
+| [`.env.example.prod`](.env.example.prod) | Production reference (Swagger off, only `health` exposed) |
 
-APP_NAME=artelier-api
-SERVER_PORT=8080
+### 🔑 Use Infisical
 
-#################################
-# DATABASE (POSTGRESQL)
-#################################
+Secrets are managed with **[Infisical](https://infisical.com)**: nothing sensitive is stored on disk or
+committed, and every environment (`dev`, `prod`) has its own set of values.
 
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=artelier
-DB_USERNAME=postgres
-DB_PASSWORD=postgres
+1. Create the variables from the example file in an Infisical project, one environment per file.
+2. Run any command through the CLI so they are injected into the process:
 
-#################################
-# JWT SECURITY
-#################################
-
-JWT_SECRET=change_this_to_a_very_long_secure_secret_key_123456
-JWT_KEY_ID=v1-secret-key-example
-JWT_ISSUER=https://api.yourecommerce.com
-JWT_EXPIRATION_MS=900000
-JWT_REFRESH_EXPIRATION_DAYS=7
-
-#################################
-# CLOUDINARY (MEDIA STORAGE)
-#################################
-
-CLOUDINARY_CLOUD_NAME=your_cloud_name
-CLOUDINARY_API_KEY=your_api_key
-CLOUDINARY_API_SECRET=your_api_secret
-
-#################################
-# CORS
-#################################
-
-# Comma-separated list of allowed origins (do NOT include trailing slashes)
-CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173
-
-#################################
-# FLYWAY & JPA
-#################################
-
-FLYWAY_ENABLED=true
-JPA_DDL_AUTO=validate
-JPA_SHOW_SQL=false
-
-#################################
-# SWAGGER / OPENAPI
-#################################
-
-SWAGGER_ENABLED=true
-
-#################################
-# SPRING ACTUATOR
-#################################
-
-ACTUATOR_EXPOSE=health,info,metrics
-
-#################################
-# WOMPI (PAYMENT GATEWAY)
-#################################
-
-WOMPI_BASE_URL=https://sandbox.wompi.co/v1
-WOMPI_PUBLIC_KEY=pub_test_xxx
-WOMPI_PRIVATE_KEY=priv_test_xxx
-WOMPI_EVENTS_KEY=test_events_xxx
-WOMPI_INTEGRITY_SECRET=test_integrity_xxx
-WOMPI_REDIRECT_URL=https://your-frontend-sandbox.com/payment/result
-
-#################################
-# BREVO (EMAIL SERVICE)
-#################################
-
-BREVO_API_KEY=your_api_key_here
-BREVO_BASE_URL=https://api.brevo.com
-BREVO_SENDER_NAME="Artelier Cajica"
-BREVO_SENDER_EMAIL=arteliercajica@gmail.com
-BREVO_TEMPLATE_AUTH_VERIFICATION=1
-
-#################################
-# CAFFEINE (IN-MEMORY CACHE)
-#################################
-
-CAFFEINE_MAXIMUM_SIZE=500
-CAFFEINE_EXPIRE_AFTER_WRITE=10m
-
-#################################
-# REDIS (DISTRIBUTED CACHE)
-#################################
-
-SPRING_DATA_REDIS_HOST=redis
-SPRING_DATA_REDIS_PORT=6379
-
+```bash
+infisical run --env=dev -- mvn spring-boot:run
+infisical run --env=dev -- docker compose up -d --build
 ```
 
-> ⚠️ Never commit your real `.env`. It is already in `.gitignore`.
+The repository already includes an `.infisical.yaml` that links it to the project. A local `.env`
+file still works for quick experiments with Maven, but Infisical is the supported way to run the
+full Docker stack, because `docker-compose.yml` forwards its variables from the environment of the
+`docker compose` process instead of reading a file.
+
+> Optional variables with defaults (for example `JWT_ACCESS_EXPIRATION_MINUTES`, `BREVO_BASE_URL`
+> or `MAIL_VERIFICATION_PATH`) are defined in `src/main/resources/application.properties`.
 
 ---
+
+## 🧪 Testing & Quality
+
+The project has a broad automated suite covering controllers (contract, security and validation),
+services, utilities, DTO validation and the external-service clients.
+
+| Tool | Role |
+|------|------|
+| <img src="https://img.shields.io/badge/JUnit_5-25A162?logo=junit5&logoColor=white" alt="JUnit_5"/> | Test framework |
+| <img src="https://img.shields.io/badge/Mockito-78A641" alt="Mockito"/> | Mocking collaborators |
+| <img src="https://img.shields.io/badge/Spring_MockMvc-6DB33F?logo=spring&logoColor=white" alt="Spring_MockMvc"/> | HTTP-layer contract and security tests |
+| <img src="https://img.shields.io/badge/Spring_Security_Test-6DB33F?logo=springsecurity&logoColor=white" alt="Spring_Security_Test"/> | Authenticated and role-based scenarios |
+| <img src="https://img.shields.io/badge/H2-PostgreSQL_mode-1021FF" alt="H2-PostgreSQL_mode"/> | In-memory database; Flyway disabled, schema created from entities |
+| <img src="https://img.shields.io/badge/JaCoCo-Coverage-BF1E2E" alt="JaCoCo-Coverage"/> | Coverage reports (XML + HTML) |
+| <img src="https://img.shields.io/badge/SonarCloud-F3702A?logo=sonarcloud&logoColor=white" alt="SonarCloud"/> | Static analysis and quality gate |
+
+Kafka, Brevo and Wompi are mocked in tests, so the suite needs no external services.
+
+```bash
+# Run all tests
+mvn test
+
+# Tests + coverage report
+mvn verify
+```
+
+The JaCoCo report is generated at `target/site/jacoco/index.html`
+(Windows: `start target\site\jacoco\index.html` · macOS: `open` · Linux: `xdg-open`).
+
+DTOs, entities, mappers, configuration classes and the application entrypoint are excluded from
+coverage and analysis so the metrics reflect real business logic.
+
 ---
 
-## ☁️ Deployment & Infrastructure
+## ☁️ CI/CD & Deployment
+
+### Pipeline
+
+- Runs on every push and pull request targeting `main` or `develop`
+- SonarCloud only runs on pull requests and on `main` (its free plan does not store analysis for other branches)
+- A successful push to `main` triggers an automatic deploy to Render
 
 ### Platforms
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Backend-Render-46E3B7?logo=render&logoColor=black" alt="Render Backend"/>
-  <img src="https://img.shields.io/badge/Database-Supabase_PostgreSQL-3ECF8E?logo=supabase&logoColor=white" alt="Supabase Database"/>
-  <img src="https://img.shields.io/badge/Frontend-Vercel-black?logo=vercel&logoColor=white" alt="Vercel Frontend"/>
-  <img src="https://img.shields.io/badge/Media-Cloudinary-3448C5?logo=cloudinary&logoColor=white" alt="Cloudinary Media"/>
+  <img src="https://img.shields.io/badge/Backend-Render-46E3B7?logo=render&logoColor=black" alt="Render"/>
+  <img src="https://img.shields.io/badge/Database-Supabase_PostgreSQL-3ECF8E?logo=supabase&logoColor=white" alt="Supabase"/>
+  <img src="https://img.shields.io/badge/Frontend-Vercel-black?logo=vercel&logoColor=white" alt="Vercel"/>
+  <img src="https://img.shields.io/badge/Media-Cloudinary-3448C5?logo=cloudinary&logoColor=white" alt="Cloudinary"/>
 </p>
 
-### Live URLs
+| Resource     | URL                                    |
+|--------------|----------------------------------------|
+| **API**      | https://artelier-api-djt4.onrender.com |
+| **Frontend** | https://artelier-web.vercel.app        |
 
-| Resource | URL |
-|----------|-----|
-| **API** | https://artelier-api-djt4.onrender.com |
-| **Swagger UI** | https://artelier-api-djt4.onrender.com/swagger-ui.html |
+- **Backend** on Render, auto-deployed from `main`
+- **Database** on managed Supabase PostgreSQL; **Flyway** applies migrations on startup
+- **Frontend** on Vercel ([artelier-web](https://github.com/artelier-platform/artelier-web))
+- **Media** on Cloudinary
 
-### Deployment Notes
+> **Note:** Render's free tier spins instances down after inactivity, so the first request after a
+> cold start may take 30–60 seconds.
 
-- **Backend:** Deployed on **Render** with automatic deploys from the `main` branch
-- **Database:** Managed **Supabase PostgreSQL** instance
-- **Frontend:** Will be hosted on **Vercel** — not yet deployed
-- **Media Storage:** Images handled via **Cloudinary**
+### Target Architecture
 
-**Database migrations** are handled automatically by **Flyway** on application startup —
-no manual database setup required beyond providing the connection variables.
+The project currently runs on free tiers (Render, Supabase and Vercel). The diagram below shows the
+**ideal AWS deployment** envisioned for a funded, production-grade setup.
 
-> **Note:** Render free-tier instances spin down after inactivity.
-> The first request after a cold start may take 30–60 seconds.
+<p align="center">
+  <img src="docs/Diagrama_Despliegue_Aws_Ideal.svg" alt="Artelier API — Ideal AWS deployment diagram" width="100%"/>
+</p>
 
 ---
 
@@ -380,7 +523,8 @@ This is a personal portfolio project, but feedback and suggestions are welcome.
 3. Commit your changes: `git commit -m 'feat: add my feature'`
 4. Push and open a Pull Request
 
-Please follow [Conventional Commits](https://www.conventionalcommits.org/) for commit messages.
+Please follow [Conventional Commits](https://www.conventionalcommits.org/) and keep the tests green
+(`mvn verify`) before opening a PR.
 
 ---
 
@@ -403,25 +547,14 @@ Distributed under the MIT License. See `LICENSE` for details.
 
 <p align="center">
   <b>Geronimo Martinez Nuñez</b><br/>
-  Systems Engineering Student · Full Stack Developer
+  Systems Engineer · Full Stack Developer
 </p>
 
-I focus on building scalable backend systems, distributed architectures, and real-world
-applications that solve practical problems.
+I build backend systems and real-world applications that solve practical problems. Artelier
+reflects that approach: clean, maintainable APIs with sound architecture, security and integration
+of external services — for a real client.
 
-This project reflects my approach to backend development — designing clean, maintainable
-APIs with proper architecture, security, and integration of external services.
-
-### 🔧 What I work with
-
-- Backend development (Java · Spring Boot)
-- RESTful APIs and real-time systems
-- Cloud-based architectures and deployment
-- Automation workflows and AI-assisted solutions
-
-### 🌐 Links
-
-- GitHub: https://github.com/MimiRandomDev
+- GitHub: [@MimiRandomDev](https://github.com/MimiRandomDev)
 
 ---
 
@@ -429,5 +562,4 @@ APIs with proper architecture, security, and integration of external services.
   Built with ❤️ for <a href="https://www.instagram.com/arteliercajica">Artelier Cajicá</a> — handmade art from Cajicá, Colombia.
 </p>
 
-[Back to top](#top)
-```
+<p align="center"><a href="#top">⬆ Back to top</a></p>

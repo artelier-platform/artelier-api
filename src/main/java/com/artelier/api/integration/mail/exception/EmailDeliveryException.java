@@ -41,33 +41,18 @@ public class EmailDeliveryException extends ArtelierException {
      * @return a new {@code EmailDeliveryException} with HTTP 502
      */
     public static EmailDeliveryException of(Throwable cause) {
-        return new EmailDeliveryException(DEFAULT_MESSAGE, cause);
+        return new EmailDeliveryException(cause);
     }
 
-    /**
-     * Creates an {@code EmailDeliveryException} with the specified detail
-     * message and underlying cause.
-     *
-     * @param message the detail message explaining the reason for the
-     *                exception; should be concise and safe to log
-     * @param cause   the underlying exception that triggered this error; must
-     *                not be {@code null}
-     * @return a new {@code EmailDeliveryException} with HTTP 502
-     */
-    public static EmailDeliveryException of(String message, Throwable cause) {
-        return new EmailDeliveryException(message, cause);
-    }
 
     /**
      * Creates a new {@code EmailDeliveryException} with the specified detail
      * message and underlying cause.
      *
-     * @param message the detail message explaining the reason for the
-     *                exception; should be concise and safe to log
-     * @param cause   the underlying exception that triggered this error; must
-     *                not be {@code null}
+     * @param cause the underlying exception that triggered this error; must
+     *              not be {@code null}
      */
-    private EmailDeliveryException(String message, Throwable cause) {
-        super(message, HttpStatus.BAD_GATEWAY, cause);
+    private EmailDeliveryException(Throwable cause) {
+        super(EmailDeliveryException.DEFAULT_MESSAGE, HttpStatus.BAD_GATEWAY, cause);
     }
 }

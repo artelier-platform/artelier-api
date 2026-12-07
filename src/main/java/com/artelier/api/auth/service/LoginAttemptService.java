@@ -4,6 +4,7 @@ package com.artelier.api.auth.service;
  * Defines operations for tracking and querying login attempts per key
  * (for example, a user identifier or client IP).
  */
+@SuppressWarnings("unused")
 public interface LoginAttemptService {
 
     /**

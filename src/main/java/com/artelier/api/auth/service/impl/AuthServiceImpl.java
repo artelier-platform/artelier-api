@@ -30,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.artelier.api.shared.util.Arguments.requireNonNull;
+
 /**
  * {@link AuthService} implementation handling user authentication, registration, token
  * refresh, and logout.
@@ -87,8 +89,9 @@ public class AuthServiceImpl implements AuthService {
      */
     @Override
     public AuthResponse login(LoginRequest loginRequest) {
-        String identifier = StringNormalizer.normalizeLowerTrim(loginRequest.identifier());
-        String password = loginRequest.password();
+        String identifier = requireNonNull(
+                StringNormalizer.normalizeLowerTrim(loginRequest.identifier()), "identifier");
+        String password = requireNonNull(loginRequest.password(), "password");
 
         if (!loginAttemptService.tryConsume(identifier)) {
             throw RateLimitExceededException.exceeded();

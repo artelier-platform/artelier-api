@@ -1,10 +1,10 @@
 package com.artelier.api.banner.controller;
 
-import com.artelier.api.shared.config.SecurityConfig;
-import com.artelier.api.config.WithSecurity;
 import com.artelier.api.banner.dto.response.BannerResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
 import com.artelier.api.banner.service.BannerService;
+import com.artelier.api.config.WithSecurity;
+import com.artelier.api.shared.config.SecurityConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

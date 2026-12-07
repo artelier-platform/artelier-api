@@ -38,19 +38,7 @@ public class UserSuspendedException extends ArtelierException {
      * @return a new {@code UserSuspendedException} with HTTP 403
      */
     public static UserSuspendedException of(UUID userId) {
-        return new UserSuspendedException(userId, null);
-    }
-
-    /**
-     * Creates a {@code UserSuspendedException} for the specified suspended
-     * user identifier, chaining an underlying cause.
-     *
-     * @param userId the suspended user identifier; must not be {@code null}
-     * @param cause  the underlying cause; may be {@code null}
-     * @return a new {@code UserSuspendedException} with HTTP 403
-     */
-    public static UserSuspendedException of(UUID userId, Throwable cause) {
-        return new UserSuspendedException(userId, cause);
+        return new UserSuspendedException(userId);
     }
 
     /**
@@ -62,13 +50,12 @@ public class UserSuspendedException extends ArtelierException {
      * service-layer wording.</p>
      *
      * @param userId the suspended user identifier; must not be {@code null}
-     * @param cause  the underlying cause; may be {@code null}
      */
-    private UserSuspendedException(UUID userId, Throwable cause) {
+    private UserSuspendedException(UUID userId) {
         super(
                 "User with ID " + userId + " is suspended",
                 HttpStatus.FORBIDDEN,
-                cause);
+                null);
         this.userId = userId;
     }
 }

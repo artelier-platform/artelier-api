@@ -117,14 +117,14 @@ class CloudinaryServiceTest {
     // ─────────────────────────────────────────────
 
     @Test
-    void shouldSkipDeletionWhenPublicIdIsNull() throws Exception {
+    void shouldSkipDeletionWhenPublicIdIsNull() {
         assertDoesNotThrow(() -> service.delete(null, "image"));
 
         verifyNoInteractions(uploader);
     }
 
     @Test
-    void shouldSkipDeletionWhenPublicIdIsBlank() throws Exception {
+    void shouldSkipDeletionWhenPublicIdIsBlank() {
         assertDoesNotThrow(() -> service.delete("   ", "image"));
 
         verifyNoInteractions(uploader);

@@ -13,6 +13,7 @@ import lombok.Builder;
  * @param name                       Name of the recipient in bcc. Maximum allowed characters are 70 (optional).
  * @param contactPixelTrackingConsent Consent of the recipient for open and click tracking (optional).
  */
+@SuppressWarnings("unused")
 @Builder
 public record SendSmtpEmailBcc(
 

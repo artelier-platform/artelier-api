@@ -31,6 +31,7 @@ import java.util.Locale;
  *
  * @param email email address to add (required, maximum 254 characters)
  */
+@SuppressWarnings("unused")
 @Schema(description = "Request used to add an email address to the authenticated user's account")
 public record AddUserEmailRequest(
 
@@ -46,15 +47,9 @@ public record AddUserEmailRequest(
         String email
 
 ) {
-
-    /**
-     * Compact constructor: normalizes {@code email} to its canonical form
-     * (trimmed, lower-cased with {@link Locale#ROOT}) while preserving
-     * {@code null} so that bean-validation constraints remain meaningful.
-     */
-    public AddUserEmailRequest {
-        email = email == null
-                ? null
-                : email.trim().toLowerCase(Locale.ROOT);
-    }
+        public AddUserEmailRequest {
+                if (email != null) {
+                        email = email.trim().toLowerCase(Locale.ROOT);
+                }
+        }
 }

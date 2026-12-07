@@ -30,7 +30,9 @@ class JwtCoreTest {
     @Test
     @DisplayName("rejects a secret of 31 bytes")
     void tooShort() {
-        assertThatThrownBy(() -> new JwtCore("a".repeat(31), EXPIRATION, ISSUER) {})
+        String secret = "a".repeat(31);
+
+        assertThatThrownBy(() -> new JwtCore(secret, EXPIRATION, ISSUER) {})
                 .isInstanceOf(InvalidJwtSecretException.class);
     }
 
@@ -70,20 +72,24 @@ class JwtCoreTest {
     @Test
     @DisplayName("the HMAC algorithm follows the key size")
     void algorithmFollowsKeySize() {
-        assertThat(new JwtCore("a".repeat(32), EXPIRATION, ISSUER) {}.secretKey.getAlgorithm())
+        String key32 = "a".repeat(32);
+        String key64 = "a".repeat(64);
+
+        assertThat(new JwtCore(key32, EXPIRATION, ISSUER) {}.secretKey.getAlgorithm())
                 .isEqualTo("HmacSHA256");
-        assertThat(new JwtCore("a".repeat(64), EXPIRATION, ISSUER) {}.secretKey.getAlgorithm())
+        assertThat(new JwtCore(key64, EXPIRATION, ISSUER) {}.secretKey.getAlgorithm())
                 .isEqualTo("HmacSHA512");
     }
 
     @Test
     @DisplayName("keeps the configured expiration, issuer and secret")
     void keepsConfiguration() {
-        JwtCore core = new JwtCore("a".repeat(32), EXPIRATION, ISSUER) {};
+        String secret = "a".repeat(32);
+        JwtCore core = new JwtCore(secret, EXPIRATION, ISSUER) {};
 
         assertThat(core.getExpirationMillis()).isEqualTo(EXPIRATION);
         assertThat(core.issuer).isEqualTo(ISSUER);
-        assertThat(core.secret).isEqualTo("a".repeat(32));
+        assertThat(core.secret).isEqualTo(secret);
     }
 
     @Test

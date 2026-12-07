@@ -4,6 +4,7 @@ package com.artelier.api.auth.enums;
  * Enumeration representing the various business rules and security reasons
  * why a user session has been terminated or revoked.
  */
+@SuppressWarnings("ALL")
 public enum SessionRevocationReason {
 
     /**

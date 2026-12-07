@@ -1,21 +1,21 @@
 package com.artelier.api.order.service;
 
+import com.artelier.api.catalog.entity.Product;
+import com.artelier.api.catalog.enums.StockType;
+import com.artelier.api.catalog.repository.ProductRepository;
 import com.artelier.api.order.dto.request.OrderRequest;
 import com.artelier.api.order.dto.response.OrderResponse;
 import com.artelier.api.order.entity.Order;
-import com.artelier.api.catalog.entity.Product;
-import com.artelier.api.user.entity.User;
-import com.artelier.api.user.entity.UserEmail;
 import com.artelier.api.order.enums.OrderStatus;
-import com.artelier.api.user.enums.Role;
-import com.artelier.api.catalog.enums.StockType;
-import com.artelier.api.user.enums.UserStatus;
-import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.order.mapper.OrderMapper;
 import com.artelier.api.order.repository.OrderRepository;
-import com.artelier.api.catalog.repository.ProductRepository;
-import com.artelier.api.user.repository.UserRepository;
 import com.artelier.api.order.service.impl.OrderServiceImpl;
+import com.artelier.api.shared.exception.ArtelierException;
+import com.artelier.api.user.entity.User;
+import com.artelier.api.user.entity.UserEmail;
+import com.artelier.api.user.enums.Role;
+import com.artelier.api.user.enums.UserStatus;
+import com.artelier.api.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -40,17 +40,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 /**
  * Unit tests for {@link OrderServiceImpl}. Repositories and mapper are mocked,
@@ -153,6 +145,11 @@ class OrderServiceTest {
     private static void assertAmount(String expected, BigDecimal actual) {
         assertEquals(0, new BigDecimal(expected).compareTo(actual),
                 "expected " + expected + " but was " + actual);
+    }
+
+    /** Wraps a single service invocation so the lambda body does not chain extra throws (S5778). */
+    private static void assertArtelierOn(Executable action, HttpStatus status, String message) {
+        assertArtelier(status, message, action);
     }
 
     // ------------------------------------------------------------ createOrder
@@ -271,12 +268,12 @@ class OrderServiceTest {
         @DisplayName("404 – unknown user: nothing else is touched")
         void userNotFound() {
             UUID missingUser = UUID.randomUUID();
-            OrderRequest request = new OrderRequest(
-                    List.of(new OrderRequest.OrderItemRequest(UUID.randomUUID(), 1, null)), "Address", null);
+            OrderRequest.OrderItemRequest line = new OrderRequest.OrderItemRequest(UUID.randomUUID(), 1, null);
+            OrderRequest request = new OrderRequest(List.of(line), "Address", null);
             when(userRepository.findById(missingUser)).thenReturn(Optional.empty());
 
-            assertArtelier(HttpStatus.NOT_FOUND, "User not found",
-                    () -> orderService.createOrder(request, missingUser));
+            assertArtelierOn(() -> orderService.createOrder(request, missingUser),
+                    HttpStatus.NOT_FOUND, "User not found");
 
             verifyNoInteractions(productRepository, orderRepository, orderMapper);
         }
@@ -286,8 +283,8 @@ class OrderServiceTest {
         void productNotFound() {
             User buyer = user(Role.BUYER);
             UUID missingId = UUID.randomUUID();
-            OrderRequest request = new OrderRequest(
-                    List.of(new OrderRequest.OrderItemRequest(missingId, 1, null)), "Address", null);
+            OrderRequest.OrderItemRequest line = new OrderRequest.OrderItemRequest(missingId, 1, null);
+            OrderRequest request = new OrderRequest(List.of(line), "Address", null);
 
             givenUser(buyer);
             when(productRepository.findById(missingId)).thenReturn(Optional.empty());
@@ -309,8 +306,8 @@ class OrderServiceTest {
             givenUser(buyer);
             when(productRepository.findById(retired.getId())).thenReturn(Optional.of(retired));
 
-            assertArtelier(HttpStatus.BAD_REQUEST, "Product is not available",
-                    () -> orderService.createOrder(request, buyer.getId()));
+            assertArtelierOn(() -> orderService.createOrder(request, buyer.getId()),
+                    HttpStatus.BAD_REQUEST, "Product is not available");
 
             verify(orderRepository, never()).save(any(Order.class));
             verifyNoInteractions(orderMapper);
@@ -326,9 +323,9 @@ class OrderServiceTest {
             givenUser(buyer);
             when(productRepository.findById(mug.getId())).thenReturn(Optional.of(mug));
 
-            assertArtelier(HttpStatus.BAD_REQUEST,
-                    "Insufficient stock for product: Ceramic Mug (available: 1)",
-                    () -> orderService.createOrder(request, buyer.getId()));
+            assertArtelierOn(() -> orderService.createOrder(request, buyer.getId()),
+                    HttpStatus.BAD_REQUEST,
+                    "Insufficient stock for product: Ceramic Mug (available: 1)");
 
             assertEquals(1, mug.getStockQuantity());
             verify(orderRepository, never()).save(any(Order.class));
@@ -345,9 +342,9 @@ class OrderServiceTest {
             givenUser(buyer);
             when(productRepository.findById(mug.getId())).thenReturn(Optional.of(mug));
 
-            assertArtelier(HttpStatus.BAD_REQUEST,
-                    "Insufficient stock for product: Ceramic Mug (available: 0)",
-                    () -> orderService.createOrder(request, buyer.getId()));
+            assertArtelierOn(() -> orderService.createOrder(request, buyer.getId()),
+                    HttpStatus.BAD_REQUEST,
+                    "Insufficient stock for product: Ceramic Mug (available: 0)");
 
             verify(orderRepository, never()).save(any(Order.class));
         }
@@ -358,14 +355,13 @@ class OrderServiceTest {
         void onlyActiveAccountsCanOrder(UserStatus status) {
             User buyer = user(Role.BUYER);
             buyer.setStatus(status);
-            OrderRequest request = new OrderRequest(
-                    List.of(new OrderRequest.OrderItemRequest(UUID.randomUUID(), 1, null)), "Address", null);
+            OrderRequest.OrderItemRequest line = new OrderRequest.OrderItemRequest(UUID.randomUUID(), 1, null);
+            OrderRequest request = new OrderRequest(List.of(line), "Address", null);
             givenUser(buyer);
 
-            ArtelierException ex = assertThrows(ArtelierException.class,
-                    () -> orderService.createOrder(request, buyer.getId()));
+            assertArtelierOn(() -> orderService.createOrder(request, buyer.getId()),
+                    HttpStatus.FORBIDDEN, "Only active accounts can place orders");
 
-            assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
             verifyNoInteractions(productRepository, orderRepository, orderMapper);
         }
     }
@@ -532,8 +528,9 @@ class OrderServiceTest {
             Order order = order(user(Role.BUYER), OrderStatus.PAID);
             when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
 
-            assertArtelier(HttpStatus.BAD_REQUEST, "Admin can only transition orders to SHIPPED",
-                    () -> orderService.updateOrderStatus(order.getId(), OrderStatus.CANCELLED, user(Role.ADMIN)));
+            assertArtelierOn(
+                    () -> orderService.updateOrderStatus(order.getId(), OrderStatus.CANCELLED, user(Role.ADMIN)),
+                    HttpStatus.BAD_REQUEST, "Admin can only transition orders to SHIPPED");
 
             assertEquals(OrderStatus.PAID, order.getStatus());
             verifyNoInteractions(orderMapper);
@@ -545,9 +542,10 @@ class OrderServiceTest {
             Order order = order(user(Role.BUYER), OrderStatus.PENDING_PAYMENT);
             when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
 
-            assertArtelier(HttpStatus.BAD_REQUEST,
-                    "Order must be in PAID status to be shipped, current status: PENDING_PAYMENT",
-                    () -> orderService.updateOrderStatus(order.getId(), OrderStatus.SHIPPED, user(Role.ADMIN)));
+            assertArtelierOn(
+                    () -> orderService.updateOrderStatus(order.getId(), OrderStatus.SHIPPED, user(Role.ADMIN)),
+                    HttpStatus.BAD_REQUEST,
+                    "Order must be in PAID status to be shipped, current status: PENDING_PAYMENT");
 
             assertEquals(OrderStatus.PENDING_PAYMENT, order.getStatus());
             verifyNoInteractions(orderMapper);
@@ -576,8 +574,9 @@ class OrderServiceTest {
             Order order = order(buyer, OrderStatus.PENDING_PAYMENT);
             when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
 
-            assertArtelier(HttpStatus.BAD_REQUEST, "You can only cancel your order",
-                    () -> orderService.updateOrderStatus(order.getId(), OrderStatus.PAID, buyer));
+            assertArtelierOn(
+                    () -> orderService.updateOrderStatus(order.getId(), OrderStatus.PAID, buyer),
+                    HttpStatus.BAD_REQUEST, "You can only cancel your order");
 
             assertEquals(OrderStatus.PENDING_PAYMENT, order.getStatus());
             verifyNoInteractions(orderMapper);
@@ -590,9 +589,10 @@ class OrderServiceTest {
             Order order = order(buyer, OrderStatus.PAID);
             when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
 
-            assertArtelier(HttpStatus.BAD_REQUEST,
-                    "Order can only be cancelled when pending payment, current status: PAID",
-                    () -> orderService.updateOrderStatus(order.getId(), OrderStatus.CANCELLED, buyer));
+            assertArtelierOn(
+                    () -> orderService.updateOrderStatus(order.getId(), OrderStatus.CANCELLED, buyer),
+                    HttpStatus.BAD_REQUEST,
+                    "Order can only be cancelled when pending payment, current status: PAID");
 
             assertEquals(OrderStatus.PAID, order.getStatus());
             verifyNoInteractions(orderMapper);
@@ -604,8 +604,9 @@ class OrderServiceTest {
             Order order = order(user(Role.BUYER), OrderStatus.PENDING_PAYMENT);
             when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
 
-            assertArtelier(HttpStatus.FORBIDDEN, "Access denied to this order",
-                    () -> orderService.updateOrderStatus(order.getId(), OrderStatus.CANCELLED, user(Role.BUYER)));
+            assertArtelierOn(
+                    () -> orderService.updateOrderStatus(order.getId(), OrderStatus.CANCELLED, user(Role.BUYER)),
+                    HttpStatus.FORBIDDEN, "Access denied to this order");
 
             assertEquals(OrderStatus.PENDING_PAYMENT, order.getStatus());
             verifyNoInteractions(orderMapper);
@@ -636,8 +637,9 @@ class OrderServiceTest {
             Order order = order(user(Role.BUYER), OrderStatus.CANCELLED);
             when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
 
-            assertArtelier(HttpStatus.BAD_REQUEST, "Cannot modify a cancelled order",
-                    () -> orderService.updateOrderStatusInternal(order.getId(), OrderStatus.PAID));
+            assertArtelierOn(
+                    () -> orderService.updateOrderStatusInternal(order.getId(), OrderStatus.PAID),
+                    HttpStatus.BAD_REQUEST, "Cannot modify a cancelled order");
 
             assertEquals(OrderStatus.CANCELLED, order.getStatus());
             verify(orderRepository, never()).save(any(Order.class));
@@ -703,8 +705,9 @@ class OrderServiceTest {
             Order order = order(user(Role.BUYER), OrderStatus.PAID);
             when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
 
-            assertArtelier(HttpStatus.FORBIDDEN, "Access denied to this order",
-                    () -> orderService.getOrderById(order.getId(), user(Role.BUYER)));
+            assertArtelierOn(
+                    () -> orderService.getOrderById(order.getId(), user(Role.BUYER)),
+                    HttpStatus.FORBIDDEN, "Access denied to this order");
 
             verifyNoInteractions(orderMapper);
         }

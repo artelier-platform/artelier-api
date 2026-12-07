@@ -32,34 +32,16 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
  * HTTP contract of the admin endpoints of {@code /banners}: status codes, response envelope,
  * delegation to the service (exact arguments) and translation of service errors.
  *
- * <p>Filters are disabled and the caller is a mock ADMIN so this class only checks behaviour;
+ * <p>Filters are disabled and the caller is a mock ADMIN so this class only checks behavior;
  * who may call what lives in {@link BannerControllerSecurityTest} and payload validation in
  * {@link BannerControllerValidationTest}.</p>
  */
@@ -80,10 +62,6 @@ class BannerControllerAdminContractTest {
 
     @MockitoBean
     private BannerService bannerService;
-
-    // =========================
-    // FIXTURES
-    // =========================
 
     private static ItemBannerResponse itemResponse(UUID id, int order, String title) {
         return new ItemBannerResponse(
@@ -109,10 +87,6 @@ class BannerControllerAdminContractTest {
     private static String itemUpdateBody() {
         return BannerTestJson.write(BannerTestJson.itemUpdate());
     }
-
-    // =========================
-    // GET /banners/admin
-    // =========================
 
     @Test
     @DisplayName("GET /banners/admin - 200, returns every banner in the order given by the service")
@@ -172,10 +146,6 @@ class BannerControllerAdminContractTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value("Banners unavailable"));
     }
-
-    // =========================
-    // POST /banners
-    // =========================
 
     @Test
     @DisplayName("POST /banners - 201 with the created banner and the request mapped to the service")
@@ -254,10 +224,6 @@ class BannerControllerAdminContractTest {
         verifyNoInteractions(bannerService);
     }
 
-    // =========================
-    // PATCH /banners/{bannerId}/status
-    // =========================
-
     @Test
     @DisplayName("PATCH /banners/{id}/status - 204 without body and delegates the flag")
     void updateBannerStatus() throws Exception {
@@ -330,10 +296,6 @@ class BannerControllerAdminContractTest {
         verifyNoInteractions(bannerService);
     }
 
-    // =========================
-    // DELETE /banners/{bannerId}
-    // =========================
-
     @Test
     @DisplayName("DELETE /banners/{id} - 204 without body")
     void deleteBanner() throws Exception {
@@ -364,10 +326,6 @@ class BannerControllerAdminContractTest {
         verifyNoInteractions(bannerService);
     }
 
-    // =========================
-    // POST /banners/{bannerId}/items
-    // =========================
-
     @Test
     @DisplayName("POST /banners/{id}/items - 201, appends through the 2-argument service method")
     void addItem() throws Exception {
@@ -385,7 +343,7 @@ class BannerControllerAdminContractTest {
         ArgumentCaptor<ItemBannerRequest> captor = ArgumentCaptor.forClass(ItemBannerRequest.class);
         verify(bannerService).addItem(eq(BANNER_ID), captor.capture());
         assertEquals("Summer", captor.getValue().title());
-        verify(bannerService, never()).addItem(any(UUID.class), any(ItemBannerRequest.class), org.mockito.ArgumentMatchers.anyInt());
+        verify(bannerService, never()).addItem(any(UUID.class), any(ItemBannerRequest.class), anyInt());
     }
 
     @Test
@@ -399,10 +357,6 @@ class BannerControllerAdminContractTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Banner not found: " + BANNER_ID));
     }
-
-    // =========================
-    // POST /banners/{bannerId}/items/position
-    // =========================
 
     @Test
     @DisplayName("POST /banners/{id}/items/position - 201, inserts through the 3-argument service method")
@@ -455,10 +409,6 @@ class BannerControllerAdminContractTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value("Order must be between 1 and 3 (requested: 9)"));
     }
-
-    // =========================
-    // PUT /banners/{bannerId}/items/{itemId}
-    // =========================
 
     @Test
     @DisplayName("PUT /banners/{id}/items/{itemId} - 200 with the updated item and every field mapped")
@@ -524,10 +474,6 @@ class BannerControllerAdminContractTest {
         verifyNoInteractions(bannerService);
     }
 
-    // =========================
-    // PATCH /banners/{bannerId}/items/{itemId}/status
-    // =========================
-
     @Test
     @DisplayName("PATCH /banners/{id}/items/{itemId}/status - 204 and delegates the flag")
     void updateItemStatus() throws Exception {
@@ -558,10 +504,6 @@ class BannerControllerAdminContractTest {
         mockMvc.perform(patch("/banners/{id}/items/{itemId}/status", BANNER_ID, ITEM_ID).param("isActive", "true"))
                 .andExpect(status().isNotFound());
     }
-
-    // =========================
-    // PATCH /banners/{bannerId}/items/{itemId}/position
-    // =========================
 
     @Test
     @DisplayName("PATCH /banners/{id}/items/{itemId}/position - 204 and delegates the new order")
@@ -621,10 +563,6 @@ class BannerControllerAdminContractTest {
                 .andExpect(status().isNotFound());
     }
 
-    // =========================
-    // DELETE /banners/{bannerId}/items/{itemId}
-    // =========================
-
     @Test
     @DisplayName("DELETE /banners/{id}/items/{itemId} - 204 without body")
     void deleteItem() throws Exception {
@@ -647,7 +585,6 @@ class BannerControllerAdminContractTest {
                         .value("Banner item not found: " + ITEM_ID + " in banner " + BANNER_ID));
     }
 
-    /** D3-B: the last item of a banner cannot be deleted; the service answers with a 4xx the API must pass through. */
     @Test
     @DisplayName("DELETE /banners/{id}/items/{itemId} - 400 passes through when the service refuses to remove the last item")
     void deleteLastItemRefused() throws Exception {
@@ -659,10 +596,6 @@ class BannerControllerAdminContractTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value("A banner must keep at least one item"));
     }
-
-    // =========================
-    // POST /banners/upload
-    // =========================
 
     @Test
     @DisplayName("POST /banners/upload - 200 with the asset url and public id; the file reaches the service intact")
@@ -685,7 +618,6 @@ class BannerControllerAdminContractTest {
         assertArrayEquals(bytes, captor.getValue().getBytes());
     }
 
-    /** Finding 3: a multipart request without the "file" part has no handler and falls into the generic 500. */
     @Test
     @DisplayName("POST /banners/upload - 400 when the 'file' part is missing")
     void uploadImageMissingFilePart() throws Exception {
@@ -717,10 +649,6 @@ class BannerControllerAdminContractTest {
 
         verifyNoInteractions(bannerService);
     }
-
-    // =========================
-    // ROUTE HYGIENE
-    // =========================
 
     @Test
     @DisplayName("GET on an unknown banner route - 404 with the standard body")
