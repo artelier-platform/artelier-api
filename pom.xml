@@ -83,8 +83,11 @@
 		<sonar.coverage.exclusions>
 			**/dto/**,
 			**/entity/**,
-			**/config/**,
 			**/mapper/**,
+			**/shared/config/**,
+			**/integration/cloudinary/config/CloudinaryConfig.java,
+			**/integration/wompi/config/WompiFeignConfig.java,
+			**/messaging/kafka/email/config/KafkaConfig.java,
 			**/exception/ArtelierException.java,
 			**/*Application.java
 		</sonar.coverage.exclusions>
