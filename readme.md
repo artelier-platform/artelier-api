@@ -28,7 +28,7 @@
   <b>REST API for Artelier Cajicá — an e-commerce platform for handmade ceramic and wood art.</b><br/>
   <i>API REST para Artelier Cajicá: la tienda en línea de arte hecho a mano.</i><br/><br/>
   <a href="https://artelier-web.vercel.app">🛍️ Storefront</a> ·
-  <a href="https://artelier-api-djt4.onrender.com">⚙️ Live API</a> ·
+  <a href="https://p01--artelier-api--b9tkm5z79b2c.code.run">⚙️ Live API</a> ·
   <a href="https://github.com/artelier-platform/artelier-web">🎨 Frontend repo</a> ·
   <a href="https://www.instagram.com/arteliercajica">📸 Instagram</a>
 </p>
@@ -107,7 +107,7 @@ outside the repository.
 | **Language** | <img src="https://img.shields.io/badge/Java_21-ED8B00?logo=openjdk&logoColor=white" alt="Java_21"/> |
 | **Framework** | <img src="https://img.shields.io/badge/Spring_Boot_4.2-6DB33F?logo=springboot&logoColor=white" alt="Spring_Boot_4.2"/> <img src="https://img.shields.io/badge/Spring_Web_MVC-6DB33F?logo=spring&logoColor=white" alt="Spring_Web_MVC"/> <img src="https://img.shields.io/badge/Spring_Security-6DB33F?logo=springsecurity&logoColor=white" alt="Spring_Security"/> <img src="https://img.shields.io/badge/Spring_Cloud_OpenFeign-6DB33F?logo=spring&logoColor=white" alt="Spring_Cloud_OpenFeign"/> |
 | **Persistence** | <img src="https://img.shields.io/badge/Spring_Data_JPA-Hibernate_7-59666C?logo=hibernate&logoColor=white" alt="Spring_Data_JPA-Hibernate_7"/> <img src="https://img.shields.io/badge/PostgreSQL_16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL_16"/> <img src="https://img.shields.io/badge/Flyway-CC0200?logo=flyway&logoColor=white" alt="Flyway"/> |
-| **Cache & Messaging** | <img src="https://img.shields.io/badge/Redis_7-DC382D?logo=redis&logoColor=white" alt="Redis_7"/> <img src="https://img.shields.io/badge/Caffeine-In--memory-6DB33F?logo=spring&logoColor=white" alt="Caffeine-In--memory"/> <img src="https://img.shields.io/badge/Apache_Kafka-KRaft-231F20?logo=apachekafka&logoColor=white" alt="Apache_Kafka-KRaft"/> |
+| **Cache & Messaging** | <img src="https://img.shields.io/badge/Redis_7-DC382D?logo=redis&logoColor=white" alt="Redis_7"/> <img src="https://img.shields.io/badge/Valkey-Production-6983FF" alt="Valkey"/> <img src="https://img.shields.io/badge/Caffeine-In--memory-6DB33F?logo=spring&logoColor=white" alt="Caffeine-In--memory"/> <img src="https://img.shields.io/badge/Apache_Kafka-KRaft-231F20?logo=apachekafka&logoColor=white" alt="Apache_Kafka-KRaft"/> |
 | **Security** | <img src="https://img.shields.io/badge/JWT-JJWT_0.12-000000?logo=jsonwebtokens&logoColor=white" alt="JWT-JJWT_0.12"/> <img src="https://img.shields.io/badge/Bucket4j-Rate_Limiting-1F6FEB" alt="Bucket4j-Rate_Limiting"/> |
 | **Payments** | <img src="https://img.shields.io/badge/Wompi-CARD_·_PSE_·_NEQUI-6C47FF" alt="Wompi-CARD_·_PSE_·_NEQUI"/> |
 | **Integrations** | <img src="https://img.shields.io/badge/Cloudinary-Media-3448C5?logo=cloudinary&logoColor=white" alt="Cloudinary-Media"/> <img src="https://img.shields.io/badge/Brevo-Transactional_Email-0B996E" alt="Brevo-Transactional_Email"/> |
@@ -116,7 +116,7 @@ outside the repository.
 | **Testing** | <img src="https://img.shields.io/badge/JUnit_5-25A162?logo=junit5&logoColor=white" alt="JUnit_5"/> <img src="https://img.shields.io/badge/Mockito-78A641" alt="Mockito"/> <img src="https://img.shields.io/badge/Spring_MockMvc-6DB33F?logo=spring&logoColor=white" alt="Spring_MockMvc"/> <img src="https://img.shields.io/badge/H2-PostgreSQL_mode-1021FF" alt="H2-PostgreSQL_mode"/> |
 | **Quality** | <img src="https://img.shields.io/badge/JaCoCo-Coverage-BF1E2E" alt="JaCoCo-Coverage"/> <img src="https://img.shields.io/badge/SonarCloud-F3702A?logo=sonarcloud&logoColor=white" alt="SonarCloud"/> |
 | **DevOps** | <img src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white" alt="Docker"/> <img src="https://img.shields.io/badge/Docker_Compose-2496ED?logo=docker&logoColor=white" alt="Docker_Compose"/> <img src="https://img.shields.io/badge/GitHub_Actions-2088FF?logo=githubactions&logoColor=white" alt="GitHub_Actions"/> <img src="https://img.shields.io/badge/Maven_3.9-C71A36?logo=apachemaven&logoColor=white" alt="Maven_3.9"/> <img src="https://img.shields.io/badge/Infisical-Secrets-ECF230?logo=infisical&logoColor=black" alt="Infisical-Secrets"/> |
-| **Hosting** | <img src="https://img.shields.io/badge/Render-46E3B7?logo=render&logoColor=black" alt="Render"/> <img src="https://img.shields.io/badge/Supabase-3ECF8E?logo=supabase&logoColor=white" alt="Supabase"/> <img src="https://img.shields.io/badge/Aiven-FF3554?logo=aiven&logoColor=white" alt="Aiven"/> <img src="https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white" alt="Vercel"/> <img src="https://img.shields.io/badge/Cloudinary-3448C5?logo=cloudinary&logoColor=white" alt="Cloudinary"/> |
+| **Hosting** | <img src="https://img.shields.io/badge/Northflank-01E23D" alt="Northflank"/> <img src="https://img.shields.io/badge/Aiven-FF3554?logo=aiven&logoColor=white" alt="Aiven"/> <img src="https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white" alt="Vercel"/> <img src="https://img.shields.io/badge/Cloudinary-3448C5?logo=cloudinary&logoColor=white" alt="Cloudinary"/> |
 
 ---
 
@@ -438,6 +438,16 @@ full Docker stack, because `docker-compose.yml` forwards its variables from the 
 > Optional variables with defaults (for example `JWT_ACCESS_EXPIRATION_MINUTES`, `BREVO_BASE_URL`
 > or `MAIL_VERIFICATION_PATH`) are defined in `src/main/resources/application.properties`.
 
+### 📜 CA certificates (production)
+
+PostgreSQL and Kafka verify TLS against Aiven's CA. The certificates are not committed or baked into
+the image: they are mounted as Northflank **secret files**, and two variables point to them.
+
+| Variable | Path in the container |
+|----------|-----------------------|
+| `DB_CA_CERT_PATH` | `/app/certs/db/ca.pem` |
+| `KAFKA_CA_CERTIFICATE_PATH` | `/app/certs/kafka/ca.pem` |
+
 ---
 
 ## 🧪 Testing & Quality
@@ -478,8 +488,8 @@ coverage and analysis so the metrics reflect real business logic.
 
 - Runs on every push and pull request targeting `main` or `develop` (`mvn verify` + JaCoCo)
 - SonarCloud only runs on pull requests and on `main` (its free plan does not store analysis for other branches)
-- A successful push to `main` triggers the automatic deploys (Render deploy hook; Vercel for the frontend)
-- Secrets live in **Infisical** and are synced to the Render and Vercel environment variables
+- Every push to `main` is built from the `Dockerfile` and deployed by Northflank's own CI, independently of the GitHub Actions run; Vercel deploys the frontend
+- Secrets live in **Infisical** and are synced to the Northflank secret group and the Vercel environment variables
 
 ### Current Deployment (free tier · $0 / month)
 
@@ -492,9 +502,9 @@ not a simplified stand-in.
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Backend-Render-46E3B7?logo=render&logoColor=black" alt="Render"/>
-  <img src="https://img.shields.io/badge/Redis-Render_Key_Value-DC382D?logo=redis&logoColor=white" alt="Render Key Value"/>
-  <img src="https://img.shields.io/badge/Database-Supabase_PostgreSQL-3ECF8E?logo=supabase&logoColor=white" alt="Supabase"/>
+  <img src="https://img.shields.io/badge/Backend-Northflank-01E23D" alt="Northflank"/>
+  <img src="https://img.shields.io/badge/Cache-Aiven_Valkey-FF3554?logo=aiven&logoColor=white" alt="Aiven Valkey"/>
+  <img src="https://img.shields.io/badge/Database-Aiven_PostgreSQL-FF3554?logo=aiven&logoColor=white" alt="Aiven PostgreSQL"/>
   <img src="https://img.shields.io/badge/Kafka-Aiven-FF3554?logo=aiven&logoColor=white" alt="Aiven"/>
   <img src="https://img.shields.io/badge/Frontend-Vercel-black?logo=vercel&logoColor=white" alt="Vercel"/>
   <img src="https://img.shields.io/badge/Media-Cloudinary-3448C5?logo=cloudinary&logoColor=white" alt="Cloudinary"/>
@@ -503,27 +513,26 @@ not a simplified stand-in.
 | Component | Platform | Notes |
 |-----------|----------|-------|
 | **Frontend** | Vercel | Next.js (App Router) with a BFF layer; the browser never talks to the API directly ([artelier-web](https://github.com/artelier-platform/artelier-web)) |
-| **API** | Render (Web Service, Docker) | Spring Boot 4.2 · Java 21; Kafka producer **and** consumer run in the same service |
-| **Redis** | Render Key Value | Verification-resend limits; in-memory only, so it is emptied on restart |
-| **PostgreSQL** | Supabase | Flyway `V1`–`V8` on startup, RLS, TLS, 500 MB limit |
-| **Kafka** | Aiven | Verification topic + Dead Letter Topic, TLS |
+| **API** | Northflank (Sandbox, Docker) | Spring Boot 4.2 · Java 21; one instance with 0.2 shared vCPU and 512 MB; Kafka producer **and** consumer run in the same service |
+| **Redis** | Aiven for Valkey | Redis-compatible; verification-resend limits; TLS |
+| **PostgreSQL** | Aiven for PostgreSQL | Flyway `V1`–`V8` on startup, RLS, TLS with CA verification |
+| **Kafka** | Aiven | Verification topic + Dead Letter Topic, `SASL_SSL` (SCRAM-SHA-256) |
 | **Media** | Cloudinary | The API uploads; browsers download straight from the CDN |
 | **Email** | Brevo | Transactional email through OpenFeign |
 | **Payments** | Wompi | CARD · NEQUI · PSE; results come back through `/payments/webhook` |
-| **Secrets** | Infisical | Single source of truth, synced to Render and Vercel |
+| **Secrets** | Infisical | Single source of truth, synced to Northflank and Vercel |
 
 | Resource     | URL                                    |
 |--------------|----------------------------------------|
-| **API**      | https://artelier-api-djt4.onrender.com |
+| **API**      | https://p01--artelier-api--b9tkm5z79b2c.code.run |
 | **Frontend** | https://artelier-web.vercel.app        |
 
 **Known limitations of the free tier**
 
-- **Render** spins the API down after 15 minutes without traffic, so the first request after a
-  cold start can take 30–60 seconds
-- **Supabase** pauses the database after one week of inactivity
-- **Render Key Value** is not persistent: rate-limit counters reset when it restarts
-- **Aiven** free Kafka keeps messages for 3 days and has a small topic quota
+- **Northflank Sandbox** gives the API 512 MB and 0.2 shared vCPU, with no autoscaling, high availability or SLA, so startup is slow
+- **Aiven PostgreSQL** free plan: 1 GB of storage and at most 20 connections
+- **Aiven** can power off free services that show no activity (PostgreSQL, Valkey and Kafka); they are powered back on from its console
+- **Aiven** free Kafka keeps messages for 3 days, allows up to 5 topics with 2 partitions each and caps throughput at 250 KiB/s
 - **Brevo** is capped at 300 emails per day
 
 ### Target Architecture (AWS)
@@ -539,14 +548,14 @@ ElastiCache and MSK in isolated data subnets.
 | Concern | Free tier today | AWS target |
 |---------|-----------------|------------|
 | **Entry point** | Vercel domain | Route 53 → CloudFront (ACM TLS) + AWS WAF |
-| **Compute** | Render Web Service + Vercel | ECS on EC2 with Auto Scaling, 2 AZ, behind public and internal ALBs |
-| **PostgreSQL** | Supabase | RDS PostgreSQL 16, Multi-AZ with automatic backups |
-| **Redis** | Render Key Value (non-persistent) | ElastiCache Redis |
+| **Compute** | Northflank + Vercel | ECS on EC2 with Auto Scaling, 2 AZ, behind public and internal ALBs |
+| **PostgreSQL** | Aiven for PostgreSQL | RDS PostgreSQL 16, Multi-AZ with automatic backups |
+| **Redis** | Aiven for Valkey | ElastiCache Redis |
 | **Kafka** | Aiven | Amazon MSK across 2 AZ |
 | **Media** | Cloudinary | S3 private bucket served through CloudFront (OAC) |
 | **Secrets** | Infisical | AWS Secrets Manager, injected into tasks via IAM roles |
 | **Observability** | Provider dashboards | CloudWatch logs, metrics and alarms (SNS) |
-| **CI/CD** | GitHub Actions + deploy hooks | GitHub Actions → ECR → ECS (OIDC) |
+| **CI/CD** | GitHub Actions + Northflank CI | GitHub Actions → ECR → ECS (OIDC) |
 
 **What the AWS design adds:** a security-group chain where each tier only accepts traffic from
 the previous one (CloudFront → public ALB → frontend → internal ALB → API → RDS / Redis / MSK),
