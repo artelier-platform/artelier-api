@@ -25,7 +25,7 @@ import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
  *
  * <h2>Topics</h2>
  * <ul>
- *   <li>{@code email-verification} — main topic, 3 partitions, keyed by
+ *   <li>{@code email-verification} — main topic, 2 partitions, keyed by
  *       recipient email so that events for the same user preserve order.</li>
  *   <li>{@code email-verification.DLT} — deadletter topic, 1 partition,
  *       receives records that exhausted retries or raised a nonretryable
@@ -72,9 +72,13 @@ public class KafkaConfig {
     private static final String DLT_SUFFIX = ".DLT";
 
     /**
-     * Number of partitions for the main topic. Chosen to allow up to three
-     * consumer instances in the {@code artelier-email-service} group to
-     * process records in parallel while preserving per-recipient ordering.
+     * Number of partitions for the main topic. Capped at 2 because Aiven's
+     * free Kafka plan rejects topics with more partitions
+     * ({@code PolicyViolationException}). It allows up to two consumer
+     * instances in the {@code artelier-email-service} group to process records
+     * in parallel while preserving per-recipient ordering. If the topic already
+     * exists with a different count, {@code KafkaAdmin} tries to resize it, so
+     * keep this value equal to what the broker holds.
      */
     private static final int TOPIC_PARTITIONS = 2;
 

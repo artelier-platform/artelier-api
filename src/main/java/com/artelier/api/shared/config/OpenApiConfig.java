@@ -35,22 +35,24 @@ import org.springframework.context.annotation.Configuration;
  * (an empty requirement list) on the controller method. This includes the
  * authentication endpoints themselves (register, login, refresh, logout) and
  * the Wompi webhook, which is instead authenticated by its own SHA-256 event
- * signature (see the class-level description below).</p>
- *
- * <p>Per-endpoint documentation lives in each controller; this class only
- * documents what is common to the whole API.</p>
+ * signature.</p>
  *
  * <h2>Servers</h2>
- * <p>{@code servers} lists Production first, Local Development second. Swagger UI
- * preselects the first entry, so the generated "Try it out" requests target
- * production by default. Switch the dropdown to {@code Local Development} when
- * testing against a locally running instance.</p>
+ * <p>The first entry is the <b>relative URL {@code /}</b>: Swagger UI resolves it
+ * against the address the page was opened from, so "Try it out" always targets
+ * the same host that serves the documentation (Northflank, localhost, or any
+ * future host) and never fails because of a stale hardcoded URL. The other
+ * entries are explicit shortcuts, useful when the UI is opened from a
+ * different origin (for example a local Swagger pointing at production).</p>
+ *
+ * <p>For URLs generated correctly behind the Northflank proxy, set
+ * {@code server.forward-headers-strategy=framework} in the application
+ * properties.</p>
  *
  * <h2>Related classes</h2>
  * <ul>
  *   <li>{@link com.artelier.api.shared.dto.AppResponse} — the envelope that
- *       wraps every JSON response and is documented in the class-level
- *       description below.</li>
+ *       wraps every JSON response.</li>
  *   <li>{@link com.artelier.api.shared.dto.swagger.SwaggerResponses} — concrete
  *       {@code AppResponse<T>} subtypes used to anchor SpringDoc schemas to
  *       specific payload types.</li>
@@ -85,14 +87,16 @@ import org.springframework.context.annotation.Configuration;
                         | **Authentication** | JWT-based login, registration, token refresh, and logout with refresh-token rotation |
                         | **Authorization** | Role-based access control — `ADMIN` and `BUYER` roles |
                         | **User Moderation** | Admin ban / unban operations |
+                        | **User Emails** | Up to 3 emails per account, with email verification delivered asynchronously through Kafka |
                         | **Product Catalog** | Full CRUD with category filtering, slug generation, soft delete, and visibility toggle |
                         | **Image Management** | Cloudinary upload and deletion, coordinated by index with per-image metadata |
                         | **Categories** | Public listing and admin creation with unique slug enforcement |
                         | **Banners** | Public listing of the active storefront banners |
+                        | **Reviews** | Product reviews tied to purchased order items |
                         | **Order Management** | Order creation with stock validation, role-scoped listing, status transitions, and pagination |
                         | **Payments** | Wompi gateway integration — CARD, PSE, and NEQUI; webhook processing with SHA-256 signature validation |
                         | **Admin Statistics** | Dashboard metrics: monthly sales, pending orders, active products, and top-selling product |
-                        | **CI/CD** | Automated pipeline with SonarCloud quality gate and deployment to Render |
+                        | **CI/CD** | Automated pipeline with SonarCloud quality gate and deployment to Northflank |
 
                         ## Authentication
 
@@ -100,9 +104,11 @@ import org.springframework.context.annotation.Configuration;
 
                         The following endpoints are **public** and do not require a token:
 
-                        - Authentication: register, login, refresh and logout
+                        - Authentication: `POST /auth/register`, `POST /auth/login`,
+                          `POST /auth/refresh` and `POST /auth/logout`
                         - Public catalog reads: products, categories and banners
-                        - `POST /api/v1/payments/webhook`, which is secured via Wompi SHA-256
+                        - `GET /user/emails/verify`, which receives the token from the email link
+                        - `POST /payments/webhook`, which is secured via Wompi SHA-256
                           event signature validation instead of JWT
 
                         Everything else requires a valid access token. Admin endpoints additionally
@@ -153,8 +159,12 @@ import org.springframework.context.annotation.Configuration;
 
         servers = {
                 @Server(
-                        description = "Production",
-                        url = "https://artelier-api-djt4.onrender.com"
+                        description = "Current server (same host that serves this page)",
+                        url = "/"
+                ),
+                @Server(
+                        description = "Production (Northflank)",
+                        url = "https://p01--artelier-api--b9tkm5z79b2c.code.run"
                 ),
                 @Server(
                         description = "Local Development",
@@ -186,7 +196,7 @@ import org.springframework.context.annotation.Configuration;
                 **Example:**
                 `Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...`
 
-                Obtain a token via `POST /api/v1/auth/login`.
+                Obtain a token via `POST /auth/login`.
                 """
 )
 public class OpenApiConfig {
