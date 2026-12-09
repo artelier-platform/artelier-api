@@ -78,8 +78,9 @@ public record UserEmailResponse(
         boolean isVerified,
 
         @Schema(
-                description = "Timestamp when the email address was successfully verified",
-                example = "2026-11-05T18:30:00Z"
+                description = "Timestamp when the email address was successfully verified; null until verified",
+                example = "2026-11-05T18:30:00Z",
+                nullable = true
         )
         Instant verifiedAt,
 
