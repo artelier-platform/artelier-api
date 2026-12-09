@@ -1,4 +1,4 @@
-name: Backend CI/CD
+name: Backend CI
 
 # Trigger the pipeline on pushes and pull requests targeting main or develop.
 on:
@@ -12,7 +12,7 @@ on:
       - develop
 
 jobs:
-  build-and-deploy:
+  build-and-test:
     runs-on: ubuntu-latest
 
     steps:
@@ -59,12 +59,3 @@ jobs:
         run: mvn sonar:sonar
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-
-      # Trigger Render deployment exclusively after pushes to the main branch.
-      - name: Deploy to Render
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        run: |
-          curl -s "${{ secrets.RENDER_DEPLOY_HOOK_URL }}" \
-            -X POST \
-            --fail \
-            -o /dev/null
