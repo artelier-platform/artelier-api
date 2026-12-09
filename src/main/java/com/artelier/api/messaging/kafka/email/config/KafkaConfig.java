@@ -76,7 +76,7 @@ public class KafkaConfig {
      * consumer instances in the {@code artelier-email-service} group to
      * process records in parallel while preserving per-recipient ordering.
      */
-    private static final int TOPIC_PARTITIONS = 3;
+    private static final int TOPIC_PARTITIONS = 2;
 
     /**
      * Number of partitions for the DLT. A single partition is sufficient
