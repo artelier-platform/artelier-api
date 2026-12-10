@@ -142,9 +142,9 @@ public class UserSessionServiceImpl implements UserSessionService {
                 .expiresAt(now.plus(jwt.getRefreshExpirationDays(), ChronoUnit.DAYS))
                 .build();
 
-        userSessionRepository.save(userSession);
+        UserSession saved = userSessionRepository.save(userSession);
 
-        return new IssuedSession(userSession, refreshToken);
+        return new IssuedSession(saved, refreshToken);
     }
 
     /**

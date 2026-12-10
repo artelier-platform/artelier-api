@@ -59,6 +59,15 @@ class UserSessionServiceValidationTest {
         lenient().when(hasher.hash(anyString()))
                 .thenAnswer(inv -> "hash:" + inv.getArgument(0));
 
+        lenient().when(sessionRepository.save(any(UserSession.class)))
+                .thenAnswer(inv -> {
+                    UserSession s = inv.getArgument(0);
+                    if (s.getId() == null) {
+                        s.setId(UUID.randomUUID());
+                    }
+                    return s;
+                });
+
         user = User.builder()
                 .id(UUID.randomUUID())
                 .username("Geronimo01")
@@ -124,12 +133,19 @@ class UserSessionServiceValidationTest {
             Instant after = Instant.now();
             UserSession session = issued.session();
 
+            assertThat(session).isNotNull();
+            assertThat(session.getId()).isNotNull();
+
             assertThat(session.getExpiresAt())
                     .isBetween(before.plus(REFRESH_DAYS, ChronoUnit.DAYS),
                             after.plus(REFRESH_DAYS, ChronoUnit.DAYS));
-            assertThat(session.getCreatedAt()).isBetween(before, after);
-            assertThat(session.getLastUsedAt()).isEqualTo(session.getCreatedAt());
-            assertThat(session.getId()).isNotNull();
+
+            assertThat(session.getCreatedAt())
+                    .isBetween(before, after);
+
+            assertThat(session.getLastUsedAt())
+                    .isNotNull()
+                    .isEqualTo(session.getCreatedAt());
         }
     }
 
