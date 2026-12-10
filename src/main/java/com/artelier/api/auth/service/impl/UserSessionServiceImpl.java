@@ -129,15 +129,12 @@ public class UserSessionServiceImpl implements UserSessionService {
      * @return an {@link IssuedSession} containing the persisted entity and the raw token
      */
     private IssuedSession createUserSession(User user) {
-        UUID sessionId = UUID.randomUUID();
-
         String refreshToken = OpaqueRefreshTokenGenerator.generate();
 
         String refreshTokenHash = refreshTokenHasher.hash(refreshToken);
         Instant now = Instant.now();
 
         UserSession userSession = UserSession.builder()
-                .id(sessionId)
                 .user(user)
                 .refreshTokenHash(refreshTokenHash)
                 .createdAt(now)
@@ -145,9 +142,9 @@ public class UserSessionServiceImpl implements UserSessionService {
                 .expiresAt(now.plus(jwt.getRefreshExpirationDays(), ChronoUnit.DAYS))
                 .build();
 
-        userSessionRepository.save(userSession);
+        UserSession saved = userSessionRepository.save(userSession);
 
-        return new IssuedSession(userSession, refreshToken);
+        return new IssuedSession(saved, refreshToken);
     }
 
     /**

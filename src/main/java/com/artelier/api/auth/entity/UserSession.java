@@ -97,7 +97,13 @@ public class UserSession {
      */
     @PrePersist
     protected void onCreate() {
-        createdAt = Instant.now();
+        Instant now = Instant.now();
+        if (createdAt == null) {
+            createdAt = now;
+        }
+        if (lastUsedAt == null) {
+            lastUsedAt = createdAt;
+        }
     }
 
     /**
