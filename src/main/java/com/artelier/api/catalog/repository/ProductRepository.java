@@ -32,14 +32,6 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     Page<Product> findByCategoryId(UUID categoryId, Pageable pageable);
 
     /**
-     * Finds a product by its URL-friendly slug.
-     *
-     * @param slug the slug to look up
-     * @return the product, or {@link Optional#empty()}
-     */
-    Optional<Product> findBySlug(String slug);
-
-    /**
      * Returns whether a product with the given slug already exists.
      *
      * @param slug the slug to check

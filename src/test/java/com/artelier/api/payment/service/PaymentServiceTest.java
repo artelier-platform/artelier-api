@@ -9,6 +9,7 @@ import com.artelier.api.integration.wompi.dto.response.WompiFinancialInstitution
 import com.artelier.api.integration.wompi.dto.response.WompiTransactionResponse;
 import com.artelier.api.integration.wompi.enums.PaymentMethod;
 import com.artelier.api.integration.wompi.enums.PaymentStatus;
+import com.artelier.api.integration.wompi.mapper.WompiMapper;
 import com.artelier.api.integration.wompi.service.WompiAcceptanceTokenService;
 import com.artelier.api.integration.wompi.service.WompiClient;
 import com.artelier.api.integration.wompi.util.WompiIntegritySignatureUtil;
@@ -46,6 +47,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
+import org.mapstruct.factory.Mappers;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -59,10 +61,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/**
- * Business logic of {@link PaymentServiceImpl} beyond order ownership: creation of a new
- * payment attempt, webhook confirmation and the financial-institutions lookup.
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("PaymentServiceImpl – payment creation, webhook confirmation and institutions")
 class PaymentServiceTest {
@@ -83,6 +81,10 @@ class PaymentServiceTest {
     @Mock private WompiAcceptanceTokenService acceptanceTokenService;
     @Mock private WompiIntegritySignatureUtil signatureUtil;
 
+    // WompiMapper es un @Component (clase), no una interfaz MapStruct
+    private final WompiMapper wompiMapper = new WompiMapper();
+    private final PaymentMapper realPaymentMapper = Mappers.getMapper(PaymentMapper.class);
+
     private PaymentServiceImpl service;
 
     private final UUID orderId = UUID.randomUUID();
@@ -92,13 +94,23 @@ class PaymentServiceTest {
     void setUp() {
         WompiProperties wompiProperties = new WompiProperties();
         wompiProperties.setRedirectUrl(REDIRECT_URL);
-
         service = new PaymentServiceImpl(
                 paymentRepository, orderRepository, orderService, paymentMapper,
-                wompiClient, acceptanceTokenService, signatureUtil, wompiProperties);
-    }
+                wompiClient, acceptanceTokenService, signatureUtil, wompiMapper, wompiProperties);
 
-    // ------------------------------------------------------------------ fixtures
+        lenient().when(paymentMapper.toEntity(any(), any(), any(), any(), any(), any()))
+                .thenAnswer(invocation -> realPaymentMapper.toEntity(
+                        invocation.getArgument(0), invocation.getArgument(1),
+                        invocation.getArgument(2), invocation.getArgument(3),
+                        invocation.getArgument(4), invocation.getArgument(5)));
+        lenient().doAnswer(invocation -> {
+            realPaymentMapper.updateEntity(
+                    invocation.getArgument(0), invocation.getArgument(1),
+                    invocation.getArgument(2), invocation.getArgument(3),
+                    invocation.getArgument(4));
+            return null;
+        }).when(paymentMapper).updateEntity(any(), any(), any(), any(), any());
+    }
 
     private static User user() {
         return User.builder()
@@ -108,7 +120,7 @@ class PaymentServiceTest {
                 .status(UserStatus.ACTIVE)
                 .emails(new ArrayList<>(List.of(UserEmail.builder()
                         .id(UUID.randomUUID()).email("buyer@artelier.com")
-                        .isPrimary(true).isVerified(true).verifiedAt(Instant.now()).build())))
+                        .primary(true).verified(true).verifiedAt(Instant.now()).build())))
                 .build();
     }
 
@@ -180,12 +192,9 @@ class PaymentServiceTest {
                 1_718_730_000L);
     }
 
-    /** Single-invocation wrapper to satisfy SonarQube rule java:S5778. */
     private static void assertThrowsOn(Class<? extends Throwable> type, Executable executable) {
         assertThrows(type, executable);
     }
-
-    // ------------------------------------------------------------------ createPendingPayment
 
     @Nested
     @DisplayName("createPendingPayment – new payment attempt")
@@ -244,7 +253,6 @@ class PaymentServiceTest {
             assertNull(sent.getCustomerData());
             assertTrue(sent.getReference().matches("ORDER-" + orderId + "-\\d+"),
                     "reference must be ORDER-{orderId}-{timestamp}");
-
             verify(signatureUtil).generate(sent.getReference(), TOTAL_IN_CENTS, "COP");
 
             Payment saved = capturedPayment();
@@ -411,7 +419,6 @@ class PaymentServiceTest {
             when(signatureUtil.generate(anyString(), anyLong(), anyString())).thenReturn("integrity-signature");
             RuntimeException failure = new RuntimeException("wompi down");
             when(wompiClient.createTransaction(any(WompiTransactionRequest.class))).thenThrow(failure);
-
             PaymentRequest request = cardRequest();
 
             assertThrowsOn(RuntimeException.class,
@@ -457,8 +464,6 @@ class PaymentServiceTest {
             verify(paymentRepository, never()).save(any(Payment.class));
         }
     }
-
-    // ------------------------------------------------------------------ confirmPayment
 
     @Nested
     @DisplayName("confirmPayment – Wompi webhook")
@@ -595,8 +600,6 @@ class PaymentServiceTest {
             verify(paymentRepository, never()).save(any(Payment.class));
         }
     }
-
-    // ------------------------------------------------------------------ getFinancialInstitutions
 
     @Nested
     @DisplayName("getFinancialInstitutions")

@@ -2,6 +2,7 @@ package com.artelier.api.user.service.impl;
 
 import com.artelier.api.messaging.kafka.email.event.EmailVerificationRequested;
 import com.artelier.api.messaging.kafka.email.producer.EmailVerificationProducer;
+import com.artelier.api.shared.util.Arguments;
 import com.artelier.api.user.dto.response.UserEmailResponse;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.entity.UserEmail;
@@ -15,10 +16,10 @@ import com.artelier.api.verification.exception.VerificationRateLimitedException;
 import com.artelier.api.verification.service.AccountVerificationService;
 import com.artelier.api.verification.service.EmailVerificationTokens;
 import com.artelier.api.verification.service.VerificationRateLimiter;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -91,6 +92,7 @@ import static com.artelier.api.shared.util.Arguments.requireNonNull;
  */
 @Service
 @RequiredArgsConstructor
+@Transactional
 public class UserEmailServiceImpl implements UserEmailService {
 
     /**
@@ -173,9 +175,8 @@ public class UserEmailServiceImpl implements UserEmailService {
      *                                  {@value #MAX_EMAIL_LENGTH}, or fails {@link #EMAIL_SHAPE}
      */
     private static String normalizeAddress(String raw) {
-        if (raw == null || raw.isBlank()) {
-            throw new IllegalArgumentException("Email cannot be null or blank");
-        }
+        Arguments.requireNonNull(raw, "Email");
+
         String normalized = raw.trim().toLowerCase(Locale.ROOT);
         if (normalized.length() > MAX_EMAIL_LENGTH || !EMAIL_SHAPE.matcher(normalized).matches()) {
             throw new IllegalArgumentException("Email address is malformed");
@@ -217,7 +218,6 @@ public class UserEmailServiceImpl implements UserEmailService {
      */
     @Override
     public UserEmailResponse addEmail(UUID userId, String email) {
-
         requireNonNull(userId, USER_ID_PARAM);
         requireNonNull(email, "email");
 
@@ -238,13 +238,13 @@ public class UserEmailServiceImpl implements UserEmailService {
             throw EmailCollectionPolicyViolationException.maxEmailsReached(userId);
         }
 
-        UserEmail userEmail = UserEmail.builder()
-                .email(normalizedEmail)
-                .user(user)
-                .isPrimary(false)
-                .isVerified(false)
-                .createdAt(Instant.now())
-                .build();
+        UserEmail userEmail = userEmailMapper.toEntity(
+                user,
+                normalizedEmail,
+                false,
+                false,
+                Instant.now()
+        );
 
         try {
             userEmail = userEmailRepository.saveAndFlush(userEmail);
@@ -278,6 +278,7 @@ public class UserEmailServiceImpl implements UserEmailService {
      * never {@code null}
      */
     @Override
+    @Transactional(readOnly = true)
     public Optional<User> findVerifiedOwner(String email) {
         if (email == null || email.isBlank()) {
             throw new IllegalArgumentException("Email cannot be null or blank");
@@ -322,7 +323,6 @@ public class UserEmailServiceImpl implements UserEmailService {
      */
     @Override
     public UserEmailResponse verifyEmail(String token) {
-
         UUID emailId = emailVerificationTokens.parse(token);
 
         UserEmail userEmail = userEmailRepository.findById(emailId)
@@ -332,26 +332,21 @@ public class UserEmailServiceImpl implements UserEmailService {
             return userEmailMapper.toResponse(userEmail);
         }
 
-        userEmail.setVerified(true);
-        userEmail.setVerifiedAt(Instant.now());
+        userEmailMapper.updateVerification(true, Instant.now(), userEmail);
 
         List<UserEmail> userEmails =
-                userEmailRepository.findByUserId(
-                        userEmail.getUser().getId()
-                );
+                userEmailRepository.findByUserId(userEmail.getUser().getId());
 
         boolean hasPrimary = userEmails.stream()
                 .anyMatch(UserEmail::isPrimary);
 
         if (!hasPrimary) {
-            userEmail.setPrimary(true);
+            userEmailMapper.updatePrimary(true, userEmail);
         }
 
         userEmailRepository.saveAndFlush(userEmail);
 
-        accountVerificationService.activateIfEligible(
-                userEmail.getUser().getId()
-        );
+        accountVerificationService.activateIfEligible(userEmail.getUser().getId());
 
         return userEmailMapper.toResponse(userEmail);
     }
@@ -451,7 +446,6 @@ public class UserEmailServiceImpl implements UserEmailService {
      */
     @Override
     public UserEmailResponse setPrimary(UUID userId, UUID emailId) {
-
         requireNonNull(userId, USER_ID_PARAM);
         requireNonNull(emailId, EMAIL_ID_PARAM);
 
@@ -477,11 +471,11 @@ public class UserEmailServiceImpl implements UserEmailService {
         userEmailRepository.findByUserId(userId).stream()
                 .filter(UserEmail::isPrimary)
                 .forEach(email -> {
-                    email.setPrimary(false);
+                    userEmailMapper.updatePrimary(false, email);
                     userEmailRepository.saveAndFlush(email);
                 });
 
-        userEmail.setPrimary(true);
+        userEmailMapper.updatePrimary(true, userEmail);
         userEmailRepository.saveAndFlush(userEmail);
 
         return userEmailMapper.toResponse(userEmail);

@@ -282,7 +282,33 @@ public class User {
      * @return {@code true} if {@link #status} is {@link UserStatus#ACTIVE}
      */
     public boolean isActive() {
-        return status != UserStatus.ACTIVE;
+        return status == UserStatus.ACTIVE;
+    }
+
+    /**
+     * Returns whether the account is in the {@link UserStatus#SUSPENDED} state.
+     *
+     * <p>Convenience predicate used by service logic; it does
+     * <strong>not</strong> imply that the email or phone is verified, only that
+     * the status field is {@code SUSPENDED}.</p>
+     *
+     * @return {@code true} if {@link #status} is {@link UserStatus#SUSPENDED}
+     */
+    public boolean isSuspended() {
+        return status == UserStatus.SUSPENDED;
+    }
+
+    /**
+     * Returns whether the account is in the {@link UserStatus#PENDING_VERIFICATION} state.
+     *
+     * <p>Convenience predicate used by service logic; it does
+     * <strong>not</strong> imply that the email or phone is verified, only that
+     * the status field is {@code PENDING_VERIFICATION}.</p>
+     *
+     * @return {@code true} if {@link #status} is {@link UserStatus#PENDING_VERIFICATION}
+     */
+    public boolean isPendingVerification() {
+        return status == UserStatus.PENDING_VERIFICATION;
     }
 
     /**

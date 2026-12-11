@@ -2,6 +2,7 @@ package com.artelier.api.auth.service;
 
 import com.artelier.api.auth.entity.UserSession;
 import com.artelier.api.auth.enums.SessionRevocationReason;
+import com.artelier.api.auth.mapper.UserSessionMapper;
 import com.artelier.api.auth.repository.UserSessionRepository;
 import com.artelier.api.auth.service.impl.UserSessionServiceImpl;
 import com.artelier.api.auth.util.RefreshTokenHasher;
@@ -37,6 +38,7 @@ class UserSessionServiceTest {
 
     @Mock private UserSessionRepository sessionRepository;
     @Mock private RefreshTokenHasher hasher;
+    @Mock private UserSessionMapper userSessionMapper;
 
     private UserSessionServiceImpl service;
 
@@ -47,10 +49,28 @@ class UserSessionServiceTest {
         JwtProperties jwt = new JwtProperties();
         jwt.setRefreshExpirationDays(7);
 
-        service = new UserSessionServiceImpl(sessionRepository, hasher, jwt);
+        service = new UserSessionServiceImpl(sessionRepository, hasher, jwt, userSessionMapper);
 
         lenient().when(hasher.hash(anyString()))
                 .thenAnswer(invocation -> "hash:" + invocation.getArgument(0));
+
+        // Simula lo que hace MapStruct + @PrePersist: construye la entidad a partir
+        // de los parámetros del mapper y rellena createdAt/lastUsedAt como lo haría Hibernate.
+        lenient().when(userSessionMapper.toEntity(any(User.class), anyString(), any(Instant.class)))
+                .thenAnswer(invocation -> {
+                    User u = invocation.getArgument(0);
+                    String hash = invocation.getArgument(1);
+                    Instant expiresAt = invocation.getArgument(2);
+                    Instant now = Instant.now();
+                    return UserSession.builder()
+                            .id(UUID.randomUUID())
+                            .user(u)
+                            .refreshTokenHash(hash)
+                            .createdAt(now)
+                            .lastUsedAt(now)
+                            .expiresAt(expiresAt)
+                            .build();
+                });
 
         user = User.builder()
                 .id(UUID.randomUUID())
@@ -100,6 +120,8 @@ class UserSessionServiceTest {
             assertThat(result.refreshToken()).hasSizeGreaterThanOrEqualTo(MIN_TOKEN_LENGTH);
             assertThat(result.refreshToken()).isNotEqualTo(OLD_HASH);
             verify(hasher).hash(result.refreshToken());
+            verify(userSessionMapper).toEntity(
+                    eq(user), eq("hash:" + result.refreshToken()), any(Instant.class));
             verify(sessionRepository).save(any(UserSession.class));
         }
 

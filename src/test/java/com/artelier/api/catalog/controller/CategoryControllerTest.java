@@ -37,12 +37,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/**
- * HTTP contract of {@link CategoryController}, with the REAL security chain.
- *
- * <p>{@code GET /categories} is public. {@code POST /categories} is ADMIN only. Every error uses
- * the standard envelope and never leaks internals.</p>
- */
 @WebMvcTest(CategoryController.class)
 @WithSecurity
 @DisplayName("CategoryController")
@@ -56,8 +50,6 @@ class CategoryControllerTest {
     @MockitoBean
     private CategoryService categoryService;
 
-    // ------------------------------------------------------------------ fixtures
-
     private static CategoryResponse category(UUID id, String name, String slug, String description) {
         return new CategoryResponse(id, name, slug, description);
     }
@@ -66,40 +58,33 @@ class CategoryControllerTest {
         return value == null ? "null" : "\"" + value + "\"";
     }
 
-    private static String body(String name, String slug, String description) {
-        return "{\"name\":" + quoted(name) + ",\"slug\":" + quoted(slug) + ",\"description\":" + quoted(description) + "}";
+    private static String body(String name, String description) {
+        return "{\"name\":" + quoted(name) + ",\"description\":" + quoted(description) + "}";
     }
 
-    private static final String VALID_BODY = body("Ceramics", "ceramics", "Handmade ceramic products");
+    private static final String VALID_BODY = body("Ceramics", "Handmade ceramic products");
 
     @SuppressWarnings("unused")
     static Stream<Arguments> invalidPayloads() {
         return Stream.of(
-                arguments("missing name", "{\"slug\":\"ceramics\"}", "name"),
-                arguments("null name", body(null, "ceramics", null), "name"),
-                arguments("blank name", body("   ", "ceramics", null), "name"),
-                arguments("empty name", body("", "ceramics", null), "name"),
-                arguments("name over 100 chars", body("a".repeat(101), "ceramics", null), "name"),
-                arguments("missing slug", "{\"name\":\"Ceramics\"}", "slug"),
-                arguments("null slug", body("Ceramics", null, null), "slug"),
-                arguments("blank slug", body("Ceramics", "   ", null), "slug"),
-                arguments("slug over 120 chars", body("Ceramics", "a".repeat(121), null), "slug"),
-                arguments("description over 500 chars", body("Ceramics", "ceramics", "d".repeat(501)), "description")
+                arguments("missing name", "{}", "name"),
+                arguments("null name", body(null, null), "name"),
+                arguments("blank name", body("   ", null), "name"),
+                arguments("empty name", body("", null), "name"),
+                arguments("name over 100 chars", body("a".repeat(101), null), "name"),
+                arguments("description over 500 chars", body("Ceramics", "d".repeat(501)), "description")
         );
     }
 
     @SuppressWarnings("unused")
     static Stream<Arguments> validBoundaryPayloads() {
         return Stream.of(
-                arguments("name of exactly 100 chars", body("a".repeat(100), "ceramics", null)),
-                arguments("slug of exactly 120 chars", body("Ceramics", "a".repeat(120), null)),
-                arguments("description of exactly 500 chars", body("Ceramics", "ceramics", "d".repeat(500))),
-                arguments("null description", body("Ceramics", "ceramics", null)),
-                arguments("description omitted", "{\"name\":\"Ceramics\",\"slug\":\"ceramics\"}")
+                arguments("name of exactly 100 chars", body("a".repeat(100), null)),
+                arguments("description of exactly 500 chars", body("Ceramics", "d".repeat(500))),
+                arguments("null description", body("Ceramics", null)),
+                arguments("description omitted", "{\"name\":\"Ceramics\"}")
         );
     }
-
-    // ================================================================== GET /categories
 
     @Nested
     @DisplayName("GET /categories")
@@ -214,8 +199,6 @@ class CategoryControllerTest {
         }
     }
 
-    // ================================================================== POST /categories
-
     @Nested
     @DisplayName("POST /categories")
     class Create {
@@ -242,7 +225,23 @@ class CategoryControllerTest {
             verify(categoryService, times(1)).create(captor.capture());
             verifyNoMoreInteractions(categoryService);
             assertThat(captor.getValue())
-                    .isEqualTo(new CategoryRequest("Ceramics", "ceramics", "Handmade ceramic products"));
+                    .isEqualTo(new CategoryRequest("Ceramics", "Handmade ceramic products"));
+        }
+
+        @Test
+        @DisplayName("201 – a slug sent by the client is ignored: the server derives it from the name")
+        @WithMockUser(roles = "ADMIN")
+        void clientSlugIsIgnored() throws Exception {
+            when(categoryService.create(any(CategoryRequest.class)))
+                    .thenReturn(category(UUID.randomUUID(), "Ceramics", "ceramics", null));
+
+            mockMvc.perform(post("/categories").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"Ceramics\",\"slug\":\"hacked-slug\"}"))
+                    .andExpect(status().isCreated());
+
+            ArgumentCaptor<CategoryRequest> captor = ArgumentCaptor.forClass(CategoryRequest.class);
+            verify(categoryService).create(captor.capture());
+            assertThat(captor.getValue()).isEqualTo(new CategoryRequest("Ceramics", null));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -255,34 +254,6 @@ class CategoryControllerTest {
 
             mockMvc.perform(post("/categories").contentType(MediaType.APPLICATION_JSON).content(json))
                     .andExpect(status().isCreated());
-        }
-
-        @ParameterizedTest(name = "slug [{0}] is accepted")
-        @ValueSource(strings = {"ceramics", "pedido-especial", "a1-b2", "x", "2026"})
-        @WithMockUser(roles = "ADMIN")
-        @DisplayName("201 – URL-friendly slugs (lowercase letters, digits, single hyphens) are accepted")
-        void urlFriendlySlugsAreAccepted(String slug) throws Exception {
-            when(categoryService.create(any(CategoryRequest.class)))
-                    .thenReturn(category(UUID.randomUUID(), "x", slug, null));
-
-            mockMvc.perform(post("/categories").contentType(MediaType.APPLICATION_JSON)
-                            .content(body("Ceramics", slug, null)))
-                    .andExpect(status().isCreated());
-        }
-
-        @ParameterizedTest(name = "slug [{0}] is rejected")
-        @ValueSource(strings = {"Ceramics", "has space", "under_score", "-leading", "trailing-", "double--hyphen",
-                "ñandú", "slash/inside", "dots.inside", "percent%20"})
-        @WithMockUser(roles = "ADMIN")
-        @DisplayName("400 – slugs that are not URL-friendly are rejected before reaching the service")
-        void nonUrlFriendlySlugsAreRejected(String slug) throws Exception {
-            mockMvc.perform(post("/categories").contentType(MediaType.APPLICATION_JSON)
-                            .content(body("Ceramics", slug, null)))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.success").value(false))
-                    .andExpect(jsonPath("$.data[*].field").value(hasItem("slug")));
-
-            verifyNoInteractions(categoryService);
         }
 
         @ParameterizedTest(name = "{0}")
@@ -387,16 +358,14 @@ class CategoryControllerTest {
         }
     }
 
-    // ================================================================== routing
-
     @Nested
     @DisplayName("routing")
     class Routing {
 
         @Test
-        @DisplayName("404 – there is no per-category route yet: GET /categories/{x} is a 404 envelope, not a 500")
+        @DisplayName("404 – an unknown nested path is a 404 envelope, not a 500")
         void unknownSubPath() throws Exception {
-            mockMvc.perform(get("/categories/ceramics"))
+            mockMvc.perform(get("/categories/a/b"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.success").value(false));
 
@@ -406,7 +375,7 @@ class CategoryControllerTest {
         @ParameterizedTest(name = "ADMIN {0} /categories -> 405")
         @CsvSource({"PUT", "DELETE", "PATCH"})
         @WithMockUser(roles = "ADMIN")
-        @DisplayName("405 – unsupported methods on /categories")
+        @DisplayName("405 – unsupported methods on the collection route /categories")
         void unsupportedMethod(String method) throws Exception {
             mockMvc.perform(request(HttpMethod.valueOf(method), "/categories"))
                     .andExpect(status().isMethodNotAllowed())

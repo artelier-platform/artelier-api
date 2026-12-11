@@ -3,6 +3,8 @@ package com.artelier.api.catalog.service.impl;
 import com.artelier.api.catalog.dto.request.CategoryRequest;
 import com.artelier.api.catalog.dto.response.CategoryResponse;
 import com.artelier.api.catalog.entity.Category;
+import com.artelier.api.catalog.exception.CategoryHasProductsException;
+import com.artelier.api.catalog.exception.CategoryNotFoundException;
 import com.artelier.api.catalog.exception.DuplicateSlugException;
 import com.artelier.api.catalog.mapper.CategoryMapper;
 import com.artelier.api.catalog.repository.CategoryRepository;
@@ -13,13 +15,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
+
+import static com.artelier.api.shared.util.SlugUtils.baseSlug;
 
 /**
  * Default {@link CategoryService} implementation.
  *
- * <p>Enforces slug uniqueness on creation and relies on MapStruct to convert
- * entities to DTOs. Read operations are annotated
- * {@code @Transactional(readOnly = true)} to keep sessions scoped to the call.</p>
+ * <p>Derives slugs from the category name via {@code baseSlug}, enforces slug
+ * uniqueness on creation and updates, guards deletion when categories still
+ * contain products, and relies on MapStruct to convert entities to DTOs. Read
+ * operations are annotated {@code @Transactional(readOnly = true)} to keep
+ * sessions scoped to the call.</p>
  *
  * <p>Slug uniqueness violations are reported through
  * {@link DuplicateSlugException}, which carries the offending slug and maps to
@@ -29,6 +36,7 @@ import java.util.List;
  */
 @AllArgsConstructor
 @Service
+@Transactional
 public class CategoryServiceImpl implements CategoryService {
 
     private final CategoryRepository categoryRepository;
@@ -49,24 +57,82 @@ public class CategoryServiceImpl implements CategoryService {
     /**
      * {@inheritDoc}
      *
-     * @throws DuplicateSlugException if the slug is already in use
+     * <p>Generates a base slug from {@code request.name()} and validates that it
+     * is not already in use before persisting. Because the existence check and
+     * the insert are not atomic, a unique-constraint violation raised by the
+     * database during the insert is translated into the same
+     * {@link DuplicateSlugException}, so concurrent creations of the same slug
+     * always fail with a consistent error.</p>
+     *
+     * @throws DuplicateSlugException if the derived slug is already in use
      */
     @Override
-    @Transactional
     public CategoryResponse create(CategoryRequest request) {
-        if (categoryRepository.existsBySlug(request.slug())) {
-            throw DuplicateSlugException.of(request.slug());
-        }
+        String slug = baseSlug(request.name());
 
-        Category category = new Category();
-        category.setName(request.name());
-        category.setSlug(request.slug());
-        category.setDescription(request.description());
+        if (categoryRepository.existsBySlug(slug)) {
+            throw DuplicateSlugException.of(slug);
+        }
 
         try {
-            return categoryMapper.toResponse(categoryRepository.save(category));
+            Category saved = categoryRepository.save(categoryMapper.toEntity(request, slug));
+            return categoryMapper.toResponse(saved);
         } catch (DataIntegrityViolationException e) {
-            throw DuplicateSlugException.of(request.slug());
+            throw DuplicateSlugException.of(slug);
         }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Finds the target category by ID, derives a slug from
+     * {@code request.name()}, checks slug uniqueness only when the slug is
+     * changing, applies the request fields and derived slug via MapStruct, and
+     * forces a {@code flush()} so database constraint violations surface before
+     * the transaction commits.</p>
+     *
+     * @throws CategoryNotFoundException if no category exists with the given {@code id}
+     * @throws DuplicateSlugException    if the derived slug is already used by another category
+     */
+    @Override
+    public CategoryResponse update(UUID id, CategoryRequest request) {
+        Category category = categoryRepository.findById(id)
+                .orElseThrow(() -> CategoryNotFoundException.byId(id));
+
+        String slug = baseSlug(request.name());
+
+        if (!category.getSlug().equals(slug) && categoryRepository.existsBySlug(slug)) {
+            throw DuplicateSlugException.of(slug);
+        }
+
+        try {
+            categoryMapper.updateEntity(request, slug, category);
+            categoryRepository.flush();
+            return categoryMapper.toResponse(category);
+        } catch (DataIntegrityViolationException e) {
+            throw DuplicateSlugException.of(slug);
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Rejects deletion if the category still has associated products so
+     * catalog items are not left orphaned or deleted unintentionally.</p>
+     *
+     * @throws CategoryNotFoundException    if no category exists with the given {@code id}
+     * @throws CategoryHasProductsException if the category has one or more associated products
+     */
+    @Override
+    public void delete(UUID id) {
+        Category category = categoryRepository.findById(id)
+                .orElseThrow(() -> CategoryNotFoundException.byId(id));
+
+        long productCount = category.getProducts().size();
+        if (productCount > 0) {
+            throw CategoryHasProductsException.of(id, productCount);
+        }
+
+        categoryRepository.delete(category);
     }
 }

@@ -1,6 +1,8 @@
 package com.artelier.api.user.repository;
 
 import com.artelier.api.user.entity.User;
+import org.jspecify.annotations.NonNull;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 import java.util.Optional;
@@ -74,5 +76,24 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * @return an {@link Optional} containing the found {@link User}, or
      *         {@link Optional#empty()} if not found
      */
+    @EntityGraph(attributePaths = {"emails"})
     Optional<User> findByUsernameIgnoreCase(String username);
+
+    /**
+     * Retrieves a user account by its unique identifier, eagerly loading the
+     * associated email addresses.
+     *
+     * <p>Derived from {@code findById}; translates to
+     * {@code SELECT u.*, e.* FROM users u LEFT JOIN user_emails e ON u.id = e.user_id
+     * WHERE u.id = ?}. The {@link EntityGraph} annotation ensures that the
+     * {@code emails} collection is fetched in the same query, avoiding lazy
+     * loading and N+1 query issues.</p>
+     *
+     * @param id the unique identifier of the user; must not be {@code null}
+     * @return an {@link Optional} containing the found {@link User}, or
+     *         {@link Optional#empty()} if not found
+     */
+    @EntityGraph(attributePaths = {"emails"})
+    @NonNull
+    Optional<User> findById(@NonNull UUID id);
 }
