@@ -1,13 +1,12 @@
 package com.artelier.api.payment.service.impl;
 
-import com.artelier.api.integration.wompi.dto.request.PaymentMethodBody;
-import com.artelier.api.integration.wompi.dto.request.PsePaymentMethod;
 import com.artelier.api.integration.wompi.dto.request.WompiAcceptanceTokens;
 import com.artelier.api.integration.wompi.dto.request.WompiTransactionRequest;
 import com.artelier.api.integration.wompi.dto.response.WompiFinancialInstitutionsResponse;
 import com.artelier.api.integration.wompi.dto.response.WompiTransactionResponse;
 import com.artelier.api.integration.wompi.enums.PaymentMethod;
 import com.artelier.api.integration.wompi.enums.PaymentStatus;
+import com.artelier.api.integration.wompi.mapper.WompiMapper;
 import com.artelier.api.integration.wompi.service.WompiAcceptanceTokenService;
 import com.artelier.api.integration.wompi.service.WompiClient;
 import com.artelier.api.integration.wompi.util.WompiIntegritySignatureUtil;
@@ -60,6 +59,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
+@Transactional
 public class PaymentServiceImpl implements PaymentService {
 
     private static final String CURRENCY = "COP";
@@ -80,6 +80,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final WompiClient wompiClient;
     private final WompiAcceptanceTokenService acceptanceTokenService;
     private final WompiIntegritySignatureUtil signatureUtil;
+    private final WompiMapper wompiMapper;
     private final WompiProperties wompi;
 
     /**
@@ -93,9 +94,8 @@ public class PaymentServiceImpl implements PaymentService {
      * @throws ArtelierException (403) if the requester's account is not active
      */
     @Override
-    @Transactional
     public PaymentResponse createPendingPayment(UUID orderId, PaymentRequest request, String clientIp, User requester) {
-        if (requester.isActive()) {
+        if (!requester.isActive()) {
             throw ArtelierException.forbidden("Only active accounts can make payments");
         }
 
@@ -145,11 +145,15 @@ public class PaymentServiceImpl implements PaymentService {
                         order.getUser().getId()
                 ));
 
-        WompiTransactionRequest wompiRequest = buildWompiRequest(
-                tokens, amountInCents, reference, signature,
+        WompiTransactionRequest wompiRequest = wompiMapper.toTransactionRequest(
+                tokens,
+                amountInCents,
+                reference,
+                signature,
                 customerEmail,
                 request,
-                clientIp
+                clientIp,
+                wompi.getRedirectUrl()
         );
 
         log.info("Creating Wompi transaction for order {} method={}",
@@ -162,75 +166,16 @@ public class PaymentServiceImpl implements PaymentService {
 
         orderService.updateOrderStatusInternal(orderId, OrderStatus.PROCESSING);
 
-        Payment payment = Payment.builder()
-                .order(order)
-                .amount(order.getTotal())
-                .status(PaymentStatus.PENDING)
-                .paymentMethod(null)
-                .reference(reference)
-                .wompiTransactionId(txData.getId())
-                .redirectUrl(wompiRedirectUrl)
-                .build();
+        Payment payment = paymentMapper.toEntity(
+                order,
+                order.getTotal(),
+                PaymentStatus.PENDING,
+                reference,
+                txData.getId(),
+                wompiRedirectUrl
+        );
 
         return paymentMapper.toResponse(paymentRepository.save(payment));
-    }
-
-    /**
-     * Assembles the Wompi transaction request from acceptance tokens, integrity
-     * signature, order-derived data, and the client-supplied payment method.
-     *
-     * <p>For PSE transactions, the {@code referenceOne} field is used by Wompi as
-     * the client IP for fraud analysis; if the client omitted it, the request's
-     * originating IP is injected. The same PSE branch also forwards the optional
-     * customer data (full name and phone) required by the PSE flow.</p>
-     *
-     * @param tokens        acceptance tokens fetched from Wompi for the current merchant
-     * @param amountInCents the transaction amount in cents
-     * @param reference     the unique payment reference (also used for the integrity signature)
-     * @param signature     the integrity signature for the given reference and amount
-     * @param customerEmail the verified primary email of the order owner
-     * @param request       the client-supplied payment payload
-     * @param clientIp      the originating client IP
-     * @return the fully built Wompi transaction request
-     */
-    private WompiTransactionRequest buildWompiRequest(
-            WompiAcceptanceTokens tokens,
-            long amountInCents,
-            String reference,
-            String signature,
-            String customerEmail,
-            PaymentRequest request,
-            String clientIp
-    ) {
-        PaymentMethodBody paymentMethod = request.paymentMethod();
-
-        if (paymentMethod instanceof PsePaymentMethod pse
-                && (pse.getReferenceOne() == null || pse.getReferenceOne().isBlank())) {
-            pse.setReferenceOne(clientIp);
-        }
-
-        WompiTransactionRequest.WompiTransactionRequestBuilder builder = WompiTransactionRequest.builder()
-                .acceptanceToken(tokens.getAcceptanceToken())
-                .acceptPersonalAuth(tokens.getAcceptPersonalAuth())
-                .amountInCents(amountInCents)
-                .currency(CURRENCY)
-                .customerEmail(customerEmail)
-                .reference(reference)
-                .signature(signature)
-                .paymentMethod(paymentMethod)
-                .redirectUrl(wompi.getRedirectUrl())
-                .ip(clientIp);
-
-        if (paymentMethod instanceof PsePaymentMethod && request.customerData() != null) {
-            builder.customerData(
-                    WompiTransactionRequest.CustomerData.builder()
-                            .fullName(request.customerData().fullName())
-                            .phoneNumber(request.customerData().phoneNumber())
-                            .build()
-            );
-        }
-
-        return builder.build();
     }
 
     /**
@@ -263,9 +208,12 @@ public class PaymentServiceImpl implements PaymentService {
      *   <li>{@code VOIDED}   → payment {@code VOIDED}, order back to {@code PENDING_PAYMENT}</li>
      *   <li>any other value  → payment {@code ERROR}, order back to {@code PENDING_PAYMENT}</li>
      * </ul>
+     *
+     * <p>Payment method handling: if the webhook carries no payment method, the method
+     * already stored on the payment is kept. If it carries one this version does not
+     * know, {@code null} is stored (see {@link #resolvePaymentMethod}).</p>
      */
     @Override
-    @Transactional
     public void confirmPayment(PaymentWebhookRequest request) {
         var tx = request.data().transaction();
 
@@ -282,34 +230,50 @@ public class PaymentServiceImpl implements PaymentService {
             throw InvalidOrderStateException.forPayment(order.getStatus());
         }
 
-        payment.setWompiTransactionId(tx.id());
-        resolvePaymentMethod(payment, tx.paymentMethodType());
+        PaymentStatus newStatus;
+        Instant paidAt = null;
+        OrderStatus newOrderStatus;
 
         switch (tx.status()) {
             case "APPROVED" -> {
-                payment.setStatus(PaymentStatus.APPROVED);
-                payment.setPaidAt(Instant.now());
-                orderService.updateOrderStatusInternal(order.getId(), OrderStatus.PAID);
-                log.info("Payment {} APPROVED — order {}", payment.getId(), order.getId());
+                newStatus = PaymentStatus.APPROVED;
+                paidAt = Instant.now();
+                newOrderStatus = OrderStatus.PAID;
             }
             case "DECLINED" -> {
-                payment.setStatus(PaymentStatus.DECLINED);
-                orderService.updateOrderStatusInternal(order.getId(), OrderStatus.PENDING_PAYMENT);
-                log.info("Payment {} DECLINED — order {}", payment.getId(), order.getId());
+                newStatus = PaymentStatus.DECLINED;
+                newOrderStatus = OrderStatus.PENDING_PAYMENT;
             }
             case "VOIDED" -> {
-                payment.setStatus(PaymentStatus.VOIDED);
-                orderService.updateOrderStatusInternal(order.getId(), OrderStatus.PENDING_PAYMENT);
-                log.info("Payment {} VOIDED — order {}", payment.getId(), order.getId());
+                newStatus = PaymentStatus.VOIDED;
+                newOrderStatus = OrderStatus.PENDING_PAYMENT;
             }
             default -> {
-                payment.setStatus(PaymentStatus.ERROR);
-                orderService.updateOrderStatusInternal(order.getId(), OrderStatus.PENDING_PAYMENT);
+                newStatus = PaymentStatus.ERROR;
+                newOrderStatus = OrderStatus.PENDING_PAYMENT;
                 log.warn("Payment {} unexpected status={}", payment.getId(), tx.status());
             }
         }
 
+        // Webhook without a method: keep what the payment already had.
+        // Webhook with an unknown method: store null (see resolvePaymentMethod).
+        PaymentMethod paymentMethod = tx.paymentMethodType() == null
+                ? payment.getPaymentMethod()
+                : resolvePaymentMethod(tx.paymentMethodType());
+
+        paymentMapper.updateEntity(
+                newStatus,
+                tx.id(),
+                paidAt,
+                paymentMethod,
+                payment
+        );
+
+        orderService.updateOrderStatusInternal(order.getId(), newOrderStatus);
+
         paymentRepository.save(payment);
+
+        log.info("Payment {} {} — order {}", payment.getId(), newStatus, order.getId());
     }
 
     /**
@@ -335,21 +299,21 @@ public class PaymentServiceImpl implements PaymentService {
 
     /**
      * Maps the Wompi payment method type string to the internal {@link PaymentMethod}
-     * enum, tolerating unknown values by storing {@code null}.
+     * enum, tolerating unknown values by returning {@code null}.
      *
      * <p>Wompi may introduce new payment methods before the Artelier enum is updated.
      * Because this method is invoked from the webhook handler, rejecting unknown
      * methods would cause Wompi to retry indefinitely and lose the payment. Instead,
      * the unknown value is logged at {@code WARN} level so operators can add it to the
-     * enum proactively, and {@code null} is stored — which is already a valid state
+     * enum proactively, and {@code null} is returned — which is already a valid state
      * for a payment whose method has not been confirmed yet.</p>
      *
-     * @param payment           the payment to update
      * @param paymentMethodType the raw method type string from Wompi; may be {@code null}
+     * @return the resolved {@link PaymentMethod}, or {@code null} if unknown
      */
-    private void resolvePaymentMethod(Payment payment, String paymentMethodType) {
+    private PaymentMethod resolvePaymentMethod(String paymentMethodType) {
         if (paymentMethodType == null) {
-            return;
+            return null;
         }
 
         PaymentMethod method = PAYMENT_METHOD_BY_NAME.get(paymentMethodType);
@@ -360,7 +324,7 @@ public class PaymentServiceImpl implements PaymentService {
                     paymentMethodType
             );
         }
-        payment.setPaymentMethod(method);
+        return method;
     }
 
     /**

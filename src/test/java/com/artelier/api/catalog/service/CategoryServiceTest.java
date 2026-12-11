@@ -13,8 +13,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.api.function.Executable;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -29,16 +27,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-/**
- * Specification of {@link CategoryServiceImpl}. Repository and mapper are mocked.
- */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("CategoryService")
 class CategoryServiceTest {
 
     @Mock
     private CategoryRepository categoryRepository;
-
     @Mock
     private CategoryMapper categoryMapper;
 
@@ -62,19 +56,14 @@ class CategoryServiceTest {
         return new CategoryResponse(c.getId(), c.getName(), c.getSlug(), c.getDescription());
     }
 
-    private Category savedCategory() {
-        ArgumentCaptor<Category> captor = ArgumentCaptor.forClass(Category.class);
-        verify(categoryRepository).save(captor.capture());
-        return captor.getValue();
-    }
-
-    /**
-     * Wraps an assertion that is expected to throw, so the lambda body contains exactly one
-     * invocation that may throw a runtime exception (SonarQube rule java:S5778).
-     */
-    private static <T extends Throwable> T assertThrowsOneInvocation(
-            Class<T> expectedType, Executable executable) {
-        return assertThrows(expectedType, executable);
+    /** Stubs mapper.toEntity -> repository.save -> mapper.toResponse and returns the saved entity. */
+    private Category stubCreate(CategoryRequest request, String slug) {
+        Category toSave = category(null, request.name(), slug, request.description());
+        Category saved = category(UUID.randomUUID(), request.name(), slug, request.description());
+        lenient().when(categoryMapper.toEntity(request, slug)).thenReturn(toSave);
+        lenient().when(categoryRepository.save(toSave)).thenReturn(saved);
+        lenient().when(categoryMapper.toResponse(saved)).thenReturn(responseOf(saved));
+        return saved;
     }
 
     @Nested
@@ -86,23 +75,19 @@ class CategoryServiceTest {
         void mapsAllKeepingOrder() {
             Category textiles = category(UUID.randomUUID(), "Textiles", "textiles", null);
             Category ceramics = category(UUID.randomUUID(), "Ceramics", "ceramics", "Handmade");
-            CategoryResponse textilesResponse = responseOf(textiles);
-            CategoryResponse ceramicsResponse = responseOf(ceramics);
             when(categoryRepository.findAll()).thenReturn(List.of(textiles, ceramics));
-            when(categoryMapper.toResponse(textiles)).thenReturn(textilesResponse);
-            when(categoryMapper.toResponse(ceramics)).thenReturn(ceramicsResponse);
+            when(categoryMapper.toResponse(textiles)).thenReturn(responseOf(textiles));
+            when(categoryMapper.toResponse(ceramics)).thenReturn(responseOf(ceramics));
 
-            assertEquals(List.of(textilesResponse, ceramicsResponse), service.getAll());
+            assertEquals(List.of(responseOf(textiles), responseOf(ceramics)), service.getAll());
         }
 
         @Test
-        @DisplayName("no categories: empty list (never null) and the mapper is not used")
+        @DisplayName("no categories: empty list and the mapper is not used")
         void empty() {
             when(categoryRepository.findAll()).thenReturn(List.of());
 
-            List<CategoryResponse> result = service.getAll();
-
-            assertTrue(result.isEmpty());
+            assertTrue(service.getAll().isEmpty());
             verifyNoInteractions(categoryMapper);
         }
 
@@ -111,8 +96,7 @@ class CategoryServiceTest {
         void repositoryFailure() {
             when(categoryRepository.findAll()).thenThrow(new DataAccessResourceFailureException("db down"));
 
-            assertThrowsOneInvocation(DataAccessResourceFailureException.class,
-                    () -> service.getAll());
+            assertThrows(DataAccessResourceFailureException.class, () -> service.getAll());
         }
 
         @Test
@@ -122,8 +106,7 @@ class CategoryServiceTest {
             when(categoryRepository.findAll()).thenReturn(List.of(broken));
             when(categoryMapper.toResponse(broken)).thenThrow(new IllegalStateException("cannot map"));
 
-            assertThrowsOneInvocation(IllegalStateException.class,
-                    () -> service.getAll());
+            assertThrows(IllegalStateException.class, () -> service.getAll());
         }
     }
 
@@ -132,46 +115,37 @@ class CategoryServiceTest {
     class Create {
 
         @Test
-        @DisplayName("saves a NEW entity with the request data and returns the mapped SAVED entity")
+        @DisplayName("derives the slug from the name, maps the request with it and returns the mapped SAVED entity")
         void createsCategory() {
-            CategoryRequest request = new CategoryRequest("Ceramics", "ceramics", "Handmade ceramic products");
-            Category saved = category(UUID.randomUUID(), "Ceramics", "ceramics", "Handmade ceramic products");
-            CategoryResponse expected = responseOf(saved);
+            CategoryRequest request = new CategoryRequest("Ceramics", "Handmade ceramic products");
+            Category saved = stubCreate(request, "ceramics");
             when(categoryRepository.existsBySlug("ceramics")).thenReturn(false);
-            when(categoryRepository.save(any(Category.class))).thenReturn(saved);
-            when(categoryMapper.toResponse(saved)).thenReturn(expected);
 
             CategoryResponse result = service.create(request);
 
-            assertSame(expected, result);
-            Category persisted = savedCategory();
-            assertNull(persisted.getId());
-            assertEquals("Ceramics", persisted.getName());
-            assertEquals("ceramics", persisted.getSlug());
-            assertEquals("Handmade ceramic products", persisted.getDescription());
+            assertEquals(responseOf(saved), result);
+            verify(categoryMapper).toEntity(request, "ceramics");
+            verify(categoryRepository).save(any(Category.class));
         }
 
         @Test
-        @DisplayName("a missing description is stored as null")
+        @DisplayName("a missing description is accepted")
         void nullDescription() {
-            Category saved = category(UUID.randomUUID(), "Textiles", "textiles", null);
-            lenient().when(categoryRepository.save(any(Category.class))).thenReturn(saved);
-            lenient().when(categoryMapper.toResponse(saved)).thenReturn(responseOf(saved));
+            CategoryRequest request = new CategoryRequest("Textiles", null);
+            Category saved = stubCreate(request, "textiles");
 
-            service.create(new CategoryRequest("Textiles", "textiles", null));
-
-            assertNull(savedCategory().getDescription());
+            assertEquals(responseOf(saved), service.create(request));
+            verify(categoryMapper).toEntity(request, "textiles");
         }
 
         @Test
         @DisplayName("slug availability is checked BEFORE saving")
         void checksSlugBeforeSaving() {
-            Category saved = category(UUID.randomUUID(), "Jewelry", "jewelry", null);
+            CategoryRequest request = new CategoryRequest("Jewelry", null);
+            stubCreate(request, "jewelry");
             when(categoryRepository.existsBySlug("jewelry")).thenReturn(false);
-            when(categoryRepository.save(any(Category.class))).thenReturn(saved);
-            when(categoryMapper.toResponse(saved)).thenReturn(responseOf(saved));
 
-            service.create(new CategoryRequest("Jewelry", "jewelry", null));
+            service.create(request);
 
             InOrder order = inOrder(categoryRepository);
             order.verify(categoryRepository).existsBySlug("jewelry");
@@ -179,13 +153,13 @@ class CategoryServiceTest {
         }
 
         @Test
-        @DisplayName("409 – slug already in use: DuplicateSlugException carrying the slug, nothing saved or mapped")
+        @DisplayName("409 – slug already in use: DuplicateSlugException carrying the slug, nothing mapped or saved")
         void duplicatedSlug() {
             when(categoryRepository.existsBySlug("ceramics")).thenReturn(true);
+            CategoryRequest request = new CategoryRequest("Ceramics", "Another");
 
-            CategoryRequest request = new CategoryRequest("Ceramics 2", "ceramics", "Another");
-            DuplicateSlugException exception = assertThrowsOneInvocation(DuplicateSlugException.class,
-                    () -> service.create(request));
+            DuplicateSlugException exception =
+                    assertThrows(DuplicateSlugException.class, () -> service.create(request));
 
             assertEquals(HttpStatus.CONFLICT, exception.getStatus());
             assertEquals("ceramics", exception.getSlug());
@@ -196,30 +170,29 @@ class CategoryServiceTest {
         @Test
         @DisplayName("409 – a unique violation at save time (concurrent create) is a conflict, not a 500")
         void uniqueViolationOnSaveIsConflict() {
+            CategoryRequest request = new CategoryRequest("Ceramics", null);
+            Category toSave = category(null, "Ceramics", "ceramics", null);
             lenient().when(categoryRepository.existsBySlug("ceramics")).thenReturn(false);
-            when(categoryRepository.save(any(Category.class)))
-                    .thenThrow(new DataIntegrityViolationException("duplicate key"));
+            when(categoryMapper.toEntity(request, "ceramics")).thenReturn(toSave);
+            when(categoryRepository.save(toSave)).thenThrow(new DataIntegrityViolationException("duplicate key"));
 
-            CategoryRequest request = new CategoryRequest("Ceramics", "ceramics", null);
-            ArtelierException exception = assertThrowsOneInvocation(ArtelierException.class,
-                    () -> service.create(request));
+            ArtelierException exception = assertThrows(ArtelierException.class, () -> service.create(request));
 
             assertEquals(HttpStatus.CONFLICT, exception.getStatus());
-            verifyNoInteractions(categoryMapper);
+            verify(categoryMapper, never()).toResponse(any(Category.class));
         }
 
         @Test
-        @DisplayName("an infrastructure failure while saving is propagated and nothing is mapped")
+        @DisplayName("an infrastructure failure while saving is propagated and nothing is mapped to a response")
         void saveInfrastructureFailure() {
+            CategoryRequest request = new CategoryRequest("Ceramics", null);
+            Category toSave = category(null, "Ceramics", "ceramics", null);
             lenient().when(categoryRepository.existsBySlug("ceramics")).thenReturn(false);
-            when(categoryRepository.save(any(Category.class)))
-                    .thenThrow(new DataAccessResourceFailureException("db down"));
+            when(categoryMapper.toEntity(request, "ceramics")).thenReturn(toSave);
+            when(categoryRepository.save(toSave)).thenThrow(new DataAccessResourceFailureException("db down"));
 
-            CategoryRequest request = new CategoryRequest("Ceramics", "ceramics", null);
-            assertThrowsOneInvocation(DataAccessResourceFailureException.class,
-                    () -> service.create(request));
-
-            verifyNoInteractions(categoryMapper);
+            assertThrows(DataAccessResourceFailureException.class, () -> service.create(request));
+            verify(categoryMapper, never()).toResponse(any(Category.class));
         }
     }
 }

@@ -25,19 +25,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * Routing and edge cases of the public catalog.
- *
- * <p>Contract: {@code /products/**} is public for GET only. Anything else is authenticated; an
- * authenticated caller gets 405 for a method with no handler and 404 for a path with no handler,
- * both in the standard error envelope, never as a 500.</p>
- */
 @WebMvcTest(ProductController.class)
 @WithSecurity
 @DisplayName("ProductController – routing")
 class ProductControllerRoutingTest {
 
     private static final String SOURCE = "com.artelier.api.catalog.controller.ProductControllerRoutingTest#";
+    private static final String DETAIL_URI =
+            "/products/handmade-ceramic-mug/p/550e8400-e29b-41d4-a716-446655440000";
 
     @Autowired
     private MockMvc mockMvc;
@@ -48,7 +43,7 @@ class ProductControllerRoutingTest {
     static Stream<Arguments> authenticatedUnsupportedMethods() {
         List<String> roles = List.of("BUYER", "ADMIN");
         List<String> methods = List.of("POST", "PUT", "DELETE", "PATCH");
-        List<String> uris = List.of("/products", "/products/handmade-ceramic-mug");
+        List<String> uris = List.of("/products", DETAIL_URI);
         return roles.stream().flatMap(role -> methods.stream().flatMap(
                 method -> uris.stream().map(uri -> arguments(role, method, uri))));
     }
@@ -70,10 +65,10 @@ class ProductControllerRoutingTest {
             "PUT,    /products",
             "DELETE, /products",
             "PATCH,  /products",
-            "POST,   /products/handmade-ceramic-mug",
-            "PUT,    /products/handmade-ceramic-mug",
-            "DELETE, /products/handmade-ceramic-mug",
-            "PATCH,  /products/handmade-ceramic-mug"
+            "POST,   /products/handmade-ceramic-mug/p/550e8400-e29b-41d4-a716-446655440000",
+            "PUT,    /products/handmade-ceramic-mug/p/550e8400-e29b-41d4-a716-446655440000",
+            "DELETE, /products/handmade-ceramic-mug/p/550e8400-e29b-41d4-a716-446655440000",
+            "PATCH,  /products/handmade-ceramic-mug/p/550e8400-e29b-41d4-a716-446655440000"
     })
     @DisplayName("401 – anonymous non-GET requests are rejected before routing")
     void anonymousNonGetIsUnauthorized(String method, String uri) throws Exception {

@@ -35,8 +35,9 @@ public class ItemBanner {
 
     @Builder.Default
     @Column(name = "is_active", nullable = false)
-    private boolean isActive = true;
+    private boolean active = true;
 
+    @Builder.Default
     @Column(name = "sort_order", nullable = false)
     private int sortOrder = 1;
 

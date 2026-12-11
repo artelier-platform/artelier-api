@@ -47,6 +47,7 @@ import java.util.UUID;
  * @see com.artelier.api.user.entity.UserEmail
  */
 public interface UserEmailService {
+
     /**
      * Adds a new email address to the specified user account.
      *
@@ -126,7 +127,6 @@ public interface UserEmailService {
      *         token is valid but no email record exists for its subject (e.g.
      *         the record was deleted after the token was issued)
      */
-
     UserEmailResponse verifyEmail(String token);
 
     /**

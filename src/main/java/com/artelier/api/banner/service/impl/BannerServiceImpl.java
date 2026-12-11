@@ -18,16 +18,19 @@ import com.artelier.api.catalog.dto.response.UploadedAssetResponse;
 import com.artelier.api.catalog.util.ImageValidator;
 import com.artelier.api.integration.cloudinary.dto.response.CloudinaryUploadResponse;
 import com.artelier.api.integration.cloudinary.service.CloudinaryService;
+import com.artelier.api.shared.util.AfterCommitExecutor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Default {@link BannerService} implementation.
@@ -42,11 +45,12 @@ import java.util.*;
  * cannot trample each other's {@code sortOrder} values.</p>
  *
  * <p><strong>Cloudinary lifecycle.</strong> Deletions of Cloudinary assets are
- * deferred until after the database transaction commits, so a rollback leaves
- * the assets untouched. Only assets whose {@code publicId} lives under the
- * {@link #BANNER_FOLDER} prefix are touched: the {@code publicId} arrives from
- * the client and must not be allowed to point at assets outside the banner
- * folder (for example product images).</p>
+ * deferred until after the database transaction commits via
+ * {@link AfterCommitExecutor}, so a rollback leaves the assets untouched. Only
+ * assets whose {@code publicId} lives under the {@link #BANNER_FOLDER} prefix
+ * are touched: the {@code publicId} arrives from the client and must not be
+ * allowed to point at assets outside the banner folder (for example product
+ * images).</p>
  *
  * <p>Lookup failures are reported through the banner-specific exceptions
  * ({@link BannerNotFoundException}, {@link BannerItemNotFoundException}) and
@@ -138,7 +142,13 @@ public class BannerServiceImpl implements BannerService {
      */
     @Override
     public BannerResponse createBanner(BannerRequest request) {
-        Banner banner = Banner.create(request);
+        Banner banner = bannerMapper.toEntity(request);
+
+        if (request.items() != null) {
+            request.items().forEach(itemRequest ->
+                    banner.addItem(itemBannerMapper.toEntity(itemRequest))
+            );
+        }
 
         normalizeOrder(getOrderedItems(banner));
 
@@ -162,6 +172,9 @@ public class BannerServiceImpl implements BannerService {
 
     /**
      * {@inheritDoc}
+     *
+     * <p>Locks the banner row for update and schedules asset removal after the
+     * transaction commits.</p>
      */
     @Override
     public void deleteBanner(UUID bannerId) {
@@ -183,13 +196,16 @@ public class BannerServiceImpl implements BannerService {
 
     /**
      * {@inheritDoc}
+     *
+     * <p>Locks the banner row for update and flushes to assign the persisted
+     * item identifier before mapping the response.</p>
      */
     @Override
     public ItemBannerResponse addItem(UUID bannerId, ItemBannerRequest request) {
         Banner banner = findBannerForUpdate(bannerId);
         List<ItemBanner> items = getOrderedItems(banner);
 
-        ItemBanner item = ItemBanner.create(request);
+        ItemBanner item = itemBannerMapper.toEntity(request);
         item.setSortOrder(items.size() + 1);
 
         banner.addItem(item);
@@ -203,6 +219,9 @@ public class BannerServiceImpl implements BannerService {
 
     /**
      * {@inheritDoc}
+     *
+     * <p>Locks the banner row for update, renumbers affected items into a
+     * contiguous {@code 1..N} sequence, and flushes before returning.</p>
      */
     @Override
     public ItemBannerResponse addItem(UUID bannerId, ItemBannerRequest request, int order) {
@@ -211,7 +230,7 @@ public class BannerServiceImpl implements BannerService {
 
         validateInsertionOrder(order, items.size());
 
-        ItemBanner item = ItemBanner.create(request);
+        ItemBanner item = itemBannerMapper.toEntity(request);
 
         items.add(order - 1, item);
         item.setBanner(banner);
@@ -227,6 +246,9 @@ public class BannerServiceImpl implements BannerService {
 
     /**
      * {@inheritDoc}
+     *
+     * <p>Compares referenced image and 3D model assets before and after the
+     * update, scheduling only replaced assets for post-commit deletion.</p>
      */
     @Override
     public ItemBannerResponse updateItem(
@@ -239,21 +261,7 @@ public class BannerServiceImpl implements BannerService {
 
         List<Asset> before = assetsOf(item);
 
-        item.setTitle(request.title());
-        item.setShowTitle(request.showTitle());
-
-        item.setBackgroundImageUrl(request.backgroundImageUrl());
-        item.setBackgroundImageCloudinaryId(request.backgroundImageCloudinaryId());
-
-        item.setModel3dUrl(request.model3dUrl());
-        item.setModel3dPublicId(request.model3dPublicId());
-
-        item.setDescription(request.description());
-        item.setShowDescription(request.showDescription());
-
-        item.setButtonLabel(request.buttonLabel());
-        item.setButtonUrl(request.buttonUrl());
-        item.setShowButton(request.showButton());
+        itemBannerMapper.updateEntity(request, item);
 
         List<Asset> after = assetsOf(item);
         List<Asset> orphaned = before.stream()
@@ -281,6 +289,8 @@ public class BannerServiceImpl implements BannerService {
 
     /**
      * {@inheritDoc}
+     *
+     * <p>Locks the banner row for update and normalizes remaining positions.</p>
      */
     @Override
     public void moveItem(UUID bannerId, UUID itemId, int newOrder) {
@@ -306,6 +316,9 @@ public class BannerServiceImpl implements BannerService {
 
     /**
      * {@inheritDoc}
+     *
+     * <p>Locks the banner row for update, normalizes remaining positions, and
+     * schedules asset deletion after commit.</p>
      */
     @Override
     public void deleteItem(UUID bannerId, UUID itemId) {
@@ -436,20 +449,8 @@ public class BannerServiceImpl implements BannerService {
             return;
         }
 
-        Runnable task = () -> safe.forEach(asset ->
-                cloudinaryService.delete(asset.publicId(), asset.resourceType()));
-
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(
-                    new TransactionSynchronization() {
-                        @Override
-                        public void afterCommit() {
-                            task.run();
-                        }
-                    });
-        } else {
-            task.run();
-        }
+        AfterCommitExecutor.run(() -> safe.forEach(asset ->
+                cloudinaryService.delete(asset.publicId(), asset.resourceType())));
     }
 
     /**

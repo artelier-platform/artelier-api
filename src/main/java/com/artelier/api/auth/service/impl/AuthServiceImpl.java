@@ -38,6 +38,7 @@ import static com.artelier.api.shared.util.Arguments.requireNonNull;
  */
 @RequiredArgsConstructor
 @Service
+@Transactional
 public class AuthServiceImpl implements AuthService {
 
     /**
@@ -92,6 +93,7 @@ public class AuthServiceImpl implements AuthService {
     public AuthResponse login(LoginRequest loginRequest) {
         String identifier = requireNonNull(
                 StringNormalizer.normalizeLowerTrim(loginRequest.identifier()), "identifier");
+
         String password = requireNonNull(loginRequest.password(), "password");
 
         if (!loginAttemptService.tryConsume(identifier)) {
@@ -105,13 +107,14 @@ public class AuthServiceImpl implements AuthService {
 
         passwordMatch(user, password);
 
-        if (user.getStatus() == UserStatus.SUSPENDED) {
+        if (user.isSuspended()) {
             throw UserSuspendedException.of(userId);
         }
 
         loginAttemptService.reset(identifier);
 
         IssuedSession session = userSessionService.create(user);
+
         UserProfileResponse userProfileResponse = userMapper.toProfileResponse(user);
 
         return AuthResponse.of(
@@ -133,23 +136,18 @@ public class AuthServiceImpl implements AuthService {
      *                                       constraint upon persistence
      */
     @Override
-    @Transactional
     public UserProfileResponse register(RegisterRequest registerRequest) {
 
         if (userRepository.existsByUsernameIgnoreCase(registerRequest.username())) {
             throw UsernameAlreadyTakenException.of(registerRequest.username());
         }
 
-        User user = User.builder()
-                .username(registerRequest.username())
-                .passwordHash(passwordEncoder.encode(registerRequest.password()))
-                .firstName(registerRequest.firstName())
-                .lastName(registerRequest.lastName())
-                .phoneCountryCode(registerRequest.phoneCountryCode())
-                .phoneNumber(registerRequest.phoneNumber())
-                .role(Role.BUYER)
-                .status(UserStatus.PENDING_VERIFICATION)
-                .build();
+        User user = userMapper.toEntity(
+                registerRequest,
+                passwordEncoder.encode(registerRequest.password()),
+                Role.BUYER,
+                UserStatus.PENDING_VERIFICATION
+        );
 
         User saved;
         try {
@@ -180,7 +178,7 @@ public class AuthServiceImpl implements AuthService {
         IssuedSession session = userSessionService.rotate(refreshToken);
         User user = session.session().getUser();
 
-        if (user.getStatus() == UserStatus.SUSPENDED) {
+        if (user.isSuspended()) {
             throw UserSuspendedException.of(user.getId());
         }
 

@@ -195,16 +195,15 @@ public class ProductController {
     }
 
     // =========================================================
-    // GET BY SLUG
+    // GET BY ID
     // =========================================================
 
     /**
      * Retrieves a single product by its URL-friendly slug.
      *
-     * @param slug URL-friendly product identifier
+     * @param id URL-friendly product identifier
      * @return {@code 200} with the requested product
      */
-    @GetMapping("/{slug}")
     @SecurityRequirements
     @Operation(
             operationId = "getProductBySlug",
@@ -267,14 +266,13 @@ public class ProductController {
             )
     )
     @ApiResponse(responseCode = "500", description = DESC_SERVER_ERROR)
-    public ResponseEntity<AppResponse<ProductResponse>> getBySlug(
-            @Parameter(
-                    description = "URL-friendly product identifier",
-                    required = true,
-                    example = "handmade-ceramic-mug"
-            )
-            @PathVariable String slug
+    @GetMapping("/{slug}/p/{id}")
+    public ResponseEntity<AppResponse<ProductResponse>> getById(
+            @Parameter(description = "Descriptive slug (ignored for lookup)", required = false)
+            @PathVariable(required = false) String slug,
+            @Parameter(description = "Product identifier", required = true)
+            @PathVariable UUID id
     ) {
-        return ResponseEntity.ok(AppResponse.success("Product retrieved", productService.getBySlug(slug)));
+        return ResponseEntity.ok(AppResponse.success("Product retrieved", productService.getById(id)));
     }
 }

@@ -1,37 +1,37 @@
 package com.artelier.api.catalog.service.impl;
 
-import com.artelier.api.catalog.dto.request.ProductImageRequest;
 import com.artelier.api.catalog.dto.request.ProductRequest;
 import com.artelier.api.catalog.dto.response.ProductResponse;
 import com.artelier.api.catalog.entity.Category;
 import com.artelier.api.catalog.entity.Product;
-import com.artelier.api.catalog.entity.ProductImage;
 import com.artelier.api.catalog.enums.StockType;
 import com.artelier.api.catalog.exception.CategoryNotFoundException;
 import com.artelier.api.catalog.exception.ProductNotFoundException;
 import com.artelier.api.catalog.mapper.ProductMapper;
 import com.artelier.api.catalog.repository.CategoryRepository;
 import com.artelier.api.catalog.repository.ProductRepository;
+import com.artelier.api.catalog.service.ProductImageService;
 import com.artelier.api.catalog.service.ProductService;
-import com.artelier.api.catalog.util.ImageValidator;
-import com.artelier.api.integration.cloudinary.dto.response.CloudinaryUploadResponse;
-import com.artelier.api.integration.cloudinary.service.CloudinaryService;
 import com.artelier.api.shared.exception.ArtelierException;
+import com.artelier.api.shared.util.Arguments;
+import com.artelier.api.shared.util.PageUtils;
 import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.text.Normalizer;
 import java.time.Instant;
-import java.util.*;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static com.artelier.api.shared.util.PageUtils.sanitize;
+import static com.artelier.api.shared.util.SlugUtils.baseSlug;
 
 /**
  * Default {@link ProductService} implementation.
@@ -42,23 +42,30 @@ import java.util.*;
  * <p>Reads are cached under the {@code products} cache. Every write evicts the
  * entire cache.</p>
  */
-@Slf4j
 @AllArgsConstructor
 @Service
+@Transactional
 public class ProductServiceImpl implements ProductService {
 
-    private static final String SLUG_SEPARATOR = "-";
-    private static final int MAX_PAGE_SIZE = 100;
-    private static final Set<String> SORTABLE = Set.of("name", "price", "createdAt");
-    private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "createdAt");
-
+    private static final PageUtils.PagePolicy PAGE_POLICY = new PageUtils.PagePolicy(
+            Set.of("name", "price", "createdAt"),
+            Sort.by(Sort.Direction.DESC, "createdAt"),
+            100
+    );
+    private final ProductImageService productImageService;
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
     private final ProductMapper productMapper;
-    private final CloudinaryService cloudinaryService;
 
-    // ─── Reads ────────────────────────────────────────────────────────────────
-
+    /**
+     * Sanitizes pagination/sorting against {@link #PAGE_POLICY}, queries active
+     * products (optionally filtered by {@code categoryId}), and caches the
+     * resulting page under {@code products}.
+     *
+     * @param categoryId optional category identifier to filter active products
+     * @param pageable   requested pagination and sorting parameters
+     * @return page of active products mapped to {@link ProductResponse}
+     */
     @Cacheable(
             value = "products",
             key = "(#categoryId != null ? #categoryId : 'all')"
@@ -69,7 +76,7 @@ public class ProductServiceImpl implements ProductService {
     @Transactional(readOnly = true)
     @Override
     public Page<ProductResponse> getAllProducts(UUID categoryId, Pageable pageable) {
-        Pageable safe = sanitize(pageable);
+        Pageable safe = sanitize(pageable, PAGE_POLICY);
 
         Page<Product> page = categoryId != null
                 ? productRepository.findByCategoryIdAndIsActiveTrue(categoryId, safe)
@@ -78,125 +85,128 @@ public class ProductServiceImpl implements ProductService {
         return page.map(productMapper::toResponse);
     }
 
+    /**
+     * Retrieves a single active product by identifier.
+     *
+     * @param id product identifier; must not be {@code null}
+     * @return matching active product mapped to {@link ProductResponse}
+     * @throws ProductNotFoundException if no active product exists with {@code id}
+     */
     @Transactional(readOnly = true)
     @Override
-    public ProductResponse getBySlug(String slug) {
-        if (slug == null || slug.isBlank()) {
-            throw ProductNotFoundException.bySlug(slug);
-        }
+    public ProductResponse getById(UUID id) {
+        Arguments.requireNonNull(id, "product id");
 
-        Product product = productRepository.findBySlug(slug)
+        Product product = productRepository.findById(id)
                 .filter(p -> Boolean.TRUE.equals(p.getIsActive()))
-                .orElseThrow(() -> ProductNotFoundException.bySlug(slug));
+                .orElseThrow(() -> ProductNotFoundException.byId(id));
 
         return productMapper.toResponse(product);
     }
 
-    // ─── Writes ───────────────────────────────────────────────────────────────
-
+    /**
+     * Validates stock rules, resolves the target category, attaches uploaded
+     * images, persists the product, and evicts the {@code products} cache.
+     *
+     * <p>If persisting fails after images are attached, attempts best-effort
+     * cleanup of the uploaded Cloudinary assets before rethrowing.</p>
+     *
+     * @param request product payload and optional per-image metadata
+     * @param images  uploaded image files coordinated by index with metadata
+     * @return created product mapped to {@link ProductResponse}
+     * @throws ArtelierException       if stock type and quantity are inconsistent
+     * @throws CategoryNotFoundException if the referenced category does not exist
+     */
     @CacheEvict(value = "products", allEntries = true)
-    @Transactional
     @Override
     public ProductResponse createProduct(ProductRequest request, List<MultipartFile> images) {
         validateStock(request.stockType(), request.stockQuantity());
-        String baseSlug = baseSlug(request.name());
 
+        String slug = baseSlug(request.name());
         Category category = categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> CategoryNotFoundException.byId(request.categoryId()));
 
-        List<ImagePlan> plan = planImages(images, request.images());
+        Product product = productMapper.toEntity(request, category, slug);
 
-        Product product = Product.create(request, category, uniqueSlug(baseSlug));
+        productImageService.attachImages(product, images, request.images());
 
-        List<String> uploadedIds = new ArrayList<>();
         try {
-            attachImages(product, plan, uploadedIds);
             return productMapper.toResponse(productRepository.save(product));
         } catch (RuntimeException e) {
-            deleteAssets(uploadedIds);
+            productImageService.deleteAssets(product.getImages());
             throw e;
         }
     }
 
+    /**
+     * Updates an existing product, optionally replacing its images when
+     * {@code images} is non-empty, and evicts the {@code products} cache.
+     *
+     * <p>If saving fails after image replacement, attempts best-effort
+     * deletion of the assets currently attached to {@code product}.</p>
+     *
+     * @param productId identifier of the product to update
+     * @param request   updated product fields and optional image metadata
+     * @param images    replacement image files; {@code null} or empty leaves images intact
+     * @return updated product mapped to {@link ProductResponse}
+     * @throws ProductNotFoundException  if no product exists with {@code productId}
+     * @throws CategoryNotFoundException if the referenced category does not exist
+     * @throws ArtelierException         if stock type and quantity are inconsistent
+     */
     @CacheEvict(value = "products", allEntries = true)
-    @Transactional
     @Override
     public ProductResponse updateProduct(UUID productId, ProductRequest request, List<MultipartFile> images) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> ProductNotFoundException.byId(productId));
 
         Category category = categoryRepository.findById(request.categoryId())
-                .orElseThrow(() ->  CategoryNotFoundException.byId(request.categoryId()));
+                .orElseThrow(() -> CategoryNotFoundException.byId(request.categoryId()));
 
         validateStock(request.stockType(), request.stockQuantity());
-        String baseSlug = baseSlug(request.name());
 
-        boolean replaceImages = images != null && !images.isEmpty();
-        List<ImagePlan> plan = replaceImages ? planImages(images, request.images()) : List.of();
+        String slug = baseSlug(request.name());
 
-        // Everything that can fail has been checked; uploads come next and are
-        // the only step that can leave side effects outside the transaction.
-        List<String> uploadedIds = new ArrayList<>();
-        List<ProductImage> newImages = new ArrayList<>();
-        if (replaceImages) {
-            try {
-                for (ImagePlan p : plan) {
-                    newImages.add(upload(p, uploadedIds));
-                }
-            } catch (RuntimeException e) {
-                deleteAssets(uploadedIds);
-                throw e;
-            }
+        if (images != null && !images.isEmpty()) {
+            productImageService.replaceImages(product, images, request.images());
         }
 
-        List<String> oldIds = replaceImages
-                ? product.getImages().stream().map(ProductImage::getCloudinaryId).toList()
-                : List.of();
+        productMapper.updateEntity(request, category, slug, product);
 
-        product.setName(request.name());
-        product.setSlug(keepOrGenerateSlug(product.getSlug(), baseSlug));
-        product.setDescription(request.description());
-        product.setStory(request.story());
-        product.setPrice(request.price());
-        product.setStockType(request.stockType());
-        product.setStockQuantity(request.stockQuantity());
-        product.setIsCustomOrder(request.isCustomOrder());
-        product.setIsActive(request.isActive());
-        product.setCategory(category);
-
-        if (replaceImages) {
-            product.getImages().clear();
-            for (ProductImage image : newImages) {
-                image.setProduct(product);
-                product.getImages().add(image);
-            }
-        }
-
-        ProductResponse response;
         try {
-            response = productMapper.toResponse(productRepository.save(product));
+            return productMapper.toResponse(productRepository.save(product));
         } catch (RuntimeException e) {
-            deleteAssets(uploadedIds);
+            productImageService.deleteAssets(product.getImages());
             throw e;
         }
-
-        deleteAssets(oldIds);
-        return response;
     }
 
+    /**
+     * Soft-deletes a product by setting {@code deletedAt}, triggers best-effort
+     * deletion of its Cloudinary assets, and evicts the {@code products} cache.
+     *
+     * @param productId identifier of the product to soft-delete
+     * @throws ProductNotFoundException if no product exists with {@code productId}
+     */
     @CacheEvict(value = "products", allEntries = true)
-    @Transactional
     @Override
     public void deleteProduct(UUID productId) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> ProductNotFoundException.byId(productId));
 
         product.setDeletedAt(Instant.now());
+        productImageService.deleteAssets(product.getImages());
         productRepository.save(product);
     }
 
+    /**
+     * Flips the {@code isActive} flag of a product, persists the change, and
+     * evicts the {@code products} cache.
+     *
+     * @param productId identifier of the product to toggle
+     * @return updated product mapped to {@link ProductResponse}
+     * @throws ProductNotFoundException if no product exists with {@code productId}
+     */
     @CacheEvict(value = "products", allEntries = true)
-    @Transactional
     @Override
     public ProductResponse toggleActive(UUID productId) {
         Product product = productRepository.findById(productId)
@@ -209,15 +219,6 @@ public class ProductServiceImpl implements ProductService {
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
 
-    /** Clamps the size, keeps only whitelisted sort properties, applies the default sort. */
-    private static Pageable sanitize(Pageable pageable) {
-        List<Sort.Order> orders = pageable.getSort().stream()
-                .filter(o -> SORTABLE.contains(o.getProperty()))
-                .toList();
-        Sort sort = orders.isEmpty() ? DEFAULT_SORT : Sort.by(orders);
-        return PageRequest.of(pageable.getPageNumber(), Math.min(pageable.getPageSize(), MAX_PAGE_SIZE), sort);
-    }
-
     /** Mirror of the DB constraint chk_stock_quantity. */
     private static void validateStock(StockType type, Integer quantity) {
         boolean valid = type == StockType.AVAILABLE
@@ -229,112 +230,4 @@ public class ProductServiceImpl implements ProductService {
         }
     }
 
-    /** A file together with the metadata that applies to it. */
-    private record ImagePlan(MultipartFile file, boolean primary, int sortOrder) {
-    }
-
-    /**
-     * Validates every file and the metadata BEFORE anything is uploaded, so a bad
-     * request never leaves orphaned assets. Returns the final plan (exactly one
-     * primary when there is at least one image).
-     */
-    private List<ImagePlan> planImages(List<MultipartFile> files, List<ProductImageRequest> metadata) {
-        if (files == null || files.isEmpty()) {
-            return List.of();
-        }
-
-        files.forEach(ImageValidator::validate);
-
-        List<ImagePlan> plan = new ArrayList<>();
-        for (int i = 0; i < files.size(); i++) {
-            ProductImageRequest meta = (metadata != null && i < metadata.size()) ? metadata.get(i) : null;
-            boolean primary = meta != null && Boolean.TRUE.equals(meta.isPrimary());
-            int sortOrder = (meta != null && meta.sortOrder() != null) ? meta.sortOrder() : i;
-            plan.add(new ImagePlan(files.get(i), primary, sortOrder));
-        }
-
-        long primaries = plan.stream().filter(ImagePlan::primary).count();
-        if (primaries > 1) {
-            throw ArtelierException.badRequest("Only one image can be the primary one");
-        }
-        if (primaries == 0) {
-            ImagePlan first = plan.getFirst();
-            plan.set(0, new ImagePlan(first.file(), true, first.sortOrder()));
-        }
-        return plan;
-    }
-
-    private void attachImages(Product product, List<ImagePlan> plan, List<String> uploadedIds) {
-        for (ImagePlan p : plan) {
-            ProductImage image = upload(p, uploadedIds);
-            image.setProduct(product);
-            product.getImages().add(image);
-        }
-    }
-
-    private ProductImage upload(ImagePlan plan, List<String> uploadedIds) {
-        CloudinaryUploadResponse uploaded = cloudinaryService.upload(plan.file());
-        uploadedIds.add(uploaded.getPublicId());
-
-        ProductImage image = new ProductImage();
-        image.setUrl(uploaded.getSecureUrl());
-        image.setCloudinaryId(uploaded.getPublicId());
-        image.setIsPrimary(plan.primary());
-        image.setSortOrder(plan.sortOrder());
-        return image;
-    }
-
-    private void deleteAssets(List<String> publicIds) {
-        for (String publicId : publicIds) {
-            try {
-                cloudinaryService.delete(publicId, CloudinaryService.RESOURCE_IMAGE);
-            } catch (RuntimeException e) {
-                log.warn("Could not delete Cloudinary asset {}", publicId, e);
-            }
-        }
-    }
-
-    /**
-     * Transliterates accents, lowercases and collapses every run of non-alphanumeric
-     * characters into a single hyphen, without edge hyphens.
-     *
-     * @throws ArtelierException (400) if nothing sluggable is left
-     */
-    private static String baseSlug(String name) {
-        String normalized = Normalizer.normalize(name == null ? "" : name, Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
-                .toLowerCase(Locale.ROOT)
-                .replaceAll("[^a-z0-9]+", SLUG_SEPARATOR)
-                .replaceAll("^-", "")
-                .replaceAll("-$", "");
-
-        if (normalized.isEmpty()) {
-            throw ArtelierException.badRequest("The product name must contain letters or digits");
-        }
-        return normalized;
-    }
-
-    /** Keeps the current slug when it already stands for the same base (base or base-N). */
-    private String keepOrGenerateSlug(String currentSlug, String base) {
-        if (currentSlug != null
-                && (currentSlug.equals(base)
-                || currentSlug.matches(java.util.regex.Pattern.quote(base) + "-\\d+"))) {
-            return currentSlug;
-        }
-        return uniqueSlug(base);
-    }
-
-    private String uniqueSlug(String base) {
-        if (!productRepository.existsBySlug(base)) {
-            return base;
-        }
-
-        int suffix = 1;
-        String candidate;
-        do {
-            candidate = base + SLUG_SEPARATOR + suffix++;
-        } while (productRepository.existsBySlug(candidate));
-
-        return candidate;
-    }
 }

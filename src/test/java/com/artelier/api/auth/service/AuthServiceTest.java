@@ -48,8 +48,15 @@ import static org.mockito.Mockito.*;
 class AuthServiceTest {
 
     private static final String PASSWORD = "StrongPass123";
+    private static final String ENCODED_PASSWORD = "encoded";
     private static final long EXPIRATION_MS = 900_000L;
     private static final String DEFAULT_USERNAME = "Geronimo01";
+
+    private static final String FIRST_NAME = "Geronimo";
+    private static final String LAST_NAME = "Rodriguez";
+    private static final String EMAIL = "geronimo@example.com";
+    private static final String PHONE_COUNTRY_CODE = "+57";
+    private static final String PHONE_NUMBER = "3001234567";
 
     @Mock private UserRepository userRepository;
     @Mock private UserEmailService userEmailService;
@@ -70,10 +77,10 @@ class AuthServiceTest {
                 .id(UUID.randomUUID())
                 .username(DEFAULT_USERNAME)
                 .passwordHash("hashed")
-                .firstName("Geronimo")
-                .lastName("Rodriguez")
-                .phoneCountryCode("+57")
-                .phoneNumber("3001234567")
+                .firstName(FIRST_NAME)
+                .lastName(LAST_NAME)
+                .phoneCountryCode(PHONE_COUNTRY_CODE)
+                .phoneNumber(PHONE_NUMBER)
                 .role(Role.BUYER)
                 .status(status)
                 .build();
@@ -100,8 +107,8 @@ class AuthServiceTest {
     }
 
     private static RegisterRequest registerRequest(String username) {
-        return new RegisterRequest(username, PASSWORD, "Geronimo", "Rodriguez",
-                "geronimo@example.com", "+57", "3001234567");
+        return new RegisterRequest(username, PASSWORD, FIRST_NAME, LAST_NAME,
+                EMAIL, PHONE_COUNTRY_CODE, PHONE_NUMBER);
     }
 
     /** Stubs what turns an issued session into an AuthResponse. */
@@ -110,6 +117,26 @@ class AuthServiceTest {
                 .thenReturn("access-token");
         when(userJwtService.getAccessExpirationMs()).thenReturn(EXPIRATION_MS);
         when(userMapper.toProfileResponse(user)).thenReturn(profileOf(user));
+    }
+
+    /**
+     * userMapper is a mock: without this stub, toEntity returns null and the service ends up
+     * calling saveAndFlush(null), which breaks the strict stubs of the repository.
+     * The arguments are exact on purpose: if the service passed another role or status,
+     * the stub would not match and the test would fail.
+     */
+    private void stubToEntity(RegisterRequest request, String encodedPassword) {
+        when(userMapper.toEntity(request, encodedPassword, Role.BUYER, UserStatus.PENDING_VERIFICATION))
+                .thenAnswer(inv -> User.builder()
+                        .username(request.username())
+                        .passwordHash(inv.getArgument(1))
+                        .firstName(FIRST_NAME)
+                        .lastName(LAST_NAME)
+                        .phoneCountryCode(PHONE_COUNTRY_CODE)
+                        .phoneNumber(PHONE_NUMBER)
+                        .role(inv.getArgument(2))
+                        .status(inv.getArgument(3))
+                        .build());
     }
 
     /** The repository lookup is case-insensitive; the test must not depend on how the service normalizes. */
@@ -135,9 +162,11 @@ class AuthServiceTest {
         @DisplayName("creates a PENDING_VERIFICATION BUYER and adds the email, in that order; no session is opened")
         void createsUserEmailAndSession() {
             UUID userId = UUID.randomUUID();
+            RegisterRequest request = registerRequest(DEFAULT_USERNAME);
 
             when(userRepository.existsByUsernameIgnoreCase(DEFAULT_USERNAME)).thenReturn(false);
-            when(passwordEncoder.encode(PASSWORD)).thenReturn("encoded");
+            when(passwordEncoder.encode(PASSWORD)).thenReturn(ENCODED_PASSWORD);
+            stubToEntity(request, ENCODED_PASSWORD);
             when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> {
                 User u = inv.getArgument(0);
                 u.setId(userId);
@@ -146,17 +175,17 @@ class AuthServiceTest {
             when(userMapper.toProfileResponse(any(User.class)))
                     .thenAnswer(inv -> profileOf(inv.getArgument(0)));
 
-            UserProfileResponse response = authService.register(registerRequest(DEFAULT_USERNAME));
+            UserProfileResponse response = authService.register(request);
 
             ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
             verify(userRepository).saveAndFlush(saved.capture());
             User user = saved.getValue();
             assertThat(user.getUsername()).isEqualTo(DEFAULT_USERNAME); // as typed
-            assertThat(user.getPasswordHash()).isEqualTo("encoded");
-            assertThat(user.getFirstName()).isEqualTo("Geronimo");
-            assertThat(user.getLastName()).isEqualTo("Rodriguez");
-            assertThat(user.getPhoneCountryCode()).isEqualTo("+57");
-            assertThat(user.getPhoneNumber()).isEqualTo("3001234567");
+            assertThat(user.getPasswordHash()).isEqualTo(ENCODED_PASSWORD);
+            assertThat(user.getFirstName()).isEqualTo(FIRST_NAME);
+            assertThat(user.getLastName()).isEqualTo(LAST_NAME);
+            assertThat(user.getPhoneCountryCode()).isEqualTo(PHONE_COUNTRY_CODE);
+            assertThat(user.getPhoneNumber()).isEqualTo(PHONE_NUMBER);
             assertThat(user.getRole()).isEqualTo(Role.BUYER);
             assertThat(user.getStatus()).isEqualTo(UserStatus.PENDING_VERIFICATION);
 
@@ -165,7 +194,7 @@ class AuthServiceTest {
             // The email FK needs the user persisted first.
             InOrder order = inOrder(userRepository, userEmailService);
             order.verify(userRepository).saveAndFlush(any(User.class));
-            order.verify(userEmailService).addEmail(userId, "geronimo@example.com");
+            order.verify(userEmailService).addEmail(userId, EMAIL);
 
             // Register returns the profile only; the client signs in afterward.
             verifyNoInteractions(userSessionService, userJwtService);
@@ -186,13 +215,15 @@ class AuthServiceTest {
         @Test
         @DisplayName("409 – concurrent registration: the DB unique constraint wins the race")
         void raceOnUniqueConstraint() {
+            RegisterRequest request = registerRequest(DEFAULT_USERNAME);
+
             when(userRepository.existsByUsernameIgnoreCase(DEFAULT_USERNAME)).thenReturn(false);
-            when(passwordEncoder.encode(any())).thenReturn("encoded");
+            when(passwordEncoder.encode(PASSWORD)).thenReturn(ENCODED_PASSWORD);
+            stubToEntity(request, ENCODED_PASSWORD);
             when(userRepository.saveAndFlush(any(User.class)))
                     .thenThrow(new DataIntegrityViolationException("uk_users_username_lower"));
 
-            assertStatus(() -> authService.register(registerRequest(DEFAULT_USERNAME)),
-                    HttpStatus.CONFLICT);
+            assertStatus(() -> authService.register(request), HttpStatus.CONFLICT);
 
             verifyNoInteractions(userEmailService, userSessionService, userJwtService);
         }
@@ -201,18 +232,20 @@ class AuthServiceTest {
         @DisplayName("409 – email already used: no session and no tokens are issued")
         void emailAlreadyUsed() {
             UUID userId = UUID.randomUUID();
+            RegisterRequest request = registerRequest(DEFAULT_USERNAME);
+
             when(userRepository.existsByUsernameIgnoreCase(DEFAULT_USERNAME)).thenReturn(false);
-            when(passwordEncoder.encode(any())).thenReturn("encoded");
+            when(passwordEncoder.encode(PASSWORD)).thenReturn(ENCODED_PASSWORD);
+            stubToEntity(request, ENCODED_PASSWORD);
             when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> {
                 User u = inv.getArgument(0);
                 u.setId(userId);
                 return u;
             });
             doThrow(ArtelierException.conflict("Email already in use"))
-                    .when(userEmailService).addEmail(userId, "geronimo@example.com");
+                    .when(userEmailService).addEmail(userId, EMAIL);
 
-            assertStatus(() -> authService.register(registerRequest(DEFAULT_USERNAME)),
-                    HttpStatus.CONFLICT);
+            assertStatus(() -> authService.register(request), HttpStatus.CONFLICT);
 
             verifyNoInteractions(userSessionService, userJwtService);
         }

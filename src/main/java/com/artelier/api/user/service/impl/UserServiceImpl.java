@@ -10,11 +10,11 @@ import com.artelier.api.user.exception.UserSuspendedException;
 import com.artelier.api.user.mapper.UserMapper;
 import com.artelier.api.user.repository.UserRepository;
 import com.artelier.api.user.service.UserService;
-import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
@@ -27,19 +27,14 @@ import static com.artelier.api.shared.util.Arguments.requireNonNull;
  * accounts: lifecycle transitions ({@link #suspend(UUID)}, {@link #activate(UUID)}),
  * paginated listing, and profile retrieval/update.</p>
  *
- * <p><strong>Status:</strong> skeleton. All methods currently throw
- * {@link UnsupportedOperationException} and must be implemented. The Javadoc below
- * defines the contract each implementation is expected to honor.</p>
- *
- * <p>Expected cross-cutting behavior once implemented:</p>
+ * <p>Cross-cutting behavior:</p>
  * <ul>
- *   <li>Methods that load a user by {@code userId} throw
- *       {@link UserNotFoundException} when no user
- *       exists with that identifier.</li>
+ *   <li>Methods that load a user by {@code userId} reject {@code null} via
+ *       {@code Arguments.requireNonNull} and throw {@link UserNotFoundException}
+ *       when no user exists with that identifier.</li>
  *   <li>Mutating methods ({@link #suspend(UUID)}, {@link #activate(UUID)},
- *       {@link #updateProfile(UUID, UpdateUserProfileRequest)}) are expected to be
- *       transactional and idempotent where the operation is naturally idempotent
- *       (e.g. suspending an already-suspended user).</li>
+ *       {@link #updateProfile(UUID, UpdateUserProfileRequest)}) persist changes
+ *       transactionaly and are idempotent where applicable.</li>
  *   <li>Profile projections never expose credentials, tokens, or other sensitive
  *       material; mapping is delegated to {@link UserMapper}.</li>
  * </ul>
@@ -50,6 +45,7 @@ import static com.artelier.api.shared.util.Arguments.requireNonNull;
  */
 @AllArgsConstructor
 @Service
+@Transactional
 public class UserServiceImpl implements UserService {
 
     /**
@@ -65,16 +61,12 @@ public class UserServiceImpl implements UserService {
     private static final String USER_ID_NOT_NULL_PARAMETER = "User ID";
 
     /**
-     * Suspends the account identified by {@code userId}.
+     * {@inheritDoc}
      *
-     * <p>Suspension is a reversible administrative action: the account is blocked
-     * from authenticating or acting on the platform until {@link #activate(UUID)}
-     * is called. No data is deleted. The operation is expected to be idempotent
-     * (suspending an already-suspended user must not fail) and transactional.</p>
+     * <p>Sets {@link UserStatus#SUSPENDED} and persists the user inside a
+     * transaction.</p>
      *
-     * @param userId the identifier of the user to suspend; must not be {@code null}
-     * @throws UserNotFoundException if no user
-     *         exists with the given {@code userId}
+     * @throws UserNotFoundException if no user exists with {@code userId}
      */
     @Transactional
     @Override
@@ -87,17 +79,11 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * Activates the account identified by {@code userId}.
+     * {@inheritDoc}
      *
-     * <p>Administrative counterpart to {@link #suspend(UUID)}: lifts a suspension.
-     * This is <em>not</em> the email-driven activation performed by
-     * {@code AccountVerificationService#activateIfEligible(UUID)}; here the caller
-     * is an operator. Expected to be idempotent (activating an already-active user
-     * must not fail) and transactional.</p>
+     * <p>Sets {@link UserStatus#ACTIVE} and persists the user.</p>
      *
-     * @param userId the identifier of the user to activate; must not be {@code null}
-     * @throws UserNotFoundException if no user
-     *         exists with the given {@code userId}
+     * @throws UserNotFoundException if no user exists with {@code userId}
      */
     @Override
     public void activate(UUID userId) {
@@ -109,18 +95,17 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * Returns a paginated list of user profiles.
+     * {@inheritDoc}
      *
-     * <p>Pagination is zero-based, matching Spring Data's {@link Page} contract.
-     * The returned {@link Page} is never {@code null}; an out-of-range {@code page}
-     * yields an empty page rather than an exception. A default sort (e.g. by
-     * creation date) may be applied when the caller provides none.</p>
+     * <p>Enforces a maximum page size of {@code 100} and throws
+     * {@link InvalidPaginationException} for invalid bounds.</p>
      *
-     * @param page the zero-based page index; must be {@code >= 0}
-     * @param size the page size; must be {@code > 0}
-     * @return a non-null page of user profiles, possibly empty
+     * @throws InvalidPaginationException if {@code page} is less than 0,
+     *         {@code size} is less than or equal to 0, or {@code size} is
+     *         greater than 100
      */
     @Override
+    @Transactional(readOnly = true)
     public Page<UserProfileResponse> listUsers(int page, int size) {
         if (page < 0 || size <= 0 || size > 100) {
             throw InvalidPaginationException.of(page, size);
@@ -130,18 +115,12 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * Returns the profile of the user identified by {@code userId}.
+     * {@inheritDoc}
      *
-     * <p>The response is a read-only projection produced by {@link UserMapper};
-     * it does not expose credentials, tokens, or other sensitive material.</p>
-     *
-     * @param userId the identifier of the user whose profile is requested; must
-     *               not be {@code null}
-     * @return the user's profile; never {@code null}
-     * @throws UserNotFoundException if no user
-     *         exists with the given {@code userId}
+     * @throws UserNotFoundException if no user exists with {@code userId}
      */
     @Override
+    @Transactional(readOnly = true)
     public UserProfileResponse getProfile(UUID userId) {
         requireNonNull(userId, USER_ID_NOT_NULL_PARAMETER);
         return userRepository.findById(userId)
@@ -150,40 +129,32 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * Applies a partial update to the profile of the user identified by
-     * {@code userId} and returns the resulting profile.
+     * {@inheritDoc}
      *
-     * <p>Partial semantics: only fields present in {@code request} are applied;
-     * absent fields are left unchanged. Field-level validation (format, length)
-     * is expected to have been performed by the web layer via the DTO; this method
-     * should still enforce cross-field and business invariants (e.g. uniqueness of
-     * a display name). Expected to be transactional: either all provided fields
-     * are persisted or none are.</p>
+     * <p>Rejects suspended accounts with {@link UserSuspendedException} and
+     * applies only non-null fields from {@code request}.</p>
      *
-     * @param userId  the identifier of the user to update; must not be {@code null}
-     * @param request the partial update payload; must not be {@code null}
-     * @return the user's profile after the update; never {@code null}
-     * @throws UserNotFoundException if no user
-     *         exists with the given {@code userId}
+     * @throws UserNotFoundException  if no user exists with {@code userId}
+     * @throws UserSuspendedException if the user account is suspended
      */
-     @Transactional
-     @Override
-     public UserProfileResponse updateProfile(UUID userId, UpdateUserProfileRequest request) {
-     requireNonNull(userId, USER_ID_NOT_NULL_PARAMETER);
-         String updateUserProfileRequestNullParameter = "Update User Profile Request";
-         requireNonNull(request, updateUserProfileRequestNullParameter);
+    @Transactional
+    @Override
+    public UserProfileResponse updateProfile(UUID userId, UpdateUserProfileRequest request) {
+        requireNonNull(userId, USER_ID_NOT_NULL_PARAMETER);
+        String updateUserProfileRequestNullParameter = "Update User Profile Request";
+        requireNonNull(request, updateUserProfileRequestNullParameter);
 
-     User user = userRepository.findById(userId)
-     .orElseThrow(() -> UserNotFoundException.of(userId));
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> UserNotFoundException.of(userId));
 
-     if (user.getStatus() == UserStatus.SUSPENDED) throw UserSuspendedException.of(userId);
+        if (user.getStatus() == UserStatus.SUSPENDED) throw UserSuspendedException.of(userId);
 
-     user.setFirstName(request.firstName() != null ? request.firstName() : user.getFirstName());
-     user.setLastName(request.lastName() != null ? request.lastName() : user.getLastName());
-     user.setProfileImageUrl(request.profileImageUrl() != null
-     ? request.profileImageUrl() : user.getProfileImageUrl());
+        user.setFirstName(request.firstName() != null ? request.firstName() : user.getFirstName());
+        user.setLastName(request.lastName() != null ? request.lastName() : user.getLastName());
+        user.setProfileImageUrl(request.profileImageUrl() != null
+                ? request.profileImageUrl() : user.getProfileImageUrl());
 
-     userRepository.save(user);
-     return userMapper.toProfileResponse(user);
-     }
+        userRepository.save(user);
+        return userMapper.toProfileResponse(user);
+    }
 }
