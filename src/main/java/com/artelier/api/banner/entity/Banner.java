@@ -1,6 +1,5 @@
 package com.artelier.api.banner.entity;
 
-import com.artelier.api.banner.dto.request.BannerRequest;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -45,20 +44,6 @@ public class Banner {
         if (this.createdAt == null) {
             this.createdAt = Instant.now();
         }
-    }
-
-    public static Banner create(BannerRequest request) {
-        Banner banner = Banner.builder()
-                .isActive(request.isActive() == null || request.isActive())
-                .build();
-
-        if (request.items() != null) {
-            request.items().forEach(itemRequest ->
-                    banner.addItem(ItemBanner.create(itemRequest))
-            );
-        }
-
-        return banner;
     }
 
     public void addItem(ItemBanner item) {

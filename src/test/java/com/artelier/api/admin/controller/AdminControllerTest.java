@@ -50,17 +50,12 @@ class AdminControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    // The controller injects 4 services: all of them must be mocked.
     @MockitoBean private UserService userService;
     @MockitoBean private BannerService bannerService;
     @MockitoBean private CategoryService categoryService;
     @MockitoBean private ProductService productService;
 
     private static final String ADMIN = "ADMIN";
-
-    // =========================================================
-    // Fixtures
-    // =========================================================
 
     private static String itemJson(int sortOrder) {
         return """
@@ -135,12 +130,6 @@ class AdminControllerTest {
                 Instant.parse("2026-01-15T10:30:00Z"), List.of());
     }
 
-    // =========================================================
-    // CROSS-CUTTING SECURITY (ALL ENDPOINTS)
-    // =========================================================
-
-    // SecurityConfig requires ROLE_ADMIN for /admin/** at the URL level, so the 401/403
-    // occurs in the filter before resolving the body or multipart request; no content is needed.
     static Stream<Arguments> allEndpoints() {
         UUID a = UUID.randomUUID();
         UUID b = UUID.randomUUID();
@@ -194,10 +183,6 @@ class AdminControllerTest {
 
         verifyNoInteractions(userService, bannerService, categoryService, productService);
     }
-
-    // =========================================================
-    // USERS
-    // =========================================================
 
     @Nested
     @DisplayName("PATCH /admin/users/{id}/ban")
@@ -294,10 +279,6 @@ class AdminControllerTest {
         }
     }
 
-    // =========================================================
-    // BANNERS
-    // =========================================================
-
     @Nested
     @DisplayName("GET /admin/banners")
     class GetAllBanners {
@@ -347,8 +328,6 @@ class AdminControllerTest {
         @DisplayName("400 – missing 'file' part")
         @WithMockUser(roles = ADMIN)
         void upload_missingPart() throws Exception {
-            // NOTE: with the current GlobalExceptionHandler, this returns 500 (handled by handleGenericException).
-            // This test fails until a handler for MissingServletRequestPartException is added.
             mockMvc.perform(multipart("/admin/banners/uploads"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.success").value(false));
@@ -510,10 +489,6 @@ class AdminControllerTest {
             verifyNoInteractions(bannerService);
         }
     }
-
-    // =========================================================
-    // BANNER ITEMS
-    // =========================================================
 
     @Nested
     @DisplayName("POST /admin/banners/{bannerId}/items")
@@ -712,10 +687,6 @@ class AdminControllerTest {
         }
     }
 
-    // =========================================================
-    // CATEGORIES
-    // =========================================================
-
     @Nested
     @DisplayName("POST /admin/categories")
     class CreateCategory {
@@ -738,7 +709,8 @@ class AdminControllerTest {
                     .andExpect(jsonPath("$.data.id").value(id.toString()))
                     .andExpect(jsonPath("$.data.slug").value("ceramics"));
 
-            verify(categoryService).create(argThat(r -> r.name().equals("Ceramics") && r.slug().equals("ceramics")));
+            verify(categoryService).create(argThat(r ->
+                    r.name().equals("Ceramics") && "Handmade ceramic products".equals(r.description())));
         }
 
         @Test
@@ -747,7 +719,7 @@ class AdminControllerTest {
         void create_blankName() throws Exception {
             mockMvc.perform(post("/admin/categories")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{ \"name\": \"  \", \"slug\": \"ceramics\" }"))
+                            .content("{ \"name\": \"  \" }"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.data[0].field").value("name"))
                     .andExpect(jsonPath("$.data[0].message").value("Name is required"));
@@ -756,23 +728,21 @@ class AdminControllerTest {
         }
 
         @Test
-        @DisplayName("400 – slug is missing")
+        @DisplayName("201 – slug is not part of the request: the server derives it from the name")
         @WithMockUser(roles = ADMIN)
-        void create_missingSlug() throws Exception {
+        void create_withoutSlug() throws Exception {
+            when(categoryService.create(any())).thenReturn(
+                    new CategoryResponse(UUID.randomUUID(), "Ceramics", "ceramics", null));
+
             mockMvc.perform(post("/admin/categories")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{ \"name\": \"Ceramics\" }"))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.data[0].field").value("slug"))
-                    .andExpect(jsonPath("$.data[0].message").value("Slug is required"));
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.slug").value("ceramics"));
 
-            verifyNoInteractions(categoryService);
+            verify(categoryService).create(argThat(r -> r.name().equals("Ceramics") && r.description() == null));
         }
     }
-
-    // =========================================================
-    // PRODUCTS
-    // =========================================================
 
     @Nested
     @DisplayName("PATCH /admin/products/{id}/toggle")
@@ -901,8 +871,6 @@ class AdminControllerTest {
         @DisplayName("400 – missing 'data' part")
         @WithMockUser(roles = ADMIN)
         void create_missingDataPart() throws Exception {
-            // Same case as the upload: this currently returns 500 until a handler exists
-            // for MissingServletRequestPartException.
             mockMvc.perform(multipart("/admin/products").file(imagePart()))
                     .andExpect(status().isBadRequest());
 
@@ -964,6 +932,7 @@ class AdminControllerTest {
                             .contentType(MediaType.TEXT_PLAIN)
                             .content("hola"))
                     .andExpect(status().isUnsupportedMediaType());
+
             verifyNoInteractions(categoryService);
         }
     }

@@ -8,7 +8,6 @@ import com.artelier.api.catalog.mapper.ProductMapper;
 import com.artelier.api.catalog.repository.CategoryRepository;
 import com.artelier.api.catalog.repository.ProductRepository;
 import com.artelier.api.catalog.service.impl.ProductServiceImpl;
-import com.artelier.api.integration.cloudinary.service.CloudinaryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,15 +35,9 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
-/**
- * Caching contract of {@link ProductService}, verified with a real Spring cache proxy
- * ({@code @EnableCaching} + in-memory cache manager) and mocked collaborators.
- *
- * <p>Contract: the product listing is cached per (category, page, size, sort); every write
- * invalidates it; the detail-by-slug read is never served stale.</p>
- */
 @SpringJUnitConfig(ProductServiceCacheTest.CacheTestConfig.class)
 @DisplayName("ProductService – caching")
 class ProductServiceCacheTest {
@@ -79,40 +72,35 @@ class ProductServiceCacheTest {
         }
 
         @Bean
-        CloudinaryService cloudinaryService() {
-            return mock(CloudinaryService.class);
+        ProductImageService productImageService() {
+            return mock(ProductImageService.class);
         }
 
         @Bean
-        ProductService productService(CategoryRepository categoryRepository,
+        ProductService productService(ProductImageService productImageService,
+                                      CategoryRepository categoryRepository,
                                       ProductRepository productRepository,
-                                      ProductMapper productMapper,
-                                      CloudinaryService cloudinaryService) {
-            return new ProductServiceImpl(categoryRepository, productRepository, productMapper, cloudinaryService);
+                                      ProductMapper productMapper) {
+            return new ProductServiceImpl(productImageService, categoryRepository, productRepository, productMapper);
         }
     }
 
     @Autowired
     private ProductService service;
-
     @Autowired
     private ProductRepository productRepository;
-
     @Autowired
     private CategoryRepository categoryRepository;
-
     @Autowired
     private ProductMapper productMapper;
-
     @Autowired
-    private CloudinaryService cloudinaryService;
-
+    private ProductImageService productImageService;
     @Autowired
     private CacheManager cacheManager;
 
     @BeforeEach
     void resetState() {
-        reset(productRepository, categoryRepository, productMapper, cloudinaryService);
+        reset(productRepository, categoryRepository, productMapper, productImageService);
         Cache cache = cacheManager.getCache("products");
         if (cache != null) {
             cache.clear();
@@ -143,14 +131,14 @@ class ProductServiceCacheTest {
     }
 
     private static ProductRequest request() {
-        return new ProductRequest(ProductServiceCacheTest.CATEGORY_A, "Mug", "d", "s", new BigDecimal("10.00"),
+        return new ProductRequest(CATEGORY_A, "Mug", "d", "s", new BigDecimal("10.00"),
                 StockType.UNLIMITED, null, false, true, null);
     }
 
     private void stubExistingProductAndCategory(UUID productId) {
         Category category = new Category();
-        category.setId(ProductServiceCacheTest.CATEGORY_A);
-        when(categoryRepository.findById(ProductServiceCacheTest.CATEGORY_A)).thenReturn(Optional.of(category));
+        category.setId(CATEGORY_A);
+        when(categoryRepository.findById(CATEGORY_A)).thenReturn(Optional.of(category));
         when(productRepository.findById(productId)).thenReturn(Optional.of(product()));
         when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
     }
@@ -161,8 +149,8 @@ class ProductServiceCacheTest {
         assertEquals(1, listingReads(), "precondition: the second identical read must be served from cache");
 
         write.run();
-        service.getAllProducts(null, PAGE);
 
+        service.getAllProducts(null, PAGE);
         assertEquals(2, listingReads(), "the write must have invalidated the cached listing");
     }
 
@@ -225,14 +213,15 @@ class ProductServiceCacheTest {
     }
 
     @Test
-    @DisplayName("the detail by slug is never cached, so a toggle or delete is visible immediately")
-    void detailBySlugIsNotCached() {
-        when(productRepository.findBySlug("mug")).thenReturn(Optional.of(product()));
+    @DisplayName("the detail by id is never cached, so a toggle or delete is visible immediately")
+    void detailByIdIsNotCached() {
+        UUID id = UUID.randomUUID();
+        when(productRepository.findById(id)).thenReturn(Optional.of(product()));
 
-        service.getBySlug("mug");
-        service.getBySlug("mug");
+        service.getById(id);
+        service.getById(id);
 
-        verify(productRepository, times(2)).findBySlug("mug");
+        verify(productRepository, times(2)).findById(id);
     }
 
     @Test
@@ -241,6 +230,8 @@ class ProductServiceCacheTest {
         Category category = new Category();
         category.setId(CATEGORY_A);
         when(categoryRepository.findById(CATEGORY_A)).thenReturn(Optional.of(category));
+        when(productMapper.toEntity(any(ProductRequest.class), any(Category.class), anyString()))
+                .thenAnswer(inv -> product());
         when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
 
         assertListingIsEvictedBy(() -> service.createProduct(request(), null));
@@ -278,16 +269,17 @@ class ProductServiceCacheTest {
     void writeEvictsAllEntries() {
         UUID productId = UUID.randomUUID();
         stubExistingProductAndCategory(productId);
+
         service.getAllProducts(null, PAGE);
         service.getAllProducts(CATEGORY_A, PAGE);
         service.getAllProducts(null, PageRequest.of(3, 5, Sort.by("price")));
         assertEquals(3, listingReads());
 
         service.toggleActive(productId);
+
         service.getAllProducts(null, PAGE);
         service.getAllProducts(CATEGORY_A, PAGE);
         service.getAllProducts(null, PageRequest.of(3, 5, Sort.by("price")));
-
         assertEquals(6, listingReads());
     }
 }

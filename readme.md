@@ -29,6 +29,7 @@
   <i>API REST para Artelier Cajicá: la tienda en línea de arte hecho a mano.</i><br/><br/>
   <a href="https://artelier-web.vercel.app">🛍️ Storefront</a> ·
   <a href="https://p01--artelier-api--b9tkm5z79b2c.code.run">⚙️ Live API</a> ·
+  <a href="https://p01--artelier-api--b9tkm5z79b2c.code.run/swagger">📚 Swagger UI</a> ·
   <a href="https://github.com/artelier-platform/artelier-web">🎨 Frontend repo</a> ·
   <a href="https://www.instagram.com/arteliercajica">📸 Instagram</a>
 </p>
@@ -96,7 +97,7 @@ outside the repository.
 | ✉️ **Email**        | Verification emails through Brevo, produced and consumed over Kafka with a Dead Letter Topic                         |
 | 🖼️ **Media**        | Image upload and validation, stored on Cloudinary                                                                    |
 | 📊 **Stats**        | Dashboard statistics for the admin panel                                                                             |
-| 📚 **Docs**         | OpenAPI / Swagger UI (toggleable per environment)                                                                    |
+| 📚 **Docs**         | OpenAPI / Swagger UI, [publicly available on the live deployment](https://p01--artelier-api--b9tkm5z79b2c.code.run/swagger) |
 
 ---
 
@@ -318,7 +319,7 @@ with Redis.
 | **Secrets**              | Never committed. Managed with Infisical (or a local `.env` that is git-ignored)                                                        |
 | **Containers**           | Multi-stage build, JRE-only runtime image, non-root user, infrastructure ports bound to `127.0.0.1`                                    |
 | **Dependencies**         | Patched versions of Tomcat, PostgreSQL JDBC, Hibernate, lz4-java and snappy-java are pinned in the `pom.xml` until the Boot BOM catches up |
-| **Production hardening** | Swagger disabled and only `health` exposed through Actuator in the production profile                                                  |
+| **Production hardening** | Only `health` is exposed through Actuator in the production profile. Swagger UI is **intentionally left public** so the API can be explored as part of this portfolio; protected endpoints still require a valid JWT |
 
 ---
 
@@ -391,6 +392,8 @@ mvn spring-boot:run
 ```
 
 The API is available at `http://localhost:8080` and Swagger UI at `http://localhost:8080/swagger`.
+The live documentation is at
+[`/swagger` on the deployed API](https://p01--artelier-api--b9tkm5z79b2c.code.run/swagger).
 
 ### 5. Full local stack with Docker
 
@@ -415,7 +418,7 @@ in the repository, so it is not duplicated here:
 | File | Purpose |
 |------|---------|
 | [`.env.example.dev`](.env.example.dev) | Local development reference (sandbox keys, Swagger on, verbose Actuator) |
-| [`.env.example.prod`](.env.example.prod) | Production reference (Swagger off, only `health` exposed) |
+| [`.env.example.prod`](.env.example.prod) | Production reference (Swagger on for the portfolio demo, only `health` exposed) |
 
 ### 🔑 Use Infisical
 
@@ -525,7 +528,14 @@ not a simplified stand-in.
 | Resource     | URL                                    |
 |--------------|----------------------------------------|
 | **API**      | https://p01--artelier-api--b9tkm5z79b2c.code.run |
+| **Swagger UI** | https://p01--artelier-api--b9tkm5z79b2c.code.run/swagger |
 | **Frontend** | https://artelier-web.vercel.app        |
+
+> **Exploring the API:** open the Swagger UI above. Its "Servers" selector defaults to the same host
+> that serves the page, so "Try it out" always hits the live API. Public endpoints (catalog, auth)
+> work right away; for protected ones, log in through `POST /auth/login` and paste the access token
+> with the **Authorize** button. The first load can take several seconds on the free tier (the
+> OpenAPI document is generated on first request, and the instance has only 0.2 vCPU).
 
 **Known limitations of the free tier**
 

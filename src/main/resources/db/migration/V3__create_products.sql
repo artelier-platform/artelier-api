@@ -12,7 +12,7 @@ CREATE TABLE products (
                           id              UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
                           category_id     UUID            NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
                           name            VARCHAR(150)    NOT NULL,
-                          slug            VARCHAR(160)    NOT NULL UNIQUE,
+                          slug            VARCHAR(160)    NOT NULL,
                           description     VARCHAR(500),
                           story           TEXT,
                           price           NUMERIC(10,2)   NOT NULL CHECK (price > 0),

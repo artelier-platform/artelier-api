@@ -1,6 +1,5 @@
 package com.artelier.api.catalog.entity;
 
-import com.artelier.api.catalog.dto.request.ProductRequest;
 import com.artelier.api.catalog.enums.StockType;
 import com.artelier.api.order.entity.OrderItem;
 import jakarta.persistence.*;
@@ -69,9 +68,13 @@ public class Product {
     private String name;
 
     /**
-     * URL-friendly unique identifier generated from {@link #name}.
+     * URL-friendly identifier generated from {@link #name}.
+     *
+     * <p>Not unique: several products may share the same slug (for example,
+     * many products named "Virgen"). The {@link #id} is the unique identifier;
+     * the slug is only descriptive and used for SEO-friendly URLs.</p>
      */
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false)
     private String slug;
 
     /**
@@ -150,29 +153,6 @@ public class Product {
     @EqualsAndHashCode.Exclude
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OrderItem> orderItems = new ArrayList<>();
-
-    /**
-     * Factory method building a new product from a {@link ProductRequest}.
-     *
-     * @param request  the creation payload
-     * @param category the resolved category
-     * @param slug     the generated, unique slug
-     * @return a new, unsaved {@code Product}
-     */
-    public static Product create(ProductRequest request, Category category, String slug) {
-        return Product.builder()
-                .name(request.name())
-                .slug(slug)
-                .description(request.description())
-                .story(request.story())
-                .price(request.price())
-                .stockType(request.stockType())
-                .stockQuantity(request.stockQuantity())
-                .isCustomOrder(request.isCustomOrder())
-                .isActive(request.isActive())
-                .category(category)
-                .build();
-    }
 
     /**
      * JPA lifecycle callback invoked before the entity is first persisted.

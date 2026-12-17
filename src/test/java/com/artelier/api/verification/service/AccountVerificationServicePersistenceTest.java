@@ -58,7 +58,7 @@ class AccountVerificationServicePersistenceTest {
                 .id(UUID.randomUUID())
                 .email(UUID.randomUUID() + "@example.com")
                 .user(user)
-                .isVerified(verified)
+                .verified(verified)
                 .verifiedAt(verified ? Instant.now() : null)
                 .build();
     }

@@ -23,13 +23,13 @@ import java.util.UUID;
  *       users, regardless of verification state. Enforced by
  *       {@code uk_user_emails_email}.</li>
  *   <li><strong>Single primary per user:</strong> at most one {@code UserEmail}
- *       per {@link #user} has {@link #isPrimary} set to {@code true}. Enforced by
+ *       per {@link #user} has {@link #primary} set to {@code true}. Enforced by
  *       the service; not by a DB constraint.</li>
  *   <li><strong>Verified implies primary-eligible:</strong> only records with
- *       {@link #isVerified} {@code == true} may be promoted to primary. See
+ *       {@link #verified} {@code == true} may be promoted to primary. See
  *       {@link #canBePrimary()}.</li>
  *   <li><strong>Verified timestamp consistency:</strong> {@link #verifiedAt} is
- *       non-{@code null} exactly when {@link #isVerified} is {@code true}. Both are
+ *       non-{@code null} exactly when {@link #verified} is {@code true}. Both are
  *       set together by the verification flow and must not be updated
  *       independently.</li>
  *   <li><strong>Ownership:</strong> every record belongs to exactly one
@@ -44,6 +44,11 @@ import java.util.UUID;
  * {@link com.artelier.api.verification.service.EmailVerificationTokens}: the token
  * subject is the record's {@link #id}, not the email string, so a token cannot be
  * replayed against a re-added address with the same string.</p>
+ *
+ * <p>The boolean fields are named {@code primary} and {@code verified} (without
+ * the {@code is} prefix) so that Lombok's getters ({@code isPrimary()},
+ * {@code isVerified()}), setters and builder methods all resolve to the same
+ * property names for MapStruct.</p>
  *
  * @see User
  * @see com.artelier.api.user.service.UserEmailService
@@ -120,9 +125,9 @@ public class UserEmail {
      * verified email as primary when the user has none). Only verified records
      * may be primary; see {@link #canBePrimary()}.</p>
      */
-    @Column(nullable = false)
+    @Column(name = "is_primary", nullable = false)
     @Builder.Default
-    private boolean isPrimary = false;
+    private boolean primary = false;
 
     /**
      * Flag indicating whether this email address has been successfully verified.
@@ -132,14 +137,14 @@ public class UserEmail {
      * "un-verified" by this entity — the service rejects deleting the last email
      * or the primary email, and re-verification is a no-op.</p>
      */
-    @Column(nullable = false)
+    @Column(name = "is_verified", nullable = false)
     @Builder.Default
-    private boolean isVerified = false;
+    private boolean verified = false;
 
     /**
      * Timestamp indicating when the email address was verified, if applicable.
      *
-     * <p>Non-{@code null} exactly when {@link #isVerified} is {@code true}. Set by
+     * <p>Non-{@code null} exactly when {@link #verified} is {@code true}. Set by
      * the verification flow in the same transaction as the flag; never updated
      * afterward.</p>
      */
@@ -179,6 +184,6 @@ public class UserEmail {
      * @return {@code true} if the email is verified; {@code false} otherwise
      */
     public boolean canBePrimary() {
-        return isVerified;
+        return verified;
     }
 }

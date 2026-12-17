@@ -2,15 +2,15 @@ package com.artelier.api.auth.service.impl;
 
 import com.artelier.api.auth.entity.UserSession;
 import com.artelier.api.auth.enums.SessionRevocationReason;
+import com.artelier.api.auth.mapper.UserSessionMapper;
 import com.artelier.api.auth.model.IssuedSession;
 import com.artelier.api.auth.repository.UserSessionRepository;
 import com.artelier.api.auth.service.UserSessionService;
 import com.artelier.api.auth.util.RefreshTokenHasher;
 import com.artelier.api.shared.config.properties.JwtProperties;
 import com.artelier.api.shared.exception.ArtelierException;
-import com.artelier.api.shared.util.OpaqueRefreshTokenGenerator;
+import com.artelier.api.shared.security.OpaqueRefreshTokenGenerator;
 import com.artelier.api.user.entity.User;
-import com.artelier.api.user.enums.UserStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +34,7 @@ public class UserSessionServiceImpl implements UserSessionService {
     private final UserSessionRepository userSessionRepository;
     private final RefreshTokenHasher refreshTokenHasher;
     private final JwtProperties jwt;
+    private final UserSessionMapper userSessionMapper;
 
     /**
      * {@inheritDoc}
@@ -46,7 +47,19 @@ public class UserSessionServiceImpl implements UserSessionService {
             throw ArtelierException.badRequest("User cannot be null");
         }
 
-        return createUserSession(user);
+        String refreshToken = OpaqueRefreshTokenGenerator.generate();
+        String refreshTokenHash = refreshTokenHasher.hash(refreshToken);
+        Instant now = Instant.now();
+
+        UserSession userSession = userSessionMapper.toEntity(
+                user,
+                refreshTokenHash,
+                now.plus(jwt.getRefreshExpirationDays(), ChronoUnit.DAYS)
+        );
+
+        UserSession saved = userSessionRepository.save(userSession);
+
+        return new IssuedSession(saved, refreshToken);
     }
 
     /**
@@ -69,7 +82,16 @@ public class UserSessionServiceImpl implements UserSessionService {
      */
     @Override
     public void revoke(String refreshToken, SessionRevocationReason reason) {
-        UserSession userSession = getUserSession(refreshToken);
+        if (refreshToken == null) {
+            throw ArtelierException.badRequest("Refresh token cannot be null");
+        }
+
+        String refreshTokenHash = refreshTokenHasher.hash(refreshToken);
+
+        UserSession userSession = userSessionRepository.findByRefreshTokenHash(refreshTokenHash)
+                .orElseThrow(() -> ArtelierException.unauthorized(
+                        "No session found for the provided refresh token"
+                ));
 
         userSession.revoke(reason);
         userSessionRepository.save(userSession);
@@ -100,55 +122,6 @@ public class UserSessionServiceImpl implements UserSessionService {
     // Private methods
     // --------------------------------------------------
 
-    /**
-     * Retrieves a user session using the secure hash of its refresh token.
-     *
-     * @param refreshToken raw refresh token presented by the client
-     * @return the persistent session associated with the provided refresh token
-     * @throws ArtelierException if the token is null or no matching session exists
-     */
-    private UserSession getUserSession(String refreshToken) {
-        if (refreshToken == null) {
-            throw ArtelierException.badRequest("Refresh token cannot be null");
-        }
-
-        String refreshTokenHash = refreshTokenHasher.hash(refreshToken);
-
-        return userSessionRepository.findByRefreshTokenHash(refreshTokenHash)
-                .orElseThrow(() -> ArtelierException.unauthorized(
-                        "No session found for the provided refresh token"
-                ));
-    }
-
-    /**
-     * Creates a new user session with a generated UUID and an associated refresh token.
-     *
-     * <p>Only the cryptographic hash of the refresh token is persisted in the database.</p>
-     *
-     * @param user the user who owns the new session
-     * @return an {@link IssuedSession} containing the persisted entity and the raw token
-     */
-    private IssuedSession createUserSession(User user) {
-        UUID sessionId = UUID.randomUUID();
-
-        String refreshToken = OpaqueRefreshTokenGenerator.generate();
-
-        String refreshTokenHash = refreshTokenHasher.hash(refreshToken);
-        Instant now = Instant.now();
-
-        UserSession userSession = UserSession.builder()
-                .id(sessionId)
-                .user(user)
-                .refreshTokenHash(refreshTokenHash)
-                .createdAt(now)
-                .lastUsedAt(now)
-                .expiresAt(now.plus(jwt.getRefreshExpirationDays(), ChronoUnit.DAYS))
-                .build();
-
-        userSessionRepository.save(userSession);
-
-        return new IssuedSession(userSession, refreshToken);
-    }
 
     /**
      * Rotates the refresh token associated with an existing user session.
@@ -180,9 +153,7 @@ public class UserSessionServiceImpl implements UserSessionService {
 
         User user = userSession.getUser();
 
-        if (user.isActive() ||
-                user.getStatus() == UserStatus.PENDING_VERIFICATION ||
-                user.getStatus() == UserStatus.SUSPENDED) {
+        if (!user.isActive() || user.isPendingVerification() || user.isSuspended()) {
             throw ArtelierException.unauthorized("User is not active");
         }
 

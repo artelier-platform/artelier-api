@@ -36,10 +36,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/**
- * HTTP contract of the public catalog ({@link ProductController}), with the REAL security chain.
- * Both endpoints are public and read-only.
- */
 @WebMvcTest(ProductController.class)
 @WithSecurity
 @DisplayName("ProductController")
@@ -326,7 +322,7 @@ class ProductControllerTest {
         }
 
         @Test
-        @DisplayName("an AtelierException keeps its own status and message")
+        @DisplayName("an ArtelierException keeps its own status and message")
         void artelierExceptionIsTranslated() throws Exception {
             when(productService.getAllProducts(any(), any(Pageable.class)))
                     .thenThrow(new ArtelierException("Catalog unavailable", HttpStatus.SERVICE_UNAVAILABLE));
@@ -338,18 +334,17 @@ class ProductControllerTest {
         }
     }
 
-
     @Nested
-    @DisplayName("GET /products/{slug}")
-    class GetBySlug {
+    @DisplayName("GET /products/{slug}/p/{id}")
+    class GetById {
 
         @Test
         @DisplayName("200 – anonymous visitor gets the product in the standard envelope")
         void mapsAllFields() throws Exception {
             UUID id = UUID.randomUUID();
-            when(productService.getBySlug(SLUG)).thenReturn(product(id, "Handmade Ceramic Mug", SLUG));
+            when(productService.getById(id)).thenReturn(product(id, "Handmade Ceramic Mug", SLUG));
 
-            mockMvc.perform(get("/products/{slug}", SLUG))
+            mockMvc.perform(get("/products/{slug}/p/{id}", SLUG, id))
                     .andExpect(status().isOk())
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                     .andExpect(jsonPath("$.success").value(true))
@@ -372,22 +367,24 @@ class ProductControllerTest {
         }
 
         @Test
-        @DisplayName("the slug is passed to the service verbatim, exactly once")
-        void delegatesSlugVerbatim() throws Exception {
-            when(productService.getBySlug("Mug_2-Edition")).thenReturn(mug());
+        @DisplayName("the slug segment is ignored: only the id reaches the service, exactly once")
+        void slugIsIgnored() throws Exception {
+            UUID id = UUID.randomUUID();
+            when(productService.getById(id)).thenReturn(mug());
 
-            mockMvc.perform(get("/products/{slug}", "Mug_2-Edition")).andExpect(status().isOk());
+            mockMvc.perform(get("/products/{slug}/p/{id}", "any-old-slug", id)).andExpect(status().isOk());
 
-            verify(productService, times(1)).getBySlug("Mug_2-Edition");
+            verify(productService, times(1)).getById(id);
             verifyNoMoreInteractions(productService);
         }
 
         @Test
-        @DisplayName("404 – unknown slug: error envelope without data")
-        void unknownSlug() throws Exception {
-            when(productService.getBySlug("does-not-exist")).thenThrow(ProductNotFoundException.bySlug("does-not-exist"));
+        @DisplayName("404 – unknown id: error envelope without data")
+        void unknownId() throws Exception {
+            UUID id = UUID.randomUUID();
+            when(productService.getById(id)).thenThrow(ProductNotFoundException.byId(id));
 
-            mockMvc.perform(get("/products/{slug}", "does-not-exist"))
+            mockMvc.perform(get("/products/{slug}/p/{id}", SLUG, id))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.success").value(false))
                     .andExpect(jsonPath("$.message").value(containsString("Product not found")))
@@ -395,19 +392,29 @@ class ProductControllerTest {
         }
 
         @Test
+        @DisplayName("400 – malformed id never reaches the service")
+        void malformedId() throws Exception {
+            mockMvc.perform(get("/products/{slug}/p/{id}", SLUG, "not-a-uuid"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.message").value("Invalid value for parameter 'id'"));
+
+            verifyNoInteractions(productService);
+        }
+
+        @Test
         @DisplayName("500 – unexpected failure: generic message")
         void unexpectedFailure() throws Exception {
-            when(productService.getBySlug(SLUG)).thenThrow(new IllegalStateException("db down"));
+            UUID id = UUID.randomUUID();
+            when(productService.getById(id)).thenThrow(new IllegalStateException("db down"));
 
-            mockMvc.perform(get("/products/{slug}", SLUG))
+            mockMvc.perform(get("/products/{slug}/p/{id}", SLUG, id))
                     .andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.success").value(false))
                     .andExpect(jsonPath("$.message").value("Something went wrong"))
                     .andExpect(jsonPath("$.data").doesNotExist());
         }
     }
-
-    // ================================================================== access rules
 
     @Nested
     @DisplayName("access rules")
@@ -428,12 +435,13 @@ class ProductControllerTest {
         @ValueSource(strings = {"BUYER", "ADMIN"})
         @DisplayName("200 – authenticated users can read a product")
         void authenticatedCanRead(String role) throws Exception {
-            when(productService.getBySlug(SLUG)).thenReturn(mug());
+            UUID id = UUID.randomUUID();
+            when(productService.getById(id)).thenReturn(mug());
 
-            mockMvc.perform(get("/products/{slug}", SLUG).with(user("someone").roles(role)))
+            mockMvc.perform(get("/products/{slug}/p/{id}", SLUG, id).with(user("someone").roles(role)))
                     .andExpect(status().isOk());
 
-            verify(productService).getBySlug(SLUG);
+            verify(productService).getById(id);
         }
     }
 }

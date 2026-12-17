@@ -95,8 +95,7 @@ public class AccountVerificationServiceImpl
                         .stream()
                         .anyMatch(UserEmail::isVerified);
 
-        if (hasVerifiedEmail
-                && user.getStatus() == UserStatus.PENDING_VERIFICATION) {
+        if (hasVerifiedEmail && user.isPendingVerification()) {
 
             user.setStatus(UserStatus.ACTIVE);
 

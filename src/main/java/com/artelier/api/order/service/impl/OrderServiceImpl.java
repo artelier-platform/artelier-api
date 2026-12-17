@@ -9,6 +9,7 @@ import com.artelier.api.order.entity.Order;
 import com.artelier.api.order.entity.OrderItem;
 import com.artelier.api.order.enums.OrderStatus;
 import com.artelier.api.order.exception.OrderNotFoundException;
+import com.artelier.api.order.mapper.OrderItemMapper;
 import com.artelier.api.order.mapper.OrderMapper;
 import com.artelier.api.order.repository.OrderRepository;
 import com.artelier.api.order.service.OrderService;
@@ -49,9 +50,11 @@ import java.util.UUID;
  */
 @Service
 @AllArgsConstructor
+@Transactional
 public class OrderServiceImpl implements OrderService {
 
     private final OrderRepository orderRepository;
+    private final OrderItemMapper orderItemMapper;
     private final OrderMapper orderMapper;
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
@@ -66,25 +69,25 @@ public class OrderServiceImpl implements OrderService {
      * finite inventory.</p>
      */
     @Override
-    @Transactional
     public OrderResponse createOrder(OrderRequest request, UUID userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> ArtelierException.notFound("User not found"));
 
-        if (user.isActive()) {
+        if (!user.isActive()) {
             throw ArtelierException.forbidden("Only active accounts can place orders");
         }
 
         String customerEmail = user.getPrimaryEmail()
                 .orElseThrow(() -> ArtelierException.badRequest("User has no primary email"));
 
-        Order order = Order.builder()
-                .user(user)
-                .status(OrderStatus.PENDING_PAYMENT)
-                .customerEmail(customerEmail)
-                .shippingAddress(request.shippingAddress())
-                .notes(request.notes())
-                .build();
+        Order order = orderMapper.toEntity(
+                request,
+                user,
+                OrderStatus.PENDING_PAYMENT,
+                customerEmail,
+                BigDecimal.ZERO,
+                BigDecimal.ZERO
+        );
 
         List<OrderItem> items = new ArrayList<>(request.items().size());
         BigDecimal subtotal = BigDecimal.ZERO;
@@ -101,13 +104,12 @@ public class OrderServiceImpl implements OrderService {
             validateStock(product, itemRequest.quantity());
             decrementStock(product, itemRequest.quantity());
 
-            OrderItem item = OrderItem.builder()
-                    .order(order)
-                    .product(product)
-                    .quantity(itemRequest.quantity())
-                    .unitPrice(product.getPrice())
-                    .customNotes(itemRequest.customNotes())
-                    .build();
+            OrderItem item = orderItemMapper.toEntity(
+                    itemRequest,
+                    order,
+                    product,
+                    product.getPrice()
+            );
 
             items.add(item);
             subtotal = subtotal.add(product.getPrice()
@@ -169,7 +171,6 @@ public class OrderServiceImpl implements OrderService {
      * </ul>
      */
     @Override
-    @Transactional
     public OrderResponse updateOrderStatus(UUID orderId, OrderStatus newStatus, User requester) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> OrderNotFoundException.byId(orderId));
@@ -194,7 +195,6 @@ public class OrderServiceImpl implements OrderService {
      * modified.</p>
      */
     @Override
-    @Transactional
     public void updateOrderStatusInternal(UUID orderId, OrderStatus newStatus) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> OrderNotFoundException.byId(orderId));

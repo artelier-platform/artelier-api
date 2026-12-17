@@ -15,6 +15,7 @@ import com.artelier.api.catalog.dto.response.UploadedAssetResponse;
 import com.artelier.api.integration.cloudinary.dto.response.CloudinaryUploadResponse;
 import com.artelier.api.integration.cloudinary.service.CloudinaryService;
 import com.artelier.api.shared.exception.ArtelierException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -44,6 +45,41 @@ class BannerServiceTest {
     @InjectMocks
     private BannerServiceImpl service;
 
+    /**
+     * Los mappers son mocks: sin estos stubs devuelven null y updateEntity no hace nada.
+     * Se replica el comportamiento real de los mappers MapStruct.
+     */
+    @BeforeEach
+    void stubMappers() {
+        lenient().when(bannerMapper.toEntity(any(BannerRequest.class))).thenAnswer(inv -> {
+            BannerRequest r = inv.getArgument(0);
+            return Banner.builder()
+                    .isActive(r.isActive() == null || r.isActive())
+                    .build();
+        });
+
+        lenient().when(itemBannerMapper.toEntity(any(ItemBannerRequest.class)))
+                .thenAnswer(inv -> ItemBanner.create(inv.getArgument(0)));
+
+        // ItemBannerMapper.updateEntity ignora id, banner, active y sortOrder
+        lenient().doAnswer(inv -> {
+            ItemBannerUpdateRequest r = inv.getArgument(0);
+            ItemBanner i = inv.getArgument(1);
+            i.setTitle(r.title());
+            i.setShowTitle(r.showTitle());
+            i.setBackgroundImageUrl(r.backgroundImageUrl());
+            i.setBackgroundImageCloudinaryId(r.backgroundImageCloudinaryId());
+            i.setModel3dUrl(r.model3dUrl());
+            i.setModel3dPublicId(r.model3dPublicId());
+            i.setDescription(r.description());
+            i.setShowDescription(r.showDescription());
+            i.setButtonLabel(r.buttonLabel());
+            i.setButtonUrl(r.buttonUrl());
+            i.setShowButton(r.showButton());
+            return null;
+        }).when(itemBannerMapper).updateEntity(any(ItemBannerUpdateRequest.class), any(ItemBanner.class));
+    }
+
     private ItemBanner buildItem(int order, String title) {
         return buildItem(
                 order, title,
@@ -63,16 +99,13 @@ class BannerServiceTest {
                 .build();
     }
 
-    /** Builds a banner and links every item to it through the aggregate helper. */
     private Banner buildBanner(ItemBanner... items) {
         Banner banner = Banner.builder()
                 .id(UUID.randomUUID())
                 .build();
-
         for (ItemBanner item : items) {
             banner.addItem(item);
         }
-
         return banner;
     }
 
@@ -137,10 +170,6 @@ class BannerServiceTest {
         return new MockMultipartFile("file", "banner.png", "image/png", png);
     }
 
-    /**
-     * Wraps an assertion that is expected to throw, so the lambda body contains exactly one
-     * invocation that may throw a runtime exception (SonarQube rule java:S5778).
-     */
     private static void assertThrowsArtelier(org.junit.jupiter.api.function.Executable executable) {
         assertThrows(ArtelierException.class, executable);
     }
@@ -152,7 +181,6 @@ class BannerServiceTest {
         ItemBannerResponse inactive = itemResponse(false, 2);
         UUID id = UUID.randomUUID();
         Instant createdAt = Instant.now();
-
         when(bannerRepository.findByIsActiveTrueOrderByCreatedAtAsc()).thenReturn(List.of(banner));
         when(bannerMapper.toResponse(banner))
                 .thenReturn(new BannerResponse(id, true, createdAt, List.of(active, inactive)));
@@ -168,7 +196,6 @@ class BannerServiceTest {
     @Test
     void shouldExcludeBannersWithoutActiveItems() {
         Banner banner = buildBanner();
-
         when(bannerRepository.findByIsActiveTrueOrderByCreatedAtAsc()).thenReturn(List.of(banner));
         when(bannerMapper.toResponse(banner))
                 .thenReturn(new BannerResponse(
@@ -196,12 +223,10 @@ class BannerServiceTest {
         Banner active = buildBanner(buildItem(1, "A"));
         Banner inactive = buildBanner(buildItem(1, "B"));
         inactive.setActive(false);
-
         BannerResponse activeResponse = new BannerResponse(
                 active.getId(), true, Instant.now(), List.of(itemResponse(true, 1)));
         BannerResponse inactiveResponse = new BannerResponse(
                 inactive.getId(), false, Instant.now(), List.of(itemResponse(false, 1)));
-
         when(bannerRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(active, inactive));
         when(bannerMapper.toResponse(active)).thenReturn(activeResponse);
         when(bannerMapper.toResponse(inactive)).thenReturn(inactiveResponse);
@@ -222,7 +247,6 @@ class BannerServiceTest {
     void shouldUploadImageToTheBannersFolder() {
         MockMultipartFile file = pngFile();
         CloudinaryUploadResponse uploaded = mock(CloudinaryUploadResponse.class);
-
         when(uploaded.getSecureUrl()).thenReturn("https://res.cloudinary.com/artelier/image/upload/banners/x.png");
         when(uploaded.getPublicId()).thenReturn("artelier/banners/x");
         when(cloudinaryService.upload(file, "artelier/banners")).thenReturn(uploaded);
@@ -267,7 +291,6 @@ class BannerServiceTest {
     void shouldUpdateBannerStatus() {
         Banner banner = buildBanner();
         assertTrue(banner.isActive());
-
         stubBanner(banner);
 
         service.updateBannerStatus(banner.getId(), false);
@@ -278,8 +301,8 @@ class BannerServiceTest {
     @Test
     void shouldThrowIfBannerNotFoundOnUpdateStatus() {
         when(bannerRepository.findById(any())).thenReturn(Optional.empty());
-
         UUID id = UUID.randomUUID();
+
         assertThrowsArtelier(() -> service.updateBannerStatus(id, true));
     }
 
@@ -287,7 +310,6 @@ class BannerServiceTest {
     void shouldUpdateItemStatus() {
         ItemBanner item = buildItem(1, "A");
         Banner banner = buildBanner(item);
-
         stubBanner(banner);
 
         service.updateItemStatus(banner.getId(), item.getId(), false);
@@ -299,10 +321,9 @@ class BannerServiceTest {
     void shouldThrowIfItemNotFoundOnUpdateItemStatus() {
         ItemBanner item = buildItem(1, "A");
         Banner banner = buildBanner(item);
-
         stubBanner(banner);
-
         UUID missingItemId = UUID.randomUUID();
+
         assertThrowsArtelier(() -> service.updateItemStatus(banner.getId(), missingItemId, false));
 
         assertTrue(item.isActive());
@@ -311,16 +332,15 @@ class BannerServiceTest {
     @Test
     void shouldThrowIfBannerNotFoundOnUpdateItemStatus() {
         when(bannerRepository.findById(any())).thenReturn(Optional.empty());
-
         UUID bannerId = UUID.randomUUID();
         UUID itemId = UUID.randomUUID();
+
         assertThrowsArtelier(() -> service.updateItemStatus(bannerId, itemId, true));
     }
 
     @Test
     void shouldDeleteBanner() {
         Banner banner = buildBanner();
-
         stubBannerForUpdate(banner);
 
         service.deleteBanner(banner.getId());
@@ -334,7 +354,6 @@ class BannerServiceTest {
                 buildItem(1, "A", "artelier/banners/a", null),
                 buildItem(2, "B", "artelier/banners/b", "artelier/banners/b-model")
         );
-
         stubBannerForUpdate(banner);
 
         service.deleteBanner(banner.getId());
@@ -351,7 +370,6 @@ class BannerServiceTest {
         Banner banner = buildBanner(
                 buildItem(1, "A", "artelier/products/shoe", "other-folder/model")
         );
-
         stubBannerForUpdate(banner);
 
         service.deleteBanner(banner.getId());
@@ -363,7 +381,6 @@ class BannerServiceTest {
     @Test
     void shouldDeleteCloudinaryAssetsOnlyAfterCommit() {
         Banner banner = buildBanner(buildItem(1, "A", "artelier/banners/a", null));
-
         stubBannerForUpdate(banner);
 
         TransactionSynchronizationManager.initSynchronization();
@@ -384,7 +401,6 @@ class BannerServiceTest {
     @Test
     void shouldKeepCloudinaryAssetsWhenTheTransactionDoesNotCommit() {
         Banner banner = buildBanner(buildItem(1, "A", "artelier/banners/a", null));
-
         stubBannerForUpdate(banner);
 
         TransactionSynchronizationManager.initSynchronization();
@@ -400,8 +416,8 @@ class BannerServiceTest {
     @Test
     void shouldThrowIfBannerNotFoundOnDelete() {
         when(bannerRepository.findByIdForUpdate(any())).thenReturn(Optional.empty());
-
         UUID id = UUID.randomUUID();
+
         assertThrowsArtelier(() -> service.deleteBanner(id));
 
         verify(bannerRepository, never()).delete(any());
@@ -415,17 +431,14 @@ class BannerServiceTest {
                 List.of(itemRequest(5, "B"), itemRequest(2, "A"))
         );
         BannerResponse response = new BannerResponse(UUID.randomUUID(), true, Instant.now(), List.of());
-
         when(bannerRepository.save(any(Banner.class))).thenAnswer(inv -> inv.getArgument(0));
         when(bannerMapper.toResponse(any(Banner.class))).thenReturn(response);
 
         BannerResponse result = service.createBanner(request);
 
         assertSame(response, result);
-
         ArgumentCaptor<Banner> captor = ArgumentCaptor.forClass(Banner.class);
         verify(bannerRepository).save(captor.capture());
-
         Banner saved = captor.getValue();
         assertEquals(List.of("A", "B"), titles(saved));
         assertEquals(List.of(1, 2), orders(saved));
@@ -435,7 +448,6 @@ class BannerServiceTest {
     @Test
     void shouldCreateActiveBannerWhenIsActiveIsNull() {
         BannerRequest request = new BannerRequest(null, List.of(itemRequest(1, "A")));
-
         when(bannerRepository.save(any(Banner.class))).thenAnswer(inv -> inv.getArgument(0));
         when(bannerMapper.toResponse(any(Banner.class)))
                 .thenReturn(new BannerResponse(UUID.randomUUID(), true, Instant.now(), List.of()));
@@ -450,7 +462,6 @@ class BannerServiceTest {
     @Test
     void shouldCreateInactiveBannerWhenIsActiveIsFalse() {
         BannerRequest request = new BannerRequest(false, List.of(itemRequest(1, "A")));
-
         when(bannerRepository.save(any(Banner.class))).thenAnswer(inv -> inv.getArgument(0));
         when(bannerMapper.toResponse(any(Banner.class)))
                 .thenReturn(new BannerResponse(UUID.randomUUID(), false, Instant.now(), List.of()));
@@ -466,7 +477,6 @@ class BannerServiceTest {
     void shouldAddItemAtTheEnd() {
         Banner banner = buildBanner(buildItem(1, "A"), buildItem(2, "B"));
         ItemBannerResponse response = itemResponse(true, 3);
-
         stubBannerForUpdate(banner);
         when(itemBannerMapper.toResponse(any(ItemBanner.class))).thenReturn(response);
 
@@ -474,13 +484,11 @@ class BannerServiceTest {
 
         assertSame(response, result);
         assertEquals(3, banner.getItems().size());
-
         ArgumentCaptor<ItemBanner> captor = ArgumentCaptor.forClass(ItemBanner.class);
         verify(itemBannerMapper).toResponse(captor.capture());
         assertEquals(3, captor.getValue().getSortOrder());
         assertEquals("C", captor.getValue().getTitle());
         assertSame(banner, captor.getValue().getBanner());
-
         verify(bannerRepository).flush();
         verify(bannerRepository, never()).save(any());
     }
@@ -488,7 +496,6 @@ class BannerServiceTest {
     @Test
     void shouldAddFirstItemWithOrderOne() {
         Banner banner = buildBanner();
-
         stubBannerForUpdate(banner);
         when(itemBannerMapper.toResponse(any(ItemBanner.class))).thenReturn(itemResponse(true, 1));
 
@@ -500,9 +507,9 @@ class BannerServiceTest {
     @Test
     void shouldThrowIfBannerNotFoundOnAddItem() {
         when(bannerRepository.findByIdForUpdate(any())).thenReturn(Optional.empty());
-
         UUID bannerId = UUID.randomUUID();
         ItemBannerRequest request = itemRequest(1, "A");
+
         assertThrowsArtelier(() -> service.addItem(bannerId, request));
 
         verify(bannerRepository, never()).flush();
@@ -512,7 +519,6 @@ class BannerServiceTest {
     void shouldInsertItemAtTheBeginningAndShiftTheRest() {
         Banner banner = buildBanner(buildItem(1, "A"), buildItem(2, "B"));
         ItemBannerResponse response = itemResponse(true, 1);
-
         stubBannerForUpdate(banner);
         when(itemBannerMapper.toResponse(any(ItemBanner.class))).thenReturn(response);
 
@@ -528,7 +534,6 @@ class BannerServiceTest {
     @Test
     void shouldInsertItemInTheMiddle() {
         Banner banner = buildBanner(buildItem(1, "A"), buildItem(2, "B"), buildItem(3, "C"));
-
         stubBannerForUpdate(banner);
         when(itemBannerMapper.toResponse(any(ItemBanner.class))).thenReturn(itemResponse(true, 2));
 
@@ -541,7 +546,6 @@ class BannerServiceTest {
     @Test
     void shouldInsertItemAtTheEndWhenOrderIsSizePlusOne() {
         Banner banner = buildBanner(buildItem(1, "A"), buildItem(2, "B"));
-
         stubBannerForUpdate(banner);
         when(itemBannerMapper.toResponse(any(ItemBanner.class))).thenReturn(itemResponse(true, 3));
 
@@ -554,11 +558,10 @@ class BannerServiceTest {
     @Test
     void shouldThrowIfInsertOrderIsLessThanOne() {
         Banner banner = buildBanner(buildItem(1, "A"));
-
         stubBannerForUpdate(banner);
-
         UUID bannerId = banner.getId();
         ItemBannerRequest request = itemRequest(1, "NEW");
+
         assertThrowsArtelier(() -> service.addItem(bannerId, request, 0));
 
         verify(bannerRepository, never()).flush();
@@ -567,11 +570,10 @@ class BannerServiceTest {
     @Test
     void shouldThrowIfInsertOrderIsGreaterThanSizePlusOne() {
         Banner banner = buildBanner(buildItem(1, "A"));
-
         stubBannerForUpdate(banner);
-
         UUID bannerId = banner.getId();
         ItemBannerRequest request = itemRequest(1, "NEW");
+
         assertThrowsArtelier(() -> service.addItem(bannerId, request, 3));
 
         assertEquals(1, banner.getItems().size());
@@ -581,9 +583,9 @@ class BannerServiceTest {
     @Test
     void shouldThrowIfBannerNotFoundOnInsertItem() {
         when(bannerRepository.findByIdForUpdate(any())).thenReturn(Optional.empty());
-
         UUID bannerId = UUID.randomUUID();
         ItemBannerRequest request = itemRequest(1, "A");
+
         assertThrowsArtelier(() -> service.addItem(bannerId, request, 1));
 
         verify(bannerRepository, never()).flush();
@@ -595,7 +597,6 @@ class BannerServiceTest {
         ItemBanner b = buildItem(2, "B");
         ItemBanner c = buildItem(3, "C");
         Banner banner = buildBanner(a, b, c);
-
         stubBannerForUpdate(banner);
 
         service.deleteItem(banner.getId(), b.getId());
@@ -610,7 +611,6 @@ class BannerServiceTest {
         ItemBanner a = buildItem(1, "A");
         ItemBanner b = buildItem(2, "B");
         Banner banner = buildBanner(a, b);
-
         stubBannerForUpdate(banner);
 
         service.deleteItem(banner.getId(), a.getId());
@@ -623,7 +623,6 @@ class BannerServiceTest {
     void shouldDeleteTheOnlyItem() {
         ItemBanner only = buildItem(1, "A");
         Banner banner = buildBanner(only);
-
         stubBannerForUpdate(banner);
 
         service.deleteItem(banner.getId(), only.getId());
@@ -636,7 +635,6 @@ class BannerServiceTest {
         ItemBanner a = buildItem(1, "A", "artelier/banners/a", "artelier/banners/a-model");
         ItemBanner b = buildItem(2, "B", "artelier/banners/b", null);
         Banner banner = buildBanner(a, b);
-
         stubBannerForUpdate(banner);
 
         service.deleteItem(banner.getId(), a.getId());
@@ -649,11 +647,10 @@ class BannerServiceTest {
     @Test
     void shouldThrowIfItemNotFoundOnDeleteItem() {
         Banner banner = buildBanner(buildItem(1, "A"), buildItem(2, "B"));
-
         stubBannerForUpdate(banner);
-
         UUID bannerId = banner.getId();
         UUID missingItemId = UUID.randomUUID();
+
         assertThrowsArtelier(() -> service.deleteItem(bannerId, missingItemId));
 
         assertEquals(2, banner.getItems().size());
@@ -663,9 +660,9 @@ class BannerServiceTest {
     @Test
     void shouldThrowIfBannerNotFoundOnDeleteItem() {
         when(bannerRepository.findByIdForUpdate(any())).thenReturn(Optional.empty());
-
         UUID bannerId = UUID.randomUUID();
         UUID itemId = UUID.randomUUID();
+
         assertThrowsArtelier(() -> service.deleteItem(bannerId, itemId));
 
         verifyNoInteractions(cloudinaryService);
@@ -675,7 +672,6 @@ class BannerServiceTest {
     void shouldMoveItemForward() {
         ItemBanner a = buildItem(1, "A");
         Banner banner = buildBanner(a, buildItem(2, "B"), buildItem(3, "C"));
-
         stubBannerForUpdate(banner);
 
         service.moveItem(banner.getId(), a.getId(), 3);
@@ -688,7 +684,6 @@ class BannerServiceTest {
     void shouldMoveItemBackward() {
         ItemBanner c = buildItem(3, "C");
         Banner banner = buildBanner(buildItem(1, "A"), buildItem(2, "B"), c);
-
         stubBannerForUpdate(banner);
 
         service.moveItem(banner.getId(), c.getId(), 1);
@@ -701,7 +696,6 @@ class BannerServiceTest {
     void shouldMoveItemToTheMiddle() {
         ItemBanner a = buildItem(1, "A");
         Banner banner = buildBanner(a, buildItem(2, "B"), buildItem(3, "C"), buildItem(4, "D"));
-
         stubBannerForUpdate(banner);
 
         service.moveItem(banner.getId(), a.getId(), 3);
@@ -714,7 +708,6 @@ class BannerServiceTest {
     void shouldDoNothingWhenItemIsAlreadyAtTheRequestedPosition() {
         ItemBanner b = buildItem(2, "B");
         Banner banner = buildBanner(buildItem(1, "A"), b);
-
         stubBannerForUpdate(banner);
 
         service.moveItem(banner.getId(), b.getId(), 2);
@@ -727,11 +720,10 @@ class BannerServiceTest {
     void shouldThrowIfMoveNewOrderIsOutOfRange() {
         ItemBanner a = buildItem(1, "A");
         Banner banner = buildBanner(a, buildItem(2, "B"));
-
         stubBannerForUpdate(banner);
-
         UUID bannerId = banner.getId();
         UUID itemId = a.getId();
+
         assertThrowsArtelier(() -> service.moveItem(bannerId, itemId, 0));
         assertThrowsArtelier(() -> service.moveItem(bannerId, itemId, 3));
 
@@ -741,11 +733,10 @@ class BannerServiceTest {
     @Test
     void shouldThrowIfItemNotFoundOnMove() {
         Banner banner = buildBanner(buildItem(1, "A"), buildItem(2, "B"));
-
         stubBannerForUpdate(banner);
-
         UUID bannerId = banner.getId();
         UUID missingItemId = UUID.randomUUID();
+
         assertThrowsArtelier(() -> service.moveItem(bannerId, missingItemId, 1));
 
         assertEquals(List.of("A", "B"), titles(banner));
@@ -754,9 +745,9 @@ class BannerServiceTest {
     @Test
     void shouldThrowIfBannerNotFoundOnMove() {
         when(bannerRepository.findByIdForUpdate(any())).thenReturn(Optional.empty());
-
         UUID bannerId = UUID.randomUUID();
         UUID itemId = UUID.randomUUID();
+
         assertThrowsArtelier(() -> service.moveItem(bannerId, itemId, 1));
     }
 
@@ -766,14 +757,12 @@ class BannerServiceTest {
         ItemBanner second = buildItem(2, "B");
         Banner banner = buildBanner(first, second);
         ItemBannerResponse response = itemResponse(true, 2);
-
         stubBanner(banner);
         when(itemBannerMapper.toResponse(second)).thenReturn(response);
 
         ItemBannerResponse result = service.updateItem(banner.getId(), second.getId(), updateRequest());
 
         assertSame(response, result);
-
         assertEquals("New title", second.getTitle());
         assertTrue(second.isShowTitle());
         assertEquals("https://res.cloudinary.com/artelier/image/upload/new.jpg", second.getBackgroundImageUrl());
@@ -785,7 +774,6 @@ class BannerServiceTest {
         assertEquals("Shop now", second.getButtonLabel());
         assertEquals("https://artelier.com/shop", second.getButtonUrl());
         assertTrue(second.isShowButton());
-
         assertEquals(2, second.getSortOrder());
         assertEquals("A", first.getTitle());
     }
@@ -794,7 +782,6 @@ class BannerServiceTest {
     void shouldDeleteTheReplacedImageFromCloudinary() {
         ItemBanner item = buildItem(1, "A", "artelier/banners/old", null);
         Banner banner = buildBanner(item);
-
         stubBanner(banner);
         when(itemBannerMapper.toResponse(item)).thenReturn(itemResponse(true, 1));
 
@@ -808,7 +795,6 @@ class BannerServiceTest {
     void shouldDeleteTheReplacedModelFromCloudinaryAsRaw() {
         ItemBanner item = buildItem(1, "A", "artelier/banners/img", "artelier/banners/old-model");
         Banner banner = buildBanner(item);
-
         stubBanner(banner);
         when(itemBannerMapper.toResponse(item)).thenReturn(itemResponse(true, 1));
 
@@ -823,7 +809,6 @@ class BannerServiceTest {
     void shouldDeleteTheOldAssetWhenItIsRemovedFromTheItem() {
         ItemBanner item = buildItem(1, "A", "artelier/banners/img", "artelier/banners/model");
         Banner banner = buildBanner(item);
-
         stubBanner(banner);
         when(itemBannerMapper.toResponse(item)).thenReturn(itemResponse(true, 1));
 
@@ -837,7 +822,6 @@ class BannerServiceTest {
     void shouldNotTouchCloudinaryWhenAssetsDoNotChange() {
         ItemBanner item = buildItem(1, "A", "artelier/banners/img", "artelier/banners/model");
         Banner banner = buildBanner(item);
-
         stubBanner(banner);
         when(itemBannerMapper.toResponse(item)).thenReturn(itemResponse(true, 1));
 
@@ -851,12 +835,11 @@ class BannerServiceTest {
     void shouldThrowIfItemNotFoundOnUpdateItem() {
         ItemBanner item = buildItem(1, "A");
         Banner banner = buildBanner(item);
-
         stubBanner(banner);
-
         UUID bannerId = banner.getId();
         UUID missingItemId = UUID.randomUUID();
         ItemBannerUpdateRequest request = updateRequest();
+
         assertThrowsArtelier(() -> service.updateItem(bannerId, missingItemId, request));
 
         assertEquals("A", item.getTitle());
@@ -866,10 +849,10 @@ class BannerServiceTest {
     @Test
     void shouldThrowIfBannerNotFoundOnUpdateItem() {
         when(bannerRepository.findById(any())).thenReturn(Optional.empty());
-
         UUID bannerId = UUID.randomUUID();
         UUID itemId = UUID.randomUUID();
         ItemBannerUpdateRequest request = updateRequest();
+
         assertThrowsArtelier(() -> service.updateItem(bannerId, itemId, request));
 
         verifyNoInteractions(cloudinaryService);

@@ -1,4 +1,6 @@
-package com.artelier.api.shared.util;
+package com.artelier.api.shared.security;
+
+import com.artelier.api.shared.util.Hasher;
 
 import java.security.SecureRandom;
 import java.util.Base64;

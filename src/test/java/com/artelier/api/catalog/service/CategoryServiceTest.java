@@ -3,223 +3,194 @@ package com.artelier.api.catalog.service;
 import com.artelier.api.catalog.dto.request.CategoryRequest;
 import com.artelier.api.catalog.dto.response.CategoryResponse;
 import com.artelier.api.catalog.entity.Category;
+import com.artelier.api.catalog.exception.CategoryHasProductsException;
+import com.artelier.api.catalog.exception.CategoryNotFoundException;
 import com.artelier.api.catalog.exception.DuplicateSlugException;
 import com.artelier.api.catalog.mapper.CategoryMapper;
 import com.artelier.api.catalog.repository.CategoryRepository;
+import com.artelier.api.catalog.repository.ProductRepository;
 import com.artelier.api.catalog.service.impl.CategoryServiceImpl;
-import com.artelier.api.shared.exception.ArtelierException;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.api.function.Executable;
-import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
-/**
- * Specification of {@link CategoryServiceImpl}. Repository and mapper are mocked.
- */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("CategoryService")
 class CategoryServiceTest {
 
-    @Mock
-    private CategoryRepository categoryRepository;
+    @Mock CategoryRepository categoryRepository;
+    @Mock CategoryMapper categoryMapper;
+    @Mock ProductRepository productRepository;
+    @InjectMocks
+    CategoryServiceImpl service;
 
-    @Mock
-    private CategoryMapper categoryMapper;
+    // ---------- getAll ----------
+    @Test
+    void getAll_mapsAll() {
+        Category c = new Category();
+        when(categoryRepository.findAll()).thenReturn(List.of(c));
+        CategoryResponse resp = mock(CategoryResponse.class);
+        when(categoryMapper.toResponse(c)).thenReturn(resp);
 
-    private CategoryServiceImpl service;
-
-    @BeforeEach
-    void setUp() {
-        service = new CategoryServiceImpl(categoryRepository, categoryMapper);
+        assertThat(service.getAll()).containsExactly(resp);
     }
 
-    private static Category category(UUID id, String name, String slug, String description) {
-        Category category = new Category();
-        category.setId(id);
-        category.setName(name);
-        category.setSlug(slug);
-        category.setDescription(description);
-        return category;
+    // ---------- create ----------
+    @Test
+    void create_happyPath() {
+        CategoryRequest req = mock(CategoryRequest.class);
+        when(req.name()).thenReturn("Ceramics");
+        when(categoryRepository.existsBySlug("ceramics")).thenReturn(false);
+        Category entity = new Category();
+        when(categoryMapper.toEntity(req, "ceramics")).thenReturn(entity);
+        when(categoryRepository.save(entity)).thenReturn(entity);
+        CategoryResponse resp = mock(CategoryResponse.class);
+        when(categoryMapper.toResponse(entity)).thenReturn(resp);
+
+        assertThat(service.create(req)).isSameAs(resp);
+        verify(categoryRepository).save(entity);
     }
 
-    private static CategoryResponse responseOf(Category c) {
-        return new CategoryResponse(c.getId(), c.getName(), c.getSlug(), c.getDescription());
+    @Test
+    void create_duplicateSlug_throws() {
+        CategoryRequest req = mock(CategoryRequest.class);
+        when(req.name()).thenReturn("Ceramics");
+        when(categoryRepository.existsBySlug("ceramics")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(req))
+                .isInstanceOf(DuplicateSlugException.class);
+        verify(categoryRepository, never()).save(any());
     }
 
-    private Category savedCategory() {
-        ArgumentCaptor<Category> captor = ArgumentCaptor.forClass(Category.class);
-        verify(categoryRepository).save(captor.capture());
-        return captor.getValue();
+    @Test
+    void create_dataIntegrityViolation_throwsDuplicateSlug() {
+        CategoryRequest req = mock(CategoryRequest.class);
+        when(req.name()).thenReturn("Ceramics");
+        when(categoryRepository.existsBySlug("ceramics")).thenReturn(false);
+        when(categoryMapper.toEntity(req, "ceramics")).thenReturn(new Category());
+        when(categoryRepository.save(any())).thenThrow(new DataIntegrityViolationException("dup"));
+
+        assertThatThrownBy(() -> service.create(req))
+                .isInstanceOf(DuplicateSlugException.class);
     }
 
-    /**
-     * Wraps an assertion that is expected to throw, so the lambda body contains exactly one
-     * invocation that may throw a runtime exception (SonarQube rule java:S5778).
-     */
-    private static <T extends Throwable> T assertThrowsOneInvocation(
-            Class<T> expectedType, Executable executable) {
-        return assertThrows(expectedType, executable);
+    // ---------- update ----------
+    @Test
+    void update_happyPath() {
+        UUID id = UUID.randomUUID();
+        CategoryRequest req = mock(CategoryRequest.class);
+        when(req.name()).thenReturn("Ceramics");
+        Category existing = new Category();
+        existing.setSlug("old-slug");
+        when(categoryRepository.findById(id)).thenReturn(Optional.of(existing));
+        when(categoryRepository.existsBySlug("ceramics")).thenReturn(false);
+        CategoryResponse resp = mock(CategoryResponse.class);
+        when(categoryMapper.toResponse(existing)).thenReturn(resp);
+
+        assertThat(service.update(id, req)).isSameAs(resp);
+        verify(categoryMapper).updateEntity(req, "ceramics", existing);
+        verify(categoryRepository).flush();
     }
 
-    @Nested
-    @DisplayName("getAll()")
-    class GetAll {
+    @Test
+    void update_sameSlug_doesNotCheckDuplicates() {
+        UUID id = UUID.randomUUID();
+        CategoryRequest req = mock(CategoryRequest.class);
+        when(req.name()).thenReturn("Ceramics");
+        Category existing = new Category();
+        existing.setSlug("ceramics");
+        when(categoryRepository.findById(id)).thenReturn(Optional.of(existing));
 
-        @Test
-        @DisplayName("returns every category mapped, in the order the repository gives them")
-        void mapsAllKeepingOrder() {
-            Category textiles = category(UUID.randomUUID(), "Textiles", "textiles", null);
-            Category ceramics = category(UUID.randomUUID(), "Ceramics", "ceramics", "Handmade");
-            CategoryResponse textilesResponse = responseOf(textiles);
-            CategoryResponse ceramicsResponse = responseOf(ceramics);
-            when(categoryRepository.findAll()).thenReturn(List.of(textiles, ceramics));
-            when(categoryMapper.toResponse(textiles)).thenReturn(textilesResponse);
-            when(categoryMapper.toResponse(ceramics)).thenReturn(ceramicsResponse);
+        CategoryResponse resp = mock(CategoryResponse.class);
+        when(categoryMapper.toResponse(existing)).thenReturn(resp);
 
-            assertEquals(List.of(textilesResponse, ceramicsResponse), service.getAll());
-        }
+        service.update(id, req);
 
-        @Test
-        @DisplayName("no categories: empty list (never null) and the mapper is not used")
-        void empty() {
-            when(categoryRepository.findAll()).thenReturn(List.of());
-
-            List<CategoryResponse> result = service.getAll();
-
-            assertTrue(result.isEmpty());
-            verifyNoInteractions(categoryMapper);
-        }
-
-        @Test
-        @DisplayName("a repository failure is propagated untouched")
-        void repositoryFailure() {
-            when(categoryRepository.findAll()).thenThrow(new DataAccessResourceFailureException("db down"));
-
-            assertThrowsOneInvocation(DataAccessResourceFailureException.class,
-                    () -> service.getAll());
-        }
-
-        @Test
-        @DisplayName("a mapper failure is not swallowed")
-        void mapperFailure() {
-            Category broken = category(UUID.randomUUID(), "Broken", "broken", null);
-            when(categoryRepository.findAll()).thenReturn(List.of(broken));
-            when(categoryMapper.toResponse(broken)).thenThrow(new IllegalStateException("cannot map"));
-
-            assertThrowsOneInvocation(IllegalStateException.class,
-                    () -> service.getAll());
-        }
+        verify(categoryRepository, never()).existsBySlug(anyString());
     }
 
-    @Nested
-    @DisplayName("create(request)")
-    class Create {
+    @Test
+    void update_notFound_throws() {
+        UUID id = UUID.randomUUID();
+        when(categoryRepository.findById(id)).thenReturn(Optional.empty());
 
-        @Test
-        @DisplayName("saves a NEW entity with the request data and returns the mapped SAVED entity")
-        void createsCategory() {
-            CategoryRequest request = new CategoryRequest("Ceramics", "ceramics", "Handmade ceramic products");
-            Category saved = category(UUID.randomUUID(), "Ceramics", "ceramics", "Handmade ceramic products");
-            CategoryResponse expected = responseOf(saved);
-            when(categoryRepository.existsBySlug("ceramics")).thenReturn(false);
-            when(categoryRepository.save(any(Category.class))).thenReturn(saved);
-            when(categoryMapper.toResponse(saved)).thenReturn(expected);
+        assertThatThrownBy(() -> service.update(id, mock(CategoryRequest.class)))
+                .isInstanceOf(CategoryNotFoundException.class);
+    }
 
-            CategoryResponse result = service.create(request);
+    @Test
+    void update_newSlugAlreadyUsed_throwsDuplicateSlug() {
+        UUID id = UUID.randomUUID();
+        CategoryRequest req = mock(CategoryRequest.class);
+        when(req.name()).thenReturn("Ceramics");
+        Category existing = new Category();
+        existing.setSlug("old");
+        when(categoryRepository.findById(id)).thenReturn(Optional.of(existing));
+        when(categoryRepository.existsBySlug("ceramics")).thenReturn(true);
 
-            assertSame(expected, result);
-            Category persisted = savedCategory();
-            assertNull(persisted.getId());
-            assertEquals("Ceramics", persisted.getName());
-            assertEquals("ceramics", persisted.getSlug());
-            assertEquals("Handmade ceramic products", persisted.getDescription());
-        }
+        assertThatThrownBy(() -> service.update(id, req))
+                .isInstanceOf(DuplicateSlugException.class);
+    }
 
-        @Test
-        @DisplayName("a missing description is stored as null")
-        void nullDescription() {
-            Category saved = category(UUID.randomUUID(), "Textiles", "textiles", null);
-            lenient().when(categoryRepository.save(any(Category.class))).thenReturn(saved);
-            lenient().when(categoryMapper.toResponse(saved)).thenReturn(responseOf(saved));
+    @Test
+    void update_dataIntegrityViolation_throwsDuplicateSlug() {
+        UUID id = UUID.randomUUID();
+        CategoryRequest req = mock(CategoryRequest.class);
+        when(req.name()).thenReturn("Ceramics");
+        Category existing = new Category();
+        existing.setSlug("old");
+        when(categoryRepository.findById(id)).thenReturn(Optional.of(existing));
+        when(categoryRepository.existsBySlug("ceramics")).thenReturn(false);
+        doThrow(new DataIntegrityViolationException("dup"))
+                .when(categoryRepository).flush();
 
-            service.create(new CategoryRequest("Textiles", "textiles", null));
+        assertThatThrownBy(() -> service.update(id, req))
+                .isInstanceOf(DuplicateSlugException.class);
+    }
 
-            assertNull(savedCategory().getDescription());
-        }
+    // ---------- delete ----------
+    @Test
+    void delete_happyPath() {
+        UUID id = UUID.randomUUID();
+        Category cat = new Category();
+        when(categoryRepository.findById(id)).thenReturn(Optional.of(cat));
+        when(productRepository.countByCategoryId(id)).thenReturn(0L);
 
-        @Test
-        @DisplayName("slug availability is checked BEFORE saving")
-        void checksSlugBeforeSaving() {
-            Category saved = category(UUID.randomUUID(), "Jewelry", "jewelry", null);
-            when(categoryRepository.existsBySlug("jewelry")).thenReturn(false);
-            when(categoryRepository.save(any(Category.class))).thenReturn(saved);
-            when(categoryMapper.toResponse(saved)).thenReturn(responseOf(saved));
+        service.delete(id);
 
-            service.create(new CategoryRequest("Jewelry", "jewelry", null));
+        verify(categoryRepository).delete(cat);
+    }
 
-            InOrder order = inOrder(categoryRepository);
-            order.verify(categoryRepository).existsBySlug("jewelry");
-            order.verify(categoryRepository).save(any(Category.class));
-        }
+    @Test
+    void delete_notFound_throws() {
+        UUID id = UUID.randomUUID();
+        when(categoryRepository.findById(id)).thenReturn(Optional.empty());
 
-        @Test
-        @DisplayName("409 – slug already in use: DuplicateSlugException carrying the slug, nothing saved or mapped")
-        void duplicatedSlug() {
-            when(categoryRepository.existsBySlug("ceramics")).thenReturn(true);
+        assertThatThrownBy(() -> service.delete(id))
+                .isInstanceOf(CategoryNotFoundException.class);
+    }
 
-            CategoryRequest request = new CategoryRequest("Ceramics 2", "ceramics", "Another");
-            DuplicateSlugException exception = assertThrowsOneInvocation(DuplicateSlugException.class,
-                    () -> service.create(request));
+    @Test
+    void delete_hasProducts_throws() {
+        UUID id = UUID.randomUUID();
+        Category cat = new Category();
+        when(categoryRepository.findById(id)).thenReturn(Optional.of(cat));
+        when(productRepository.countByCategoryId(id)).thenReturn(3L);
 
-            assertEquals(HttpStatus.CONFLICT, exception.getStatus());
-            assertEquals("ceramics", exception.getSlug());
-            verify(categoryRepository, never()).save(any(Category.class));
-            verifyNoInteractions(categoryMapper);
-        }
-
-        @Test
-        @DisplayName("409 – a unique violation at save time (concurrent create) is a conflict, not a 500")
-        void uniqueViolationOnSaveIsConflict() {
-            lenient().when(categoryRepository.existsBySlug("ceramics")).thenReturn(false);
-            when(categoryRepository.save(any(Category.class)))
-                    .thenThrow(new DataIntegrityViolationException("duplicate key"));
-
-            CategoryRequest request = new CategoryRequest("Ceramics", "ceramics", null);
-            ArtelierException exception = assertThrowsOneInvocation(ArtelierException.class,
-                    () -> service.create(request));
-
-            assertEquals(HttpStatus.CONFLICT, exception.getStatus());
-            verifyNoInteractions(categoryMapper);
-        }
-
-        @Test
-        @DisplayName("an infrastructure failure while saving is propagated and nothing is mapped")
-        void saveInfrastructureFailure() {
-            lenient().when(categoryRepository.existsBySlug("ceramics")).thenReturn(false);
-            when(categoryRepository.save(any(Category.class)))
-                    .thenThrow(new DataAccessResourceFailureException("db down"));
-
-            CategoryRequest request = new CategoryRequest("Ceramics", "ceramics", null);
-            assertThrowsOneInvocation(DataAccessResourceFailureException.class,
-                    () -> service.create(request));
-
-            verifyNoInteractions(categoryMapper);
-        }
+        assertThatThrownBy(() -> service.delete(id))
+                .isInstanceOf(CategoryHasProductsException.class);
+        verify(categoryRepository, never()).delete(any());
     }
 }

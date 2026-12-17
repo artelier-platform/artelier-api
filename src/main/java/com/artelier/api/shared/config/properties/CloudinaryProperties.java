@@ -24,7 +24,7 @@ import org.springframework.validation.annotation.Validated;
 @Getter
 @Setter
 @Validated
-@ConfigurationProperties(prefix = "Cloudinary")
+@ConfigurationProperties(prefix = "cloudinary")
 public class CloudinaryProperties {
 
     @NotBlank

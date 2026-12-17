@@ -2,6 +2,7 @@ package com.artelier.api.auth.service;
 
 import com.artelier.api.auth.entity.UserSession;
 import com.artelier.api.auth.enums.SessionRevocationReason;
+import com.artelier.api.auth.mapper.UserSessionMapper;
 import com.artelier.api.auth.repository.UserSessionRepository;
 import com.artelier.api.auth.service.impl.UserSessionServiceImpl;
 import com.artelier.api.auth.util.RefreshTokenHasher;
@@ -46,6 +47,7 @@ class UserSessionServiceValidationTest {
 
     @Mock private UserSessionRepository sessionRepository;
     @Mock private RefreshTokenHasher hasher;
+    @Mock private UserSessionMapper userSessionMapper;
 
     private UserSessionServiceImpl service;
     private User user;
@@ -54,10 +56,36 @@ class UserSessionServiceValidationTest {
     void setUp() {
         JwtProperties jwt = new JwtProperties();
         jwt.setRefreshExpirationDays(REFRESH_DAYS);
-        service = new UserSessionServiceImpl(sessionRepository, hasher, jwt);
+        service = new UserSessionServiceImpl(sessionRepository, hasher, jwt, userSessionMapper);
 
         lenient().when(hasher.hash(anyString()))
                 .thenAnswer(inv -> "hash:" + inv.getArgument(0));
+
+        // Simula lo que hace MapStruct + @PrePersist al crear una sesión.
+        lenient().when(userSessionMapper.toEntity(any(User.class), anyString(), any(Instant.class)))
+                .thenAnswer(invocation -> {
+                    User u = invocation.getArgument(0);
+                    String hash = invocation.getArgument(1);
+                    Instant expiresAt = invocation.getArgument(2);
+                    Instant now = Instant.now();
+                    return UserSession.builder()
+                            .id(UUID.randomUUID())
+                            .user(u)
+                            .refreshTokenHash(hash)
+                            .createdAt(now)
+                            .lastUsedAt(now)
+                            .expiresAt(expiresAt)
+                            .build();
+                });
+
+        lenient().when(sessionRepository.save(any(UserSession.class)))
+                .thenAnswer(inv -> {
+                    UserSession s = inv.getArgument(0);
+                    if (s.getId() == null) {
+                        s.setId(UUID.randomUUID());
+                    }
+                    return s;
+                });
 
         user = User.builder()
                 .id(UUID.randomUUID())
@@ -124,12 +152,19 @@ class UserSessionServiceValidationTest {
             Instant after = Instant.now();
             UserSession session = issued.session();
 
+            assertThat(session).isNotNull();
+            assertThat(session.getId()).isNotNull();
+
             assertThat(session.getExpiresAt())
                     .isBetween(before.plus(REFRESH_DAYS, ChronoUnit.DAYS),
                             after.plus(REFRESH_DAYS, ChronoUnit.DAYS));
-            assertThat(session.getCreatedAt()).isBetween(before, after);
-            assertThat(session.getLastUsedAt()).isEqualTo(session.getCreatedAt());
-            assertThat(session.getId()).isNotNull();
+
+            assertThat(session.getCreatedAt())
+                    .isBetween(before, after);
+
+            assertThat(session.getLastUsedAt())
+                    .isNotNull()
+                    .isEqualTo(session.getCreatedAt());
         }
     }
 

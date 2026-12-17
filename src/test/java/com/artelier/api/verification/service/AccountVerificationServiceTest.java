@@ -51,7 +51,7 @@ class AccountVerificationServiceTest {
 
     private UserEmail email(boolean verified) {
         return UserEmail.builder().id(UUID.randomUUID()).email(UUID.randomUUID() + "@example.com")
-                .user(user).isPrimary(verified).isVerified(verified)
+                .user(user).primary(verified).verified(verified)
                 .verifiedAt(verified ? Instant.now() : null).build();
     }
 

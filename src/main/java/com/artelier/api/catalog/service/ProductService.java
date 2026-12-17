@@ -2,6 +2,7 @@ package com.artelier.api.catalog.service;
 
 import com.artelier.api.catalog.dto.request.ProductRequest;
 import com.artelier.api.catalog.dto.response.ProductResponse;
+import com.artelier.api.shared.exception.ArtelierException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.web.multipart.MultipartFile;
@@ -29,14 +30,14 @@ public interface ProductService {
     Page<ProductResponse> getAllProducts(UUID categoryId, Pageable pageable);
 
     /**
-     * Returns a product by its URL-friendly slug.
+     * Returns a product by id.
      *
-     * @param slug the slug to look up; must not be {@code null}
+     * @param id the id to look up; must not be {@code null}
      * @return the matching product
-     * @throws com.artelier.api.shared.exception.ArtelierException with
-     *         {@code 404 Not Found} if no product matches the slug
+     * @throws ArtelierException with
+     *         {@code 404 Not Found} if no product matches the id
      */
-    ProductResponse getBySlug(String slug);
+    ProductResponse getById(UUID id);
 
     /**
      * Creates a product and uploads the provided images to Cloudinary.

@@ -45,19 +45,6 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/**
- * Contract tests for UserEmailService.
- * Rules these tests defend (taken from the service/entity contracts and V1):
- *  - max 3 emails per account; global uniqueness, verified or not
- *  - new emails are pending and non-primary; only a verified email can be primary
- *  - at most ONE primary at any instant (partial unique index uk_user_emails_primary)
- *  - the primary and the last email cannot be removed
- *  - a foreign email id behaves exactly like a non-existent one (404, no side effects)
- *  - verification mail is dispatched asynchronously through the producer, never inline
- * Stubs are lenient and the "database" is faked consistently (see givenEmails), so the
- * tests do not care WHICH repository method the implementation uses to look things up
- * or in which order it checks the rules. They only care about the outcome.
- */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 @DisplayName("UserEmailService")
@@ -90,7 +77,25 @@ class UserEmailServiceTest {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(userEmailMapper.toResponse(any(UserEmail.class)))
                 .thenAnswer(inv -> responseOf(inv.getArgument(0)));
-        // saveAndFlush behaves like a real insert: returns the entity with an id.
+
+        // El mapper es un mock: se replica el comportamiento real de MapStruct
+        when(userEmailMapper.toEntity(any(User.class), anyString(), anyBoolean(), anyBoolean(), any(Instant.class)))
+                .thenAnswer(inv -> UserEmail.builder()
+                        .user(inv.getArgument(0))
+                        .email(inv.getArgument(1))
+                        .primary(inv.getArgument(2))
+                        .verified(inv.getArgument(3))
+                        .createdAt(inv.getArgument(4))
+                        .build());
+        doAnswer(inv -> {
+            UserEmail e = inv.getArgument(2);
+            e.setVerified(inv.getArgument(0));
+            e.setVerifiedAt(inv.getArgument(1));
+            return null;
+        }).when(userEmailMapper).updateVerification(anyBoolean(), any(Instant.class), any(UserEmail.class));
+        // updatePrimary es un método default de la interfaz: ejecutar el real
+        doCallRealMethod().when(userEmailMapper).updatePrimary(anyBoolean(), any(UserEmail.class));
+
         when(emailRepository.saveAndFlush(any(UserEmail.class))).thenAnswer(inv -> {
             UserEmail e = inv.getArgument(0);
             if (e.getId() == null) {
@@ -98,10 +103,9 @@ class UserEmailServiceTest {
             }
             return e;
         });
-        // The token is derived from the record id it was issued for.
         when(tokens.issue(any(UUID.class), anyString()))
                 .thenAnswer(inv -> "token-for-" + inv.getArgument(0));
-        givenEmails(); // empty account by default
+        givenEmails();
     }
 
     @AfterEach
@@ -109,17 +113,13 @@ class UserEmailServiceTest {
         Locale.setDefault(originalLocale);
     }
 
-    // =========================================================
-    // Fixtures
-    // =========================================================
-
     private static UserEmail emailOf(User owner, String address, boolean primary, boolean verified) {
         return UserEmail.builder()
                 .id(UUID.randomUUID())
                 .email(address)
                 .user(owner)
-                .isPrimary(primary)
-                .isVerified(verified)
+                .primary(primary)
+                .verified(verified)
                 .verifiedAt(verified ? Instant.now().minusSeconds(3600) : null)
                 .build();
     }
@@ -133,7 +133,6 @@ class UserEmailServiceTest {
                 e.isVerified(), e.getVerifiedAt(), null);
     }
 
-    /** Fakes the emails the account currently owns, consistently across every lookup. */
     private void givenEmails(UserEmail... owned) {
         List<UserEmail> all = List.of(owned);
         when(emailRepository.findByUserId(userId)).thenReturn(all);
@@ -145,10 +144,6 @@ class UserEmailServiceTest {
         }
     }
 
-    /**
-     * An email that exists in the system but belongs to ANOTHER account:
-     * visible by id/address, invisible to the ownership-scoped lookup.
-     */
     private void givenForeignEmail(UserEmail foreign) {
         registerLookups(foreign);
     }
@@ -174,17 +169,12 @@ class UserEmailServiceTest {
         return ex;
     }
 
-    /** No write of any kind reached the persistence layer or the mail pipeline. */
     private void assertNothingChanged() {
         verify(emailRepository, never()).saveAndFlush(any(UserEmail.class));
         verify(emailRepository, never()).save(any(UserEmail.class));
         verify(emailRepository, never()).delete(any(UserEmail.class));
         verifyNoInteractions(tokens, verificationProducer);
     }
-
-    // =========================================================
-    // addEmail
-    // =========================================================
 
     @Nested
     @DisplayName("addEmail")
@@ -212,7 +202,6 @@ class UserEmailServiceTest {
             assertThat(response.isVerified()).isFalse();
             assertThat(response.verifiedAt()).isNull();
 
-            // The token is bound to the PERSISTED record id, and the event goes out last.
             InOrder order = inOrder(emailRepository, tokens, verificationProducer);
             order.verify(emailRepository).saveAndFlush(saved);
             order.verify(tokens).issue(saved.getId(), "second@example.com");
@@ -372,10 +361,6 @@ class UserEmailServiceTest {
         }
     }
 
-    // =========================================================
-    // verifyEmail
-    // =========================================================
-
     @Nested
     @DisplayName("verifyEmail")
     class VerifyEmail {
@@ -467,12 +452,10 @@ class UserEmailServiceTest {
         void invalidToken(InvalidEmailVerificationTokenException.Reason reason) {
             UserEmail pending = email("first@example.com", false, false);
             givenEmails(pending);
-
             InvalidEmailVerificationTokenException exception = switch (reason) {
                 case INVALID_OR_EXPIRED -> InvalidEmailVerificationTokenException.invalidOrExpired(null);
                 case MALFORMED_SUBJECT -> InvalidEmailVerificationTokenException.malformedSubject(null);
             };
-
             when(tokens.parse("bad")).thenThrow(exception);
 
             InvalidEmailVerificationTokenException ex = thrown(
@@ -511,14 +494,9 @@ class UserEmailServiceTest {
 
             assertThat(pending.isVerified()).isTrue();
             assertThat(response.isVerified()).isTrue();
-            // Only an admin (UserService.activate) can lift a suspension.
             assertThat(user.getStatus()).isEqualTo(UserStatus.SUSPENDED);
         }
     }
-
-    // =========================================================
-    // findVerifiedOwner (used by login)
-    // =========================================================
 
     @Nested
     @DisplayName("findVerifiedOwner")
@@ -565,10 +543,6 @@ class UserEmailServiceTest {
         }
     }
 
-    // =========================================================
-    // setPrimary
-    // =========================================================
-
     @Nested
     @DisplayName("setPrimary")
     class SetPrimary {
@@ -579,8 +553,6 @@ class UserEmailServiceTest {
             UserEmail oldPrimary = email("old@example.com", true, true);
             UserEmail newPrimary = email("new@example.com", false, true);
             givenEmails(oldPrimary, newPrimary);
-            // uk_user_emails_primary is a partial unique index: record the primary flag
-            // each row has at the exact moment it is flushed.
             List<String> flushTrace = new ArrayList<>();
             when(emailRepository.saveAndFlush(any(UserEmail.class))).thenAnswer(inv -> {
                 UserEmail e = inv.getArgument(0);
@@ -708,10 +680,6 @@ class UserEmailServiceTest {
             assertNothingChanged();
         }
     }
-
-    // =========================================================
-    // removeEmail
-    // =========================================================
 
     @Nested
     @DisplayName("removeEmail")
@@ -850,10 +818,6 @@ class UserEmailServiceTest {
             assertNothingChanged();
         }
     }
-
-    // =========================================================
-    // resendVerificationEmail
-    // =========================================================
 
     @Nested
     @DisplayName("resendVerificationEmail")

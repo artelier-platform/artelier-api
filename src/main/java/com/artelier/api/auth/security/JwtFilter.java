@@ -2,7 +2,7 @@ package com.artelier.api.auth.security;
 
 import com.artelier.api.auth.enums.TokenReason;
 import com.artelier.api.auth.service.UserSessionService;
-import com.artelier.api.auth.util.SecurityRoutes;
+import com.artelier.api.shared.security.SecurityRoutes;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.enums.UserStatus;
 import com.artelier.api.user.repository.UserRepository;
@@ -25,7 +25,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.UUID;
 
-import static com.artelier.api.shared.util.SecurityPathMatcher.matchesAny;
+import static com.artelier.api.shared.security.SecurityPathMatcher.matchesAny;
 
 /**
  * Filter responsible for intercepting incoming HTTP requests to validate JSON Web Tokens (JWT),

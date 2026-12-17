@@ -5,7 +5,6 @@ import com.artelier.api.catalog.dto.request.ProductRequest;
 import com.artelier.api.catalog.dto.response.ProductResponse;
 import com.artelier.api.catalog.entity.Category;
 import com.artelier.api.catalog.entity.Product;
-import com.artelier.api.catalog.entity.ProductImage;
 import com.artelier.api.catalog.enums.StockType;
 import com.artelier.api.catalog.exception.CategoryNotFoundException;
 import com.artelier.api.catalog.exception.ProductNotFoundException;
@@ -13,10 +12,8 @@ import com.artelier.api.catalog.mapper.ProductMapper;
 import com.artelier.api.catalog.repository.CategoryRepository;
 import com.artelier.api.catalog.repository.ProductRepository;
 import com.artelier.api.catalog.service.impl.ProductServiceImpl;
-import com.artelier.api.integration.cloudinary.dto.response.CloudinaryUploadResponse;
-import com.artelier.api.integration.cloudinary.exception.CloudinaryUploadException;
-import com.artelier.api.integration.cloudinary.service.CloudinaryService;
 import com.artelier.api.shared.exception.ArtelierException;
+import com.artelier.api.shared.exception.NullArgumentException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -37,11 +34,9 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -51,48 +46,32 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * Specification of {@link ProductServiceImpl}.
- *
- * <p>These tests describe what the catalog MUST do according to the database schema (V3),
- * the Javadoc of the service contract and the public OpenAPI documentation. They are written
- * for TDD: where the implementation does not yet honor the contract, the test is red on purpose.</p>
- *
- * <p>Repositories, mapper and Cloudinary are mocked. Stubs are lenient on purpose: a test pins
- * the OUTCOME (what is saved, uploaded, deleted, thrown), not the order in which the
- * implementation happens to call its collaborators.</p>
- *
- * <p>Repository methods assumed by this spec (add them to {@code ProductRepository}):
- * {@code Page<Product> findByIsActiveTrue(Pageable)} and
- * {@code Page<Product> findByCategoryIdAndIsActiveTrue(UUID, Pageable)}.</p>
+ * Orchestration tests for ProductServiceImpl. Image rules (upload, primary, ordering, cleanup)
+ * belong to ProductImageService and the field mapping/slug generation to ProductMapper/SlugUtils,
+ * so here those collaborators are mocked and only the delegation is verified.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ProductService")
 class ProductServiceTest {
 
-    private static final String IMAGE = CloudinaryService.RESOURCE_IMAGE;
     private static final Sort DEFAULT_SORT = Sort.by(Sort.Direction.DESC, "createdAt");
     private static final String SOURCE = "com.artelier.api.catalog.service.ProductServiceTest#";
 
     @Mock
+    private ProductImageService productImageService;
+    @Mock
     private CategoryRepository categoryRepository;
-
     @Mock
     private ProductRepository productRepository;
-
     @Mock
     private ProductMapper productMapper;
-
-    @Mock
-    private CloudinaryService cloudinaryService;
 
     private ProductServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new ProductServiceImpl(categoryRepository, productRepository, productMapper, cloudinaryService);
+        service = new ProductServiceImpl(productImageService, categoryRepository, productRepository, productMapper);
     }
-
-    // ================================================================== fixtures
 
     private static Category category(UUID id) {
         Category category = new Category();
@@ -118,20 +97,6 @@ class ProductServiceTest {
                 .build();
     }
 
-    private static ProductImage image(Product owner, String cloudinaryId, boolean primary, int sortOrder) {
-        ProductImage image = new ProductImage();
-        image.setUrl("https://res.cloudinary.com/artelier/image/upload/" + cloudinaryId + ".png");
-        image.setCloudinaryId(cloudinaryId);
-        image.setIsPrimary(primary);
-        image.setSortOrder(sortOrder);
-        image.setProduct(owner);
-        return image;
-    }
-
-    private static ProductImageRequest meta(Boolean primary, Integer sortOrder) {
-        return new ProductImageRequest(primary, sortOrder);
-    }
-
     private static ProductRequest request(UUID categoryId, String name, List<ProductImageRequest> images) {
         return new ProductRequest(categoryId, name, "Description", "Story",
                 new BigDecimal("49.99"), StockType.AVAILABLE, 10, false, true, images);
@@ -147,56 +112,38 @@ class ProductServiceTest {
                 BigDecimal.TEN, StockType.AVAILABLE, 1, false, true, Instant.now(), List.of());
     }
 
-    private static byte[] pngBytes() {
-        return new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0, 0, 0, 0, 0};
-    }
-
-    /** A REAL image as far as ImageValidator is concerned. */
     private static MultipartFile file(String name) {
-        return new MockMultipartFile("images", name + ".png", "image/png", pngBytes());
+        return new MockMultipartFile("images", name + ".png", "image/png", new byte[]{1, 2, 3});
     }
 
-    private static String publicId(String name) {
-        return "artelier/products/" + name;
+    private static void expectBadRequest(Executable action) {
+        ArtelierException exception = assertThrows(ArtelierException.class, action);
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
     }
 
-    private static CloudinaryUploadResponse uploaded(String publicId) {
-        CloudinaryUploadResponse uploaded = new CloudinaryUploadResponse();
-        uploaded.setPublicId(publicId);
-        uploaded.setSecureUrl("https://res.cloudinary.com/artelier/image/upload/" + publicId + ".png");
-        return uploaded;
+    private Category stubCategory(UUID id) {
+        Category category = category(id);
+        lenient().when(categoryRepository.findById(id)).thenReturn(Optional.of(category));
+        return category;
     }
 
-    // ------------------------------------------------------------------ sources
-
-    @SuppressWarnings("unused")
-    static Stream<Arguments> invalidImages() {
-        return Stream.of(
-                new MockMultipartFile("images", "notes.txt", "text/plain", "hello".getBytes(StandardCharsets.UTF_8)),
-                new MockMultipartFile("images", "empty.png", "image/png", new byte[0]),
-                new MockMultipartFile("images", "fake.png", "image/png", new byte[]{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}),
-                new MockMultipartFile("images", "vector.svg", "image/svg+xml",
-                        "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes(StandardCharsets.UTF_8))
-        ).map(Arguments::arguments);
+    private ProductResponse stubSaveAndMap() {
+        lenient().when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        ProductResponse expected = response("saved");
+        lenient().when(productMapper.toResponse(any(Product.class))).thenReturn(expected);
+        return expected;
     }
 
-    @SuppressWarnings("unused")
-    static Stream<Arguments> slugCases() {
-        return Stream.of(
-                arguments("Handmade Ceramic Mug", "handmade-ceramic-mug"),
-                arguments("Vase 2000", "vase-2000"),
-                arguments("UPPER lower MiXeD", "upper-lower-mixed"),
-                arguments("Mug    Azul", "mug-azul"),
-                arguments("tabs\tand\nnewlines", "tabs-and-newlines"),
-                arguments("Taza (50% off)!", "taza-50-off"),
-                arguments("blue-mug", "blue-mug"),
-                arguments("Cerámica Artesanal", "ceramica-artesanal"),
-                arguments("Niño Feliz", "nino-feliz"),
-                arguments("Café Ñandú", "cafe-nandu"),
-                arguments("  Mug Azul  ", "mug-azul"),
-                arguments("Mug - Azul", "mug-azul"),
-                arguments("--Mug--", "mug")
-        );
+    private Product stubToEntity() {
+        Product entity = product("Mug", "mug", true);
+        lenient().when(productMapper.toEntity(any(ProductRequest.class), any(Category.class), anyString()))
+                .thenReturn(entity);
+        return entity;
+    }
+
+    private void assertNothingSavedOrDelegated() {
+        verify(productRepository, never()).save(any(Product.class));
+        verifyNoInteractions(productImageService, productMapper);
     }
 
     @SuppressWarnings("unused")
@@ -233,74 +180,6 @@ class ProductServiceTest {
                         PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "price")))
         );
     }
-
-    // ------------------------------------------------------------------ stubs & assertions
-
-    private Category stubCategory(UUID id) {
-        Category category = category(id);
-        lenient().when(categoryRepository.findById(id)).thenReturn(Optional.of(category));
-        return category;
-    }
-
-    private ProductResponse stubSaveAndMap() {
-        lenient().when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
-        ProductResponse expected = response("saved");
-        lenient().when(productMapper.toResponse(any(Product.class))).thenReturn(expected);
-        return expected;
-    }
-
-    /** Every upload succeeds; the public id is derived from the file name. */
-    private void stubUploads() {
-        lenient().when(cloudinaryService.upload(any(MultipartFile.class))).thenAnswer(inv -> {
-            MultipartFile f = inv.getArgument(0);
-            String original = f.getOriginalFilename();
-            String base = original == null ? "upload" : original.substring(0, original.lastIndexOf('.'));
-            return uploaded(publicId(base));
-        });
-    }
-
-    private void stubUploadFailure(MultipartFile file) {
-        lenient().doThrow(CloudinaryUploadException.of("cloudinary down", new RuntimeException("boom")))
-                .when(cloudinaryService).upload(file);
-    }
-
-    private Product savedProduct() {
-        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
-        verify(productRepository).save(captor.capture());
-        return captor.getValue();
-    }
-
-    private Product createAndCapture(String name) {
-        UUID categoryId = UUID.randomUUID();
-        stubCategory(categoryId);
-        stubSaveAndMap();
-        service.createProduct(request(categoryId, name, null), null);
-        return savedProduct();
-    }
-
-    private static List<Boolean> primaries(Product product) {
-        return product.getImages().stream().map(ProductImage::getIsPrimary).toList();
-    }
-
-    private static List<Integer> sortOrders(Product product) {
-        return product.getImages().stream().map(ProductImage::getSortOrder).toList();
-    }
-
-    /**
-     * Asserts that the action fails with a 400. Single-invocation wrapper so lambdas
-     * contain only the call under test (S5778).
-     */
-    private static void expectBadRequest(Executable action) {
-        ArtelierException exception = assertThrows(ArtelierException.class, action);
-        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
-    }
-
-    private void assertNothingSavedOrUploaded() {
-        verify(productRepository, never()).save(any(Product.class));
-        verifyNoInteractions(cloudinaryService, productMapper);
-    }
-
-    // ================================================================== getAllProducts
 
     @Nested
     @DisplayName("getAllProducts(categoryId, pageable)")
@@ -379,9 +258,7 @@ class ProductServiceTest {
         void emptyPage() {
             when(productRepository.findByIsActiveTrue(any(Pageable.class))).thenReturn(Page.empty(requested));
 
-            Page<ProductResponse> result = service.getAllProducts(null, requested);
-
-            assertTrue(result.isEmpty());
+            assertTrue(service.getAllProducts(null, requested).isEmpty());
             verifyNoInteractions(productMapper);
         }
 
@@ -403,422 +280,149 @@ class ProductServiceTest {
                     .thenReturn(new PageImpl<>(List.of(broken), requested, 6));
             when(productMapper.toResponse(broken)).thenThrow(new IllegalStateException("cannot map"));
 
-            assertThrows(IllegalStateException.class,
-                    () -> service.getAllProducts(null, requested));
+            assertThrows(IllegalStateException.class, () -> service.getAllProducts(null, requested));
         }
     }
 
-    // ================================================================== getBySlug
-
     @Nested
-    @DisplayName("getBySlug(slug)")
-    class GetBySlug {
+    @DisplayName("getById(id)")
+    class GetById {
 
         @Test
-        @DisplayName("returns the mapped product when the slug belongs to an active product")
+        @DisplayName("returns the mapped product when the id belongs to an active product")
         void found() {
             Product mug = product("Mug", "mug", true);
             ProductResponse expected = response("mug");
-            when(productRepository.findBySlug("mug")).thenReturn(Optional.of(mug));
+            when(productRepository.findById(mug.getId())).thenReturn(Optional.of(mug));
             when(productMapper.toResponse(mug)).thenReturn(expected);
 
-            assertSame(expected, service.getBySlug("mug"));
+            assertSame(expected, service.getById(mug.getId()));
         }
 
         @Test
         @DisplayName("404 – an INACTIVE product is not visible in the public catalog")
         void inactiveProductIsHidden() {
             Product hidden = product("Hidden", "hidden", false);
-            when(productRepository.findBySlug("hidden")).thenReturn(Optional.of(hidden));
+            when(productRepository.findById(hidden.getId())).thenReturn(Optional.of(hidden));
 
             ProductNotFoundException exception =
-                    assertThrows(ProductNotFoundException.class, () -> service.getBySlug("hidden"));
+                    assertThrows(ProductNotFoundException.class, () -> service.getById(hidden.getId()));
 
             assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
-            assertEquals("hidden", exception.getSlug());
             verifyNoInteractions(productMapper);
         }
 
         @Test
-        @DisplayName("404 – unknown slug: ProductNotFoundException carrying the slug, mapper never called")
-        void unknownSlug() {
-            when(productRepository.findBySlug("ghost")).thenReturn(Optional.empty());
+        @DisplayName("404 – unknown id: ProductNotFoundException carrying the id, mapper never called")
+        void unknownId() {
+            UUID id = UUID.randomUUID();
+            when(productRepository.findById(id)).thenReturn(Optional.empty());
 
             ProductNotFoundException exception =
-                    assertThrows(ProductNotFoundException.class, () -> service.getBySlug("ghost"));
+                    assertThrows(ProductNotFoundException.class, () -> service.getById(id));
 
             assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
-            assertEquals("ghost", exception.getSlug());
-            assertNull(exception.getProductId());
+            assertEquals(id, exception.getProductId());
             verifyNoInteractions(productMapper);
         }
 
-        @ParameterizedTest(name = "slug [{0}] -> 404 without querying the database")
-        @NullAndEmptySource
-        @ValueSource(strings = {" ", "   \t"})
-        @DisplayName("404 – null or blank slugs never reach the repository")
-        void blankSlug(String slug) {
-            ProductNotFoundException exception =
-                    assertThrows(ProductNotFoundException.class, () -> service.getBySlug(slug));
-
-            assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
+        @ParameterizedTest(name = "id = {0}")
+        @NullSource
+        @DisplayName("a null id is a caller error and never reaches the repository")
+        void nullId(UUID id) {
+            assertThrows(NullArgumentException.class, () -> service.getById(id));
             verifyNoInteractions(productRepository, productMapper);
         }
     }
-
-    // ================================================================== createProduct
 
     @Nested
     @DisplayName("createProduct(request, images)")
     class CreateProduct {
 
         @Test
-        @DisplayName("404 – unknown category: CategoryNotFoundException, nothing saved, mapped or uploaded")
+        @DisplayName("404 – unknown category: CategoryNotFoundException, nothing saved, mapped or attached")
         void categoryNotFound() {
             UUID categoryId = UUID.randomUUID();
-            List<MultipartFile> files = List.of(file("a"));
             ProductRequest request = request(categoryId, "Mug", null);
+            List<MultipartFile> files = List.of(file("a"));
 
             CategoryNotFoundException exception = assertThrows(CategoryNotFoundException.class,
                     () -> service.createProduct(request, files));
 
             assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
             assertEquals(categoryId, exception.getCategoryId());
-            assertNothingSavedOrUploaded();
+            assertNothingSavedOrDelegated();
         }
 
         @Test
-        @DisplayName("builds a NEW product from the request, saves it and maps the SAVED entity")
+        @DisplayName("maps the request into a NEW entity, attaches the images, saves and maps the SAVED entity")
         void createsProduct() {
             UUID categoryId = UUID.randomUUID();
             Category category = stubCategory(categoryId);
+            Product entity = stubToEntity();
             Product persisted = product("Handmade Mug", "handmade-mug", true);
             ProductResponse expected = response("handmade-mug");
-            when(productRepository.save(any(Product.class))).thenReturn(persisted);
+            when(productRepository.save(entity)).thenReturn(persisted);
             when(productMapper.toResponse(persisted)).thenReturn(expected);
+            List<ProductImageRequest> metadata = List.of(new ProductImageRequest(true, 0));
+            List<MultipartFile> files = List.of(file("a"));
+            ProductRequest request = request(categoryId, "Handmade Mug", metadata);
 
-            ProductResponse result = service.createProduct(
-                    new ProductRequest(categoryId, "Handmade Mug", "A mug", "Crafted by hand",
-                            new BigDecimal("49.99"), StockType.AVAILABLE, 7, true, false, null),
-                    null);
+            ProductResponse result = service.createProduct(request, files);
 
             assertSame(expected, result);
-            Product saved = savedProduct();
-            assertNull(saved.getId());
-            assertNull(saved.getDeletedAt());
-            assertEquals("Handmade Mug", saved.getName());
-            assertEquals("handmade-mug", saved.getSlug());
-            assertEquals("A mug", saved.getDescription());
-            assertEquals("Crafted by hand", saved.getStory());
-            assertEquals(new BigDecimal("49.99"), saved.getPrice());
-            assertEquals(StockType.AVAILABLE, saved.getStockType());
-            assertEquals(7, saved.getStockQuantity());
-            assertTrue(saved.getIsCustomOrder());
-            assertFalse(saved.getIsActive());
-            assertSame(category, saved.getCategory());
-            assertTrue(saved.getImages().isEmpty());
-            verifyNoInteractions(cloudinaryService);
+            verify(productMapper).toEntity(eq(request), eq(category), eq("handmade-mug"));
+            InOrder order = inOrder(productImageService, productRepository);
+            order.verify(productImageService).attachImages(entity, files, metadata);
+            order.verify(productRepository).save(entity);
         }
 
         @Test
-        @DisplayName("optional description and story stay null")
-        void optionalFieldsStayNull() {
+        @DisplayName("without files the image service is still asked (it decides what an empty list means)")
+        void delegatesEvenWithoutFiles() {
             UUID categoryId = UUID.randomUUID();
             stubCategory(categoryId);
+            Product entity = stubToEntity();
             stubSaveAndMap();
 
-            service.createProduct(
-                    new ProductRequest(categoryId, "Mug", null, null, new BigDecimal("1.00"),
-                            StockType.UNLIMITED, null, false, true, null),
-                    null);
+            service.createProduct(request(categoryId, "Mug", null), null);
 
-            Product saved = savedProduct();
-            assertNull(saved.getDescription());
-            assertNull(saved.getStory());
-            assertNull(saved.getStockQuantity());
-        }
-
-        @ParameterizedTest(name = "files = {0}")
-        @NullAndEmptySource
-        @DisplayName("without files nothing is uploaded and the product has no images (metadata is ignored)")
-        void withoutFiles(List<MultipartFile> files) {
-            UUID categoryId = UUID.randomUUID();
-            stubCategory(categoryId);
-            stubSaveAndMap();
-
-            service.createProduct(request(categoryId, "Mug", List.of(meta(true, 0), meta(false, 1))), files);
-
-            assertTrue(savedProduct().getImages().isEmpty());
-            verifyNoInteractions(cloudinaryService);
+            verify(productImageService).attachImages(entity, null, null);
         }
 
         @Test
-        @DisplayName("uploads every file in order and applies its metadata by index")
-        void appliesMetadataByIndex() {
+        @DisplayName("an image failure is propagated and nothing is saved")
+        void imageFailureStopsBeforeSaving() {
             UUID categoryId = UUID.randomUUID();
             stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
-            MultipartFile first = file("first");
-            MultipartFile second = file("second");
-
-            service.createProduct(request(categoryId, "Mug", List.of(meta(false, 7), meta(true, 3))),
-                    List.of(first, second));
-
-            Product saved = savedProduct();
-            assertEquals(2, saved.getImages().size());
-
-            ProductImage firstImage = saved.getImages().getFirst();
-            assertEquals(publicId("first"), firstImage.getCloudinaryId());
-            assertEquals("https://res.cloudinary.com/artelier/image/upload/" + publicId("first") + ".png",
-                    firstImage.getUrl());
-            assertFalse(firstImage.getIsPrimary());
-            assertEquals(7, firstImage.getSortOrder());
-            assertSame(saved, firstImage.getProduct());
-
-            ProductImage secondImage = saved.getImages().get(1);
-            assertEquals(publicId("second"), secondImage.getCloudinaryId());
-            assertTrue(secondImage.getIsPrimary());
-            assertEquals(3, secondImage.getSortOrder());
-            assertSame(saved, secondImage.getProduct());
-
-            InOrder order = inOrder(cloudinaryService);
-            order.verify(cloudinaryService).upload(first);
-            order.verify(cloudinaryService).upload(second);
-        }
-
-        @Test
-        @DisplayName("without metadata: the first image is the primary one and sortOrder is the index")
-        void defaultsWithoutMetadata() {
-            UUID categoryId = UUID.randomUUID();
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
-
-            service.createProduct(request(categoryId, "Mug", null), List.of(file("a"), file("b"), file("c")));
-
-            Product saved = savedProduct();
-            assertEquals(List.of(true, false, false), primaries(saved));
-            assertEquals(List.of(0, 1, 2), sortOrders(saved));
-        }
-
-        @Test
-        @DisplayName("an empty metadata list behaves like missing metadata")
-        void defaultsWithEmptyMetadata() {
-            UUID categoryId = UUID.randomUUID();
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
-
-            service.createProduct(request(categoryId, "Mug", List.of()), List.of(file("a"), file("b")));
-
-            Product saved = savedProduct();
-            assertEquals(List.of(true, false), primaries(saved));
-            assertEquals(List.of(0, 1), sortOrders(saved));
-        }
-
-        @Test
-        @DisplayName("metadata shorter than the files: uncovered files get sortOrder = index and are not primary")
-        void metadataShorterThanFiles() {
-            UUID categoryId = UUID.randomUUID();
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
-
-            service.createProduct(request(categoryId, "Mug", List.of(meta(true, 5))),
-                    List.of(file("a"), file("b"), file("c")));
-
-            Product saved = savedProduct();
-            assertEquals(List.of(true, false, false), primaries(saved));
-            assertEquals(List.of(5, 1, 2), sortOrders(saved));
-        }
-
-        @Test
-        @DisplayName("metadata longer than the files: the extra entries are ignored")
-        void metadataLongerThanFiles() {
-            UUID categoryId = UUID.randomUUID();
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
-
-            service.createProduct(request(categoryId, "Mug", List.of(meta(true, 0), meta(false, 1), meta(false, 2))),
-                    List.of(file("only")));
-
-            assertEquals(1, savedProduct().getImages().size());
-            verify(cloudinaryService, times(1)).upload(any(MultipartFile.class));
-        }
-
-        @Test
-        @DisplayName("images but NONE flagged primary: the first image is promoted (a product always has a cover)")
-        void promotesFirstImageWhenNoneIsPrimary() {
-            UUID categoryId = UUID.randomUUID();
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
-
-            service.createProduct(request(categoryId, "Mug", List.of(meta(false, 0), meta(false, 1))),
-                    List.of(file("a"), file("b")));
-
-            assertEquals(List.of(true, false), primaries(savedProduct()));
-        }
-
-        @Test
-        @DisplayName("a metadata entry with null isPrimary counts as not primary")
-        void nullIsPrimaryCountsAsFalse() {
-            UUID categoryId = UUID.randomUUID();
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
-
-            service.createProduct(request(categoryId, "Mug", List.of(meta(null, null), meta(true, 4))),
-                    List.of(file("a"), file("b")));
-
-            Product saved = savedProduct();
-            assertEquals(List.of(false, true), primaries(saved));
-            assertEquals(List.of(0, 4), sortOrders(saved));
-        }
-
-        @Test
-        @DisplayName("more than one primary image violates the single-primary rule of the DB: 400 before any upload")
-        void multiplePrimariesAreRejected() {
-            UUID categoryId = UUID.randomUUID();
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
-            List<MultipartFile> files = List.of(file("a"), file("b"));
-            ProductRequest request = request(categoryId, "Mug", List.of(meta(true, 0), meta(true, 1)));
+            Product entity = stubToEntity();
+            when(productImageService.attachImages(eq(entity), any(), any()))
+                    .thenThrow(ArtelierException.badRequest("Only one image can be the primary one"));
+            ProductRequest request = request(categoryId, "Mug", null);
+            List<MultipartFile> files = List.of(file("a"));
 
             expectBadRequest(() -> service.createProduct(request, files));
 
-            assertNothingSavedOrUploaded();
-        }
-
-        @ParameterizedTest(name = "invalid file #{index}")
-        @MethodSource(SOURCE + "invalidImages")
-        @DisplayName("an invalid image anywhere in the list: 400 and NOT A SINGLE file is uploaded (no orphan assets)")
-        void invalidImageRejectsEverythingBeforeUploading(MultipartFile invalid) {
-            UUID categoryId = UUID.randomUUID();
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
-            List<MultipartFile> files = List.of(file("good"), invalid);
-            ProductRequest request = request(categoryId, "Mug", null);
-
-            expectBadRequest(() -> service.createProduct(request, files));
-
-            assertNothingSavedOrUploaded();
-        }
-
-        @Test
-        @DisplayName("Cloudinary fails on the 2nd of 3 files: error propagated, 3rd not uploaded, 1st cleaned up, nothing saved")
-        void cloudinaryFailsMidway() {
-            UUID categoryId = UUID.randomUUID();
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
-            MultipartFile a = file("a");
-            MultipartFile b = file("b");
-            MultipartFile c = file("c");
-            stubUploadFailure(b);
-            List<MultipartFile> files = List.of(a, b, c);
-            ProductRequest request = request(categoryId, "Mug", null);
-
-            assertThrows(CloudinaryUploadException.class,
-                    () -> service.createProduct(request, files));
-
-            verify(cloudinaryService, never()).upload(c);
-            verify(cloudinaryService).delete(publicId("a"), IMAGE);
             verify(productRepository, never()).save(any(Product.class));
-            verifyNoInteractions(productMapper);
+            verify(productMapper, never()).toResponse(any(Product.class));
         }
 
         @Test
-        @DisplayName("saving fails after the uploads: every uploaded asset is deleted from Cloudinary and the error is propagated")
+        @DisplayName("saving fails after the images were attached: the uploaded assets are deleted and the error propagated")
         void saveFailureCleansUploadedAssets() {
             UUID categoryId = UUID.randomUUID();
             stubCategory(categoryId);
-            stubUploads();
-            lenient().when(productRepository.save(any(Product.class)))
-                    .thenThrow(new DataAccessResourceFailureException("db down"));
-            List<MultipartFile> files = List.of(file("a"), file("b"));
+            Product entity = stubToEntity();
+            when(productRepository.save(entity)).thenThrow(new DataAccessResourceFailureException("db down"));
             ProductRequest request = request(categoryId, "Mug", null);
 
             assertThrows(DataAccessResourceFailureException.class,
-                    () -> service.createProduct(request, files));
+                    () -> service.createProduct(request, List.of(file("a"))));
 
-            verify(cloudinaryService).delete(publicId("a"), IMAGE);
-            verify(cloudinaryService).delete(publicId("b"), IMAGE);
-            verifyNoInteractions(productMapper);
-        }
-
-        @Test
-        @DisplayName("a failure while saving without images is propagated and the mapper is never called")
-        void saveFailureWithoutImages() {
-            UUID categoryId = UUID.randomUUID();
-            stubCategory(categoryId);
-            lenient().when(productRepository.save(any(Product.class)))
-                    .thenThrow(new DataAccessResourceFailureException("db down"));
-            ProductRequest request = request(categoryId, "Mug", null);
-
-            assertThrows(DataAccessResourceFailureException.class,
-                    () -> service.createProduct(request, null));
-
-            verifyNoInteractions(productMapper);
+            verify(productImageService).deleteAssets(entity.getImages());
+            verify(productMapper, never()).toResponse(any(Product.class));
         }
     }
-
-    // ================================================================== slug generation
-
-    @Nested
-    @DisplayName("slug generation")
-    class SlugGeneration {
-
-        @ParameterizedTest(name = "\"{0}\" -> \"{1}\"")
-        @MethodSource(SOURCE + "slugCases")
-        @DisplayName("lowercase, accents transliterated, symbols removed, whitespace/hyphen runs collapsed, no edge hyphens")
-        void normalizesName(String name, String expectedSlug) {
-            assertEquals(expectedSlug, createAndCapture(name).getSlug());
-        }
-
-        @ParameterizedTest(name = "name [{0}] cannot produce a slug")
-        @ValueSource(strings = {"!!!", "@#$%", "   ", "---", "東京"})
-        @DisplayName("400 – a name that leaves an empty slug is rejected (slug is NOT NULL and UNIQUE)")
-        void nameWithoutSluggableCharactersIsRejected(String name) {
-            UUID categoryId = UUID.randomUUID();
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
-            List<MultipartFile> files = List.of(file("a"));
-            ProductRequest request = request(categoryId, name, null);
-
-            expectBadRequest(() -> service.createProduct(request, files));
-
-            assertNothingSavedOrUploaded();
-        }
-
-        @Test
-        @DisplayName("when the slug is taken it appends -1")
-        void singleCollision() {
-            lenient().when(productRepository.existsBySlug("mug")).thenReturn(true);
-
-            assertEquals("mug-1", createAndCapture("Mug").getSlug());
-        }
-
-        @Test
-        @DisplayName("when several suffixed slugs are taken it keeps counting until one is free")
-        void manyCollisions() {
-            Set<String> taken = Set.of("mug", "mug-1", "mug-2", "mug-3", "mug-4");
-            lenient().when(productRepository.existsBySlug(anyString()))
-                    .thenAnswer(inv -> {
-                        String slug = inv.getArgument(0);
-                        return taken.contains(slug);
-                    });
-
-            assertEquals("mug-5", createAndCapture("Mug").getSlug());
-        }
-    }
-
-    // ================================================================== stock rules (DB constraint chk_stock_quantity)
 
     @Nested
     @DisplayName("stock rules (mirror of chk_stock_quantity)")
@@ -834,62 +438,42 @@ class ProductServiceTest {
             lenient().when(productRepository.findById(productId)).thenReturn(Optional.of(existing));
             stubCategory(categoryId);
             stubSaveAndMap();
-            stubUploads();
+            stubToEntity();
         }
 
         @ParameterizedTest(name = "{0} with quantity {1}")
-        @CsvSource(value = {"AVAILABLE,NULL", "AVAILABLE,-1", "UNLIMITED,5", "UNLIMITED,0"}, nullValues = "NULL")
+        @CsvSource(value = {"AVAILABLE,NULL", "AVAILABLE,-1", "UNLIMITED,5", "UNLIMITED,0", "MADE_TO_ORDER,5"},
+                nullValues = "NULL")
         @DisplayName("400 on create – combinations the database would reject must never reach it")
         void invalidCombinationOnCreate(StockType type, Integer quantity) {
-            List<MultipartFile> files = List.of(file("a"));
             ProductRequest request = request(categoryId, "Mug", type, quantity);
 
-            expectBadRequest(() -> service.createProduct(request, files));
+            expectBadRequest(() -> service.createProduct(request, List.of(file("a"))));
 
-            assertNothingSavedOrUploaded();
+            assertNothingSavedOrDelegated();
         }
 
         @ParameterizedTest(name = "{0} with quantity {1}")
-        @CsvSource(value = {"AVAILABLE,NULL", "AVAILABLE,-1", "UNLIMITED,5", "UNLIMITED,0"}, nullValues = "NULL")
-        @DisplayName("400 on update – same rule, and the stored product is left untouched")
+        @CsvSource(value = {"AVAILABLE,NULL", "AVAILABLE,-1", "UNLIMITED,5", "UNLIMITED,0", "MADE_TO_ORDER,5"},
+                nullValues = "NULL")
+        @DisplayName("400 on update – same rule, and nothing is saved or touched")
         void invalidCombinationOnUpdate(StockType type, Integer quantity) {
-            List<MultipartFile> files = List.of(file("a"));
             ProductRequest request = request(categoryId, "New", type, quantity);
 
-            expectBadRequest(() -> service.updateProduct(productId, request, files));
+            expectBadRequest(() -> service.updateProduct(productId, request, List.of(file("a"))));
 
-            assertNothingSavedOrUploaded();
-            assertEquals("Old name", existing.getName());
-            assertEquals(StockType.AVAILABLE, existing.getStockType());
-            assertEquals(3, existing.getStockQuantity());
+            assertNothingSavedOrDelegated();
         }
 
         @ParameterizedTest(name = "{0} with quantity {1}")
         @CsvSource(value = {"AVAILABLE,0", "AVAILABLE,10", "UNLIMITED,NULL", "MADE_TO_ORDER,NULL"}, nullValues = "NULL")
-        @DisplayName("valid combinations are saved as sent")
+        @DisplayName("valid combinations reach the repository")
         void validCombinations(StockType type, Integer quantity) {
             service.createProduct(request(categoryId, "Mug", type, quantity), null);
 
-            Product saved = savedProduct();
-            assertEquals(type, saved.getStockType());
-            assertEquals(quantity, saved.getStockQuantity());
-        }
-
-        // OPEN DECISION: V3 forces stock_quantity IS NULL for MADE_TO_ORDER, but the DTO/entity Javadoc say
-        // the quantity is "meaningful" for MADE_TO_ORDER. This test follows the DB. If you decide that
-        // MADE_TO_ORDER tracks stock, change the CHECK in V3 and flip this test.
-        @Test
-        @DisplayName("400 – MADE_TO_ORDER with a quantity (the DB requires NULL for it)")
-        void madeToOrderWithQuantityIsRejected() {
-            ProductRequest request = request(categoryId, "Mug", StockType.MADE_TO_ORDER, 5);
-
-            expectBadRequest(() -> service.createProduct(request, null));
-
-            assertNothingSavedOrUploaded();
+            verify(productRepository).save(any(Product.class));
         }
     }
-
-    // ================================================================== updateProduct
 
     @Nested
     @DisplayName("updateProduct(productId, request, images)")
@@ -902,17 +486,14 @@ class ProductServiceTest {
         @BeforeEach
         void setUpExisting() {
             existing = product("Old name", "old-name", true);
-            existing.getImages().add(image(existing, publicId("old-1"), true, 0));
-            existing.getImages().add(image(existing, publicId("old-2"), false, 1));
             lenient().when(productRepository.findById(productId)).thenReturn(Optional.of(existing));
         }
 
         @Test
-        @DisplayName("404 – unknown product: ProductNotFoundException carrying the id, nothing saved or uploaded")
+        @DisplayName("404 – unknown product: ProductNotFoundException carrying the id, nothing saved or delegated")
         void productNotFound() {
             UUID unknown = UUID.randomUUID();
             when(productRepository.findById(unknown)).thenReturn(Optional.empty());
-            stubCategory(categoryId);
             ProductRequest request = request(categoryId, "New", null);
             List<MultipartFile> files = List.of(file("a"));
 
@@ -921,239 +502,94 @@ class ProductServiceTest {
 
             assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
             assertEquals(unknown, exception.getProductId());
-            assertNothingSavedOrUploaded();
+            assertNothingSavedOrDelegated();
         }
 
         @Test
-        @DisplayName("404 – unknown category: CategoryNotFoundException, product untouched, nothing saved or uploaded")
+        @DisplayName("404 – unknown category: CategoryNotFoundException, nothing saved or delegated")
         void categoryNotFound() {
-            List<MultipartFile> files = List.of(file("new"));
             ProductRequest request = request(categoryId, "New name", null);
+            List<MultipartFile> files = List.of(file("new"));
 
             CategoryNotFoundException exception = assertThrows(CategoryNotFoundException.class,
                     () -> service.updateProduct(productId, request, files));
 
             assertEquals(categoryId, exception.getCategoryId());
-            assertEquals("Old name", existing.getName());
-            assertEquals("old-name", existing.getSlug());
-            assertEquals(2, existing.getImages().size());
-            assertNothingSavedOrUploaded();
+            assertNothingSavedOrDelegated();
         }
 
         @Test
-        @DisplayName("overwrites every field, regenerates the slug and keeps the images when no files are sent")
-        void updatesFieldsAndKeepsImages() {
+        @DisplayName("without files: updates the entity through the mapper (slug regenerated) and keeps the images")
+        void updatesWithoutTouchingImages() {
             Category newCategory = stubCategory(categoryId);
             ProductResponse expected = stubSaveAndMap();
-            List<ProductImage> imagesBefore = List.copyOf(existing.getImages());
+            ProductRequest request = request(categoryId, "New Name", null);
 
-            ProductResponse result = service.updateProduct(productId,
-                    new ProductRequest(categoryId, "New Name", "New desc", "New story",
-                            new BigDecimal("75.50"), StockType.UNLIMITED, null, true, false, null),
-                    null);
+            ProductResponse result = service.updateProduct(productId, request, null);
 
             assertSame(expected, result);
-            assertEquals("New Name", existing.getName());
-            assertEquals("new-name", existing.getSlug());
-            assertEquals("New desc", existing.getDescription());
-            assertEquals("New story", existing.getStory());
-            assertEquals(new BigDecimal("75.50"), existing.getPrice());
-            assertEquals(StockType.UNLIMITED, existing.getStockType());
-            assertNull(existing.getStockQuantity());
-            assertTrue(existing.getIsCustomOrder());
-            assertFalse(existing.getIsActive());
-            assertSame(newCategory, existing.getCategory());
-            assertIterableEquals(imagesBefore, existing.getImages());
+            verify(productMapper).updateEntity(request, newCategory, "new-name", existing);
             verify(productRepository).save(existing);
-            verifyNoInteractions(cloudinaryService);
-        }
-
-        @Test
-        @DisplayName("optional description and story sent as null overwrite the stored values")
-        void optionalFieldsOverwrittenWithNull() {
-            stubCategory(categoryId);
-            stubSaveAndMap();
-
-            service.updateProduct(productId,
-                    new ProductRequest(categoryId, "Mug", null, null, new BigDecimal("1.00"),
-                            StockType.UNLIMITED, null, false, true, null),
-                    null);
-
-            assertNull(existing.getDescription());
-            assertNull(existing.getStory());
+            verify(productImageService, never()).replaceImages(any(), any(), any());
         }
 
         @ParameterizedTest(name = "files = {0}")
         @NullAndEmptySource
-        @DisplayName("without files the current images are kept and nothing is touched in Cloudinary")
-        void withoutFilesKeepsImages(List<MultipartFile> files) {
+        @DisplayName("null or empty file list: images are not replaced")
+        void emptyFilesKeepImages(List<MultipartFile> files) {
             stubCategory(categoryId);
             stubSaveAndMap();
-            ProductRequest request = request(categoryId, "Mug", List.of(meta(true, 9)));
 
-            service.updateProduct(productId, request, files);
+            service.updateProduct(productId, request(categoryId, "Mug", null), files);
 
-            assertEquals(2, existing.getImages().size());
-            verifyNoInteractions(cloudinaryService);
-        }
-
-        @ParameterizedTest(name = "name \"{0}\" with slug [{1}] taken -> \"{2}\"")
-        @CsvSource({
-                "Old name,   old-name, old-name",
-                "OLD NAME!!, old-name, old-name",
-                "Taken,      taken,    taken-1"
-        })
-        @DisplayName("slug on update: same name or spelling keeps it, a collision with ANOTHER product appends a suffix")
-        void slugOnUpdate(String name, String takenSlug, String expectedSlug) {
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            lenient().when(productRepository.existsBySlug(takenSlug)).thenReturn(true);
-            ProductRequest request = request(categoryId, name, null);
-
-            service.updateProduct(productId, request, null);
-
-            assertEquals(expectedSlug, existing.getSlug());
+            verify(productImageService, never()).replaceImages(any(), any(), any());
         }
 
         @Test
-        @DisplayName("400 – a name without sluggable characters is rejected and the product stays untouched")
-        void nameThatCannotProduceSlug() {
+        @DisplayName("with files: images are replaced BEFORE the entity is updated and saved")
+        void replacesImages() {
             stubCategory(categoryId);
             stubSaveAndMap();
-            ProductRequest request = request(categoryId, "!!!", null);
-
-            expectBadRequest(() -> service.updateProduct(productId, request, null));
-
-            assertEquals("Old name", existing.getName());
-            assertEquals("old-name", existing.getSlug());
-            assertNothingSavedOrUploaded();
-        }
-
-        @Test
-        @DisplayName("sending files replaces the images; the old assets are deleted from Cloudinary AFTER saving")
-        void replacesImagesAndDeletesOldAssets() {
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
-            ProductRequest request = request(categoryId, "Old name", List.of(meta(true, 2)));
+            List<ProductImageRequest> metadata = List.of(new ProductImageRequest(true, 2));
             List<MultipartFile> files = List.of(file("new"));
+            ProductRequest request = request(categoryId, "Mug", metadata);
 
             service.updateProduct(productId, request, files);
 
-            assertEquals(1, existing.getImages().size());
-            ProductImage image = existing.getImages().getFirst();
-            assertEquals(publicId("new"), image.getCloudinaryId());
-            assertTrue(image.getIsPrimary());
-            assertEquals(2, image.getSortOrder());
-            assertSame(existing, image.getProduct());
-
-            InOrder order = inOrder(productRepository, cloudinaryService);
+            InOrder order = inOrder(productImageService, productMapper, productRepository);
+            order.verify(productImageService).replaceImages(existing, files, metadata);
+            order.verify(productMapper).updateEntity(eq(request), any(Category.class), anyString(), eq(existing));
             order.verify(productRepository).save(existing);
-            order.verify(cloudinaryService, times(2)).delete(anyString(), eq(IMAGE));
-            verify(cloudinaryService).delete(publicId("old-1"), IMAGE);
-            verify(cloudinaryService).delete(publicId("old-2"), IMAGE);
-            verify(cloudinaryService, never()).delete(eq(publicId("new")), anyString());
         }
 
         @Test
-        @DisplayName("replacing images without metadata: first new image is primary, sortOrder is the index")
-        void replacesImagesWithDefaults() {
+        @DisplayName("an image failure while replacing is propagated and nothing is saved")
+        void imageFailureStopsBeforeSaving() {
             stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
+            when(productImageService.replaceImages(eq(existing), any(), any()))
+                    .thenThrow(ArtelierException.badRequest("invalid image"));
             ProductRequest request = request(categoryId, "Mug", null);
-
-            service.updateProduct(productId, request, List.of(file("a"), file("b")));
-
-            assertEquals(List.of(true, false), primaries(existing));
-            assertEquals(List.of(0, 1), sortOrders(existing));
-        }
-
-        @Test
-        @DisplayName("more than one primary in the new images: 400, old images and old assets untouched")
-        void multiplePrimariesAreRejected() {
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
-            List<MultipartFile> files = List.of(file("a"), file("b"));
-            ProductRequest request = request(categoryId, "Mug", List.of(meta(true, 0), meta(true, 1)));
+            List<MultipartFile> files = List.of(file("bad"));
 
             expectBadRequest(() -> service.updateProduct(productId, request, files));
 
-            assertNothingSavedOrUploaded();
-            assertEquals(2, existing.getImages().size());
-        }
-
-        @ParameterizedTest(name = "invalid file #{index}")
-        @MethodSource(SOURCE + "invalidImages")
-        @DisplayName("an invalid new image: 400, nothing uploaded, old assets NOT deleted")
-        void invalidImageIsRejected(MultipartFile invalid) {
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
-            List<MultipartFile> files = List.of(file("good"), invalid);
-            ProductRequest request = request(categoryId, "Mug", null);
-
-            expectBadRequest(() -> service.updateProduct(productId, request, files));
-
-            assertNothingSavedOrUploaded();
-        }
-
-        @Test
-        @DisplayName("Cloudinary fails midway while replacing: error propagated, partial uploads cleaned, old assets kept, nothing saved")
-        void cloudinaryFailsWhileReplacing() {
-            stubCategory(categoryId);
-            stubSaveAndMap();
-            stubUploads();
-            MultipartFile a = file("a");
-            MultipartFile b = file("b");
-            stubUploadFailure(b);
-            ProductRequest request = request(categoryId, "Mug", null);
-            List<MultipartFile> files = List.of(a, b);
-
-            assertThrows(CloudinaryUploadException.class,
-                    () -> service.updateProduct(productId, request, files));
-
-            verify(cloudinaryService).delete(publicId("a"), IMAGE);
-            verify(cloudinaryService, never()).delete(eq(publicId("old-1")), anyString());
-            verify(cloudinaryService, never()).delete(eq(publicId("old-2")), anyString());
             verify(productRepository, never()).save(any(Product.class));
-            verifyNoInteractions(productMapper);
+            verify(productMapper, never()).toResponse(any(Product.class));
         }
 
         @Test
-        @DisplayName("saving fails after uploading new images: new assets are deleted, old assets are kept")
-        void saveFailureKeepsOldAssets() {
+        @DisplayName("a failure while saving is propagated and the response is never mapped")
+        void saveFailure() {
             stubCategory(categoryId);
-            stubUploads();
-            lenient().when(productRepository.save(existing)).thenThrow(new OptimisticLockingFailureException("stale"));
-            ProductRequest request = request(categoryId, "Mug", null);
-            List<MultipartFile> files = List.of(file("new"));
-
-            assertThrows(OptimisticLockingFailureException.class,
-                    () -> service.updateProduct(productId, request, files));
-
-            verify(cloudinaryService).delete(publicId("new"), IMAGE);
-            verify(cloudinaryService, never()).delete(eq(publicId("old-1")), anyString());
-            verify(cloudinaryService, never()).delete(eq(publicId("old-2")), anyString());
-            verifyNoInteractions(productMapper);
-        }
-
-        @Test
-        @DisplayName("a failure while saving (no new images) is propagated and the mapper is never called")
-        void saveFailureWithoutImages() {
-            stubCategory(categoryId);
-            lenient().when(productRepository.save(existing)).thenThrow(new OptimisticLockingFailureException("stale"));
+            when(productRepository.save(existing)).thenThrow(new OptimisticLockingFailureException("stale"));
             ProductRequest request = request(categoryId, "Mug", null);
 
             assertThrows(OptimisticLockingFailureException.class,
                     () -> service.updateProduct(productId, request, null));
 
-            verifyNoInteractions(productMapper, cloudinaryService);
+            verify(productMapper, never()).toResponse(any(Product.class));
         }
     }
-
-    // ================================================================== deleteProduct
 
     @Nested
     @DisplayName("deleteProduct(productId)")
@@ -1171,6 +607,7 @@ class ProductServiceTest {
             assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
             assertEquals(productId, exception.getProductId());
             verify(productRepository, never()).save(any(Product.class));
+            verifyNoInteractions(productImageService);
         }
 
         @Test
@@ -1179,11 +616,11 @@ class ProductServiceTest {
             Product mug = product("Mug", "mug", true);
             UUID productId = UUID.randomUUID();
             when(productRepository.findById(productId)).thenReturn(Optional.of(mug));
-
             Instant before = Instant.now();
-            service.deleteProduct(productId);
-            Instant after = Instant.now();
 
+            service.deleteProduct(productId);
+
+            Instant after = Instant.now();
             assertNotNull(mug.getDeletedAt());
             assertFalse(mug.getDeletedAt().isBefore(before));
             assertFalse(mug.getDeletedAt().isAfter(after));
@@ -1194,17 +631,15 @@ class ProductServiceTest {
         }
 
         @Test
-        @DisplayName("images stay in Cloudinary: a soft-deleted product must be recoverable")
-        void keepsCloudinaryAssets() {
+        @DisplayName("the product's Cloudinary assets are deleted through the image service")
+        void deletesAssets() {
             Product mug = product("Mug", "mug", true);
-            mug.getImages().add(image(mug, publicId("mug"), true, 0));
             UUID productId = UUID.randomUUID();
             when(productRepository.findById(productId)).thenReturn(Optional.of(mug));
 
             service.deleteProduct(productId);
 
-            verifyNoInteractions(cloudinaryService);
-            assertEquals(1, mug.getImages().size());
+            verify(productImageService).deleteAssets(mug.getImages());
         }
 
         @Test
@@ -1218,8 +653,6 @@ class ProductServiceTest {
             assertThrows(OptimisticLockingFailureException.class, () -> service.deleteProduct(productId));
         }
     }
-
-    // ================================================================== toggleActive
 
     @Nested
     @DisplayName("toggleActive(productId)")
@@ -1282,7 +715,6 @@ class ProductServiceTest {
             when(productRepository.save(mug)).thenThrow(new OptimisticLockingFailureException("stale"));
 
             assertThrows(OptimisticLockingFailureException.class, () -> service.toggleActive(productId));
-
             verifyNoInteractions(productMapper);
         }
     }
