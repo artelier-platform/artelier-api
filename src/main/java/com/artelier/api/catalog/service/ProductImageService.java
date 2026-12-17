@@ -17,7 +17,7 @@ import java.util.List;
  * mapping Cloudinary responses to {@link ProductImage} entities, and linking
  * images to a product. The low-level Cloudinary batch upload, compensation,
  * and batch deletion are delegated to the shared
- * {@link com.artelier.api.shared.util.CloudinaryBatchUploader}.</p>
+ * {@link com.artelier.api.shared.upload.CloudinaryBatchUploader}.</p>
  */
 public interface ProductImageService {
 

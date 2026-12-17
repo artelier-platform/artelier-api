@@ -1,9 +1,10 @@
-package com.artelier.api.shared.util;
+package com.artelier.api.shared.upload;
 
 import com.artelier.api.integration.cloudinary.dto.response.CloudinaryUploadResponse;
 import com.artelier.api.integration.cloudinary.service.CloudinaryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ import java.util.List;
  */
 @Slf4j
 @RequiredArgsConstructor
+@Component
 public class CloudinaryBatchUploader {
 
     private final CloudinaryService cloudinaryService;

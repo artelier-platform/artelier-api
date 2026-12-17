@@ -1,4 +1,4 @@
-package com.artelier.api.shared.util;
+package com.artelier.api.shared.security;
 
 import com.artelier.api.shared.exception.jwt.InvalidJwtSecretException;
 import io.jsonwebtoken.security.Keys;

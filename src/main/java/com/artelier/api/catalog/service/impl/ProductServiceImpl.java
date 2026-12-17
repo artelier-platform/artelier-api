@@ -14,7 +14,7 @@ import com.artelier.api.catalog.service.ProductImageService;
 import com.artelier.api.catalog.service.ProductService;
 import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.shared.util.Arguments;
-import com.artelier.api.shared.util.PageUtils;
+import com.artelier.api.shared.web.PageUtils;
 import lombok.AllArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -30,7 +30,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-import static com.artelier.api.shared.util.PageUtils.sanitize;
+import static com.artelier.api.shared.web.PageUtils.sanitize;
 import static com.artelier.api.shared.util.SlugUtils.baseSlug;
 
 /**

@@ -1,4 +1,4 @@
-package com.artelier.api.shared.util;
+package com.artelier.api.shared.security;
 
 import com.artelier.api.auth.enums.TokenReason;
 import com.artelier.api.shared.exception.jwt.InvalidJwtSecretException;
@@ -16,8 +16,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
-import java.util.Date;
 import java.util.Map;
 import java.util.UUID;
 
@@ -79,7 +80,7 @@ class JwtTokenParserTest {
         SecretKey key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
         return Jwts.builder()
                 .subject(SUBJECT.toString())
-                .expiration(new Date(System.currentTimeMillis() + EXPIRATION))
+                .expiration(java.util.Date.from(Instant.now().plusMillis(EXPIRATION)))
                 .claim("reason", ACCESS.name())
                 .signWith(key)
                 .compact();
@@ -89,7 +90,7 @@ class JwtTokenParserTest {
         return Jwts.builder()
                 .issuer(ISSUER)
                 .subject(SUBJECT.toString())
-                .expiration(new Date(System.currentTimeMillis() + EXPIRATION))
+                .expiration(java.util.Date.from(Instant.now().plusMillis(EXPIRATION)))
                 .claim("reason", ACCESS.name())
                 .compact();
     }
@@ -507,7 +508,7 @@ class JwtTokenParserTest {
             String noReason = Jwts.builder()
                     .issuer(ISSUER)
                     .subject(SUBJECT.toString())
-                    .expiration(new Date(System.currentTimeMillis() + EXPIRATION))
+                    .expiration(java.util.Date.from(Instant.now().plusMillis(EXPIRATION)))
                     .signWith(key)
                     .compact();
 
@@ -524,7 +525,7 @@ class JwtTokenParserTest {
             String unknown = Jwts.builder()
                     .issuer(ISSUER)
                     .subject(SUBJECT.toString())
-                    .expiration(new Date(System.currentTimeMillis() + EXPIRATION))
+                    .expiration(java.util.Date.from(Instant.now().plusMillis(EXPIRATION)))
                     .claim("reason", "SOMETHING_ELSE")
                     .signWith(key)
                     .compact();
@@ -544,10 +545,13 @@ class JwtTokenParserTest {
         @Test
         @DisplayName("expiration is issuedAt + expirationMillis")
         void expirationAfterIssuedAt() {
-            Date issuedAt = parser.extractIssuedAt(validToken);
-            Date expiration = parser.extractExpiration(validToken);
+            Instant issuedAt = parser.extractIssuedAt(validToken);
+            Instant expiration = parser.extractExpiration(validToken);
 
-            assertThat(expiration.getTime() - issuedAt.getTime()).isEqualTo(EXPIRATION);
+            assertThat(issuedAt).isNotNull();
+            assertThat(expiration).isNotNull();
+            assertThat(Duration.between(issuedAt, expiration).toMillis())
+                    .isEqualTo(EXPIRATION);
         }
 
         @Test
@@ -556,10 +560,6 @@ class JwtTokenParserTest {
             assertThat(parser.isTokenExpired(validToken)).isFalse();
         }
 
-        /**
-         * Pins today's behavior: the parser rejects expired tokens while verifying them,
-         * so isTokenExpired can never return true for a real token: it throws.
-         */
         @Test
         @DisplayName("isTokenExpired throws for an expired token instead of returning true")
         void expiredThrows() {

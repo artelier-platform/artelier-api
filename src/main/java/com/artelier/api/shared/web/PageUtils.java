@@ -1,4 +1,4 @@
-package com.artelier.api.shared.util;
+package com.artelier.api.shared.web;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;

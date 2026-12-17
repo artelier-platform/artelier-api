@@ -125,8 +125,8 @@ class AuthServiceTest {
      * The arguments are exact on purpose: if the service passed another role or status,
      * the stub would not match and the test would fail.
      */
-    private void stubToEntity(RegisterRequest request, String encodedPassword) {
-        when(userMapper.toEntity(request, encodedPassword, Role.BUYER, UserStatus.PENDING_VERIFICATION))
+    private void stubToEntity(RegisterRequest request) {
+        when(userMapper.toEntity(request, AuthServiceTest.ENCODED_PASSWORD, Role.BUYER, UserStatus.PENDING_VERIFICATION))
                 .thenAnswer(inv -> User.builder()
                         .username(request.username())
                         .passwordHash(inv.getArgument(1))
@@ -166,7 +166,7 @@ class AuthServiceTest {
 
             when(userRepository.existsByUsernameIgnoreCase(DEFAULT_USERNAME)).thenReturn(false);
             when(passwordEncoder.encode(PASSWORD)).thenReturn(ENCODED_PASSWORD);
-            stubToEntity(request, ENCODED_PASSWORD);
+            stubToEntity(request);
             when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> {
                 User u = inv.getArgument(0);
                 u.setId(userId);
@@ -219,7 +219,7 @@ class AuthServiceTest {
 
             when(userRepository.existsByUsernameIgnoreCase(DEFAULT_USERNAME)).thenReturn(false);
             when(passwordEncoder.encode(PASSWORD)).thenReturn(ENCODED_PASSWORD);
-            stubToEntity(request, ENCODED_PASSWORD);
+            stubToEntity(request);
             when(userRepository.saveAndFlush(any(User.class)))
                     .thenThrow(new DataIntegrityViolationException("uk_users_username_lower"));
 
@@ -236,7 +236,7 @@ class AuthServiceTest {
 
             when(userRepository.existsByUsernameIgnoreCase(DEFAULT_USERNAME)).thenReturn(false);
             when(passwordEncoder.encode(PASSWORD)).thenReturn(ENCODED_PASSWORD);
-            stubToEntity(request, ENCODED_PASSWORD);
+            stubToEntity(request);
             when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> {
                 User u = inv.getArgument(0);
                 u.setId(userId);

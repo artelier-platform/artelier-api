@@ -8,6 +8,7 @@ import com.artelier.api.catalog.exception.CategoryNotFoundException;
 import com.artelier.api.catalog.exception.DuplicateSlugException;
 import com.artelier.api.catalog.mapper.CategoryMapper;
 import com.artelier.api.catalog.repository.CategoryRepository;
+import com.artelier.api.catalog.repository.ProductRepository;
 import com.artelier.api.catalog.service.CategoryService;
 import lombok.AllArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -41,6 +42,7 @@ public class CategoryServiceImpl implements CategoryService {
 
     private final CategoryRepository categoryRepository;
     private final CategoryMapper categoryMapper;
+    private final ProductRepository productRepository;
 
     /**
      * {@inheritDoc}
@@ -128,7 +130,7 @@ public class CategoryServiceImpl implements CategoryService {
         Category category = categoryRepository.findById(id)
                 .orElseThrow(() -> CategoryNotFoundException.byId(id));
 
-        long productCount = category.getProducts().size();
+        long productCount = productRepository.countByCategoryId(id);
         if (productCount > 0) {
             throw CategoryHasProductsException.of(id, productCount);
         }

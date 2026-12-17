@@ -1,4 +1,4 @@
-package com.artelier.api.auth.util;
+package com.artelier.api.shared.security;
 
 import java.util.List;
 

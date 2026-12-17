@@ -1,5 +1,5 @@
 
-package com.artelier.api.shared.util;
+package com.artelier.api.shared.web;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

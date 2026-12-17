@@ -1,4 +1,4 @@
-package com.artelier.api.shared.util;
+package com.artelier.api.shared.upload;
 
 import org.springframework.web.multipart.MultipartFile;
 

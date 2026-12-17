@@ -281,6 +281,7 @@ public class User {
      *
      * @return {@code true} if {@link #status} is {@link UserStatus#ACTIVE}
      */
+    @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     public boolean isActive() {
         return status == UserStatus.ACTIVE;
     }

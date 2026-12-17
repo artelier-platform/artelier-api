@@ -2,7 +2,7 @@ package com.artelier.api.auth.security;
 
 import com.artelier.api.auth.enums.TokenReason;
 import com.artelier.api.auth.service.UserSessionService;
-import com.artelier.api.auth.util.SecurityRoutes;
+import com.artelier.api.shared.security.SecurityRoutes;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.enums.Role;
 import com.artelier.api.user.enums.UserStatus;

@@ -1,4 +1,4 @@
-package com.artelier.api.catalog.util;
+package com.artelier.api.shared.upload;
 
 import com.artelier.api.shared.exception.ArtelierException;
 import org.junit.jupiter.api.DisplayName;
@@ -39,7 +39,7 @@ class ImageValidatorTest {
     private static final String UNSUPPORTED = "Unsupported image format. Use JPG, PNG, WEBP, or GIF";
     private static final String UNREADABLE = "Unable to read the image file";
 
-    private static final String SOURCE = "com.artelier.api.catalog.util.ImageValidatorTest#";
+    private static final String SOURCE = "com.artelier.api.shared.upload.ImageValidatorTest#";
 
     // ------------------------------------------------------------------ fixtures
 
