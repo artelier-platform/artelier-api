@@ -44,8 +44,6 @@ CREATE TABLE users (
                        phone_country_code VARCHAR(4) NOT NULL,
                        phone_number VARCHAR(15) NOT NULL,
 
-                       phone_verified_at TIMESTAMPTZ,
-
                        profile_image_url VARCHAR(500),
                        profile_image_public_id VARCHAR(255),
 

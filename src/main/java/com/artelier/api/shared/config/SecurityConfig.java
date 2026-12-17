@@ -3,7 +3,7 @@ package com.artelier.api.shared.config;
 import com.artelier.api.auth.security.CustomAccessDeniedHandler;
 import com.artelier.api.auth.security.CustomAuthenticationEntryPoint;
 import com.artelier.api.auth.security.JwtFilter;
-import com.artelier.api.auth.util.SecurityRoutes;
+import com.artelier.api.shared.security.SecurityRoutes;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

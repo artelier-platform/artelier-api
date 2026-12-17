@@ -5,19 +5,21 @@ import com.artelier.api.catalog.dto.response.ProductImageResponse;
 import com.artelier.api.catalog.entity.Product;
 import com.artelier.api.catalog.entity.ProductImage;
 import com.artelier.api.catalog.mapper.ProductImageMapper;
+import com.artelier.api.catalog.repository.ProductRepository;
 import com.artelier.api.catalog.service.ProductImageService;
-import com.artelier.api.catalog.util.ImageValidator;
+import com.artelier.api.shared.upload.ImageValidator;
 import com.artelier.api.integration.cloudinary.dto.response.CloudinaryUploadResponse;
 import com.artelier.api.shared.exception.ArtelierException;
-import com.artelier.api.shared.util.CloudinaryBatchUploader;
-import com.artelier.api.shared.util.FileMetadataPair;
-import com.artelier.api.shared.util.UploadPairingUtils;
+import com.artelier.api.shared.upload.CloudinaryBatchUploader;
+import com.artelier.api.shared.upload.FileMetadataPair;
+import com.artelier.api.shared.upload.UploadPairingUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Default {@link ProductImageService} implementation.
@@ -33,6 +35,7 @@ import java.util.List;
 public class ProductImageServiceImpl implements ProductImageService {
 
     private final ProductImageMapper productImageMapper;
+    private final ProductRepository productRepository;
     private final CloudinaryBatchUploader cloudinaryBatchUploader;
 
     /**
@@ -75,9 +78,13 @@ public class ProductImageServiceImpl implements ProductImageService {
 
         List<String> oldPublicIds = product.getImages().stream()
                 .map(ProductImage::getCloudinaryId)
+                .filter(Objects::nonNull)
                 .toList();
 
         product.getImages().clear();
+
+        productRepository.flush();
+
         attachToProduct(product, newImages);
 
         cloudinaryBatchUploader.deleteAll(oldPublicIds);
@@ -163,13 +170,21 @@ public class ProductImageServiceImpl implements ProductImageService {
         List<CloudinaryUploadResponse> uploads =
                 cloudinaryBatchUploader.uploadAll(orderedFiles);
 
-        List<ProductImage> images = new ArrayList<>(plan.size());
-        for (int i = 0; i < plan.size(); i++) {
-            ImagePlan p = plan.get(i);
-            CloudinaryUploadResponse uploaded = uploads.get(i);
-            images.add(productImageMapper.toEntity(uploaded, p.primary(), p.sortOrder()));
+        try {
+            List<ProductImage> images = new ArrayList<>(plan.size());
+            for (int i = 0; i < plan.size(); i++) {
+                ImagePlan p = plan.get(i);
+                CloudinaryUploadResponse uploaded = uploads.get(i);
+                images.add(productImageMapper.toEntity(uploaded, p.primary(), p.sortOrder()));
+            }
+            return images;
+        } catch (RuntimeException e) {
+            List<String> publicIds = uploads.stream()
+                    .map(CloudinaryUploadResponse::getPublicId)
+                    .toList();
+            cloudinaryBatchUploader.deleteAll(publicIds);
+            throw e;
         }
-        return images;
     }
 
     /**

@@ -1,4 +1,4 @@
-package com.artelier.api.shared.util;
+package com.artelier.api.shared.security;
 
 import org.springframework.util.AntPathMatcher;
 

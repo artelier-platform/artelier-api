@@ -29,7 +29,7 @@ import org.springframework.http.HttpStatus;
  * the exact origin.</p>
  *
  * @see ArtelierException
- * @see com.artelier.api.shared.util.JwtCore
+ * @see com.artelier.api.shared.security.JwtCore
  */
 @Getter
 public class InvalidJwtSecretException extends ArtelierException {

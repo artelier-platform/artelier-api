@@ -6,7 +6,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
-import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -76,4 +75,12 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
      * @see Product#getCategory()
      */
     Page<Product> findByCategoryIdAndIsActiveTrue(UUID categoryId, Pageable pageable);
+
+    /**
+     * Counts the non-deleted products belonging to the given category.
+     *
+     * @param categoryId the category identifier; must not be {@code null}
+     * @return the number of products in the category
+     */
+    long countByCategoryId(UUID categoryId);
 }

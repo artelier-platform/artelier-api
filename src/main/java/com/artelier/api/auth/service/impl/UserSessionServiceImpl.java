@@ -9,9 +9,8 @@ import com.artelier.api.auth.service.UserSessionService;
 import com.artelier.api.auth.util.RefreshTokenHasher;
 import com.artelier.api.shared.config.properties.JwtProperties;
 import com.artelier.api.shared.exception.ArtelierException;
-import com.artelier.api.shared.util.OpaqueRefreshTokenGenerator;
+import com.artelier.api.shared.security.OpaqueRefreshTokenGenerator;
 import com.artelier.api.user.entity.User;
-import com.artelier.api.user.enums.UserStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -154,9 +153,7 @@ public class UserSessionServiceImpl implements UserSessionService {
 
         User user = userSession.getUser();
 
-        if (!user.isActive() ||
-                user.getStatus() == UserStatus.PENDING_VERIFICATION ||
-                user.getStatus() == UserStatus.SUSPENDED) {
+        if (!user.isActive() || user.isPendingVerification() || user.isSuspended()) {
             throw ArtelierException.unauthorized("User is not active");
         }
 

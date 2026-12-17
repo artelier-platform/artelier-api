@@ -147,7 +147,7 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> UserNotFoundException.of(userId));
 
-        if (user.getStatus() == UserStatus.SUSPENDED) throw UserSuspendedException.of(userId);
+        if (user.isSuspended()) throw UserSuspendedException.of(userId);
 
         user.setFirstName(request.firstName() != null ? request.firstName() : user.getFirstName());
         user.setLastName(request.lastName() != null ? request.lastName() : user.getLastName());

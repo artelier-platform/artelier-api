@@ -226,7 +226,7 @@ public class UserEmailServiceImpl implements UserEmailService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> UserNotFoundException.of(userId));
 
-        if (user.getStatus() == UserStatus.SUSPENDED) {
+        if (user.isSuspended()) {
             throw UserSuspendedException.of(userId);
         }
 
@@ -387,7 +387,7 @@ public class UserEmailServiceImpl implements UserEmailService {
 
         User user = userEmail.getUser();
 
-        if (user.getStatus() == UserStatus.SUSPENDED) {
+        if (user.isSuspended()) {
             throw UserSuspendedException.of(userId);
         }
 
@@ -452,7 +452,7 @@ public class UserEmailServiceImpl implements UserEmailService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> UserNotFoundException.of(userId));
 
-        if (user.getStatus() == UserStatus.SUSPENDED) {
+        if (user.isSuspended()) {
             throw UserSuspendedException.of(userId);
         }
 
@@ -523,7 +523,7 @@ public class UserEmailServiceImpl implements UserEmailService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> UserNotFoundException.of(userId));
 
-        if (user.getStatus() == UserStatus.SUSPENDED) {
+        if (user.isSuspended()) {
             throw UserSuspendedException.of(userId);
         }
 

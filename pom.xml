@@ -77,19 +77,26 @@
 			**/entity/**,
 			**/config/**,
 			**/mapper/**,
-			**/exception/ArtelierException.java,
+			**/exception/**,
 			**/*Application.java
 		</sonar.exclusions>
 		<sonar.coverage.exclusions>
 			**/dto/**,
 			**/entity/**,
 			**/mapper/**,
+			**/exception/**,
 			**/shared/config/**,
 			**/integration/cloudinary/config/CloudinaryConfig.java,
 			**/integration/wompi/config/WompiFeignConfig.java,
 			**/messaging/kafka/email/config/KafkaConfig.java,
-			**/exception/ArtelierException.java,
-			**/*Application.java
+			**/*Application.java,
+			**/swagger/**,
+			**/dto/swagger/**,
+			**/shared/swagger/**,
+			**/SwaggerExamples.java,
+			**/SwaggerResponses.java,
+			**/CommonErrors.java,
+			**/StandardErrors.java
 		</sonar.coverage.exclusions>
 	</properties>
 

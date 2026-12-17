@@ -1,4 +1,4 @@
-package com.artelier.api.catalog.util;
+package com.artelier.api.shared.upload;
 
 import com.artelier.api.shared.exception.ArtelierException;
 import org.springframework.web.multipart.MultipartFile;
