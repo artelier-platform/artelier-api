@@ -88,6 +88,7 @@ public class AuthServiceImpl implements AuthService {
      * @throws InvalidCredentialsException  if no matching user is found or the password does not match
      * @throws UserSuspendedException       if the resolved user account is suspended
      */
+    @Transactional
     @Override
     public AuthResponse login(LoginRequest loginRequest) {
         String identifier = requireNonNull(
@@ -171,6 +172,7 @@ public class AuthServiceImpl implements AuthService {
      *         expiration time, and user profile
      * @throws UserSuspendedException if the session owner's account is suspended
      */
+    @Transactional
     @Override
     public AuthResponse refresh(String refreshToken) {
         IssuedSession session = userSessionService.rotate(refreshToken);
@@ -193,6 +195,7 @@ public class AuthServiceImpl implements AuthService {
      *
      * @param refreshToken refresh token identifying the session to revoke
      */
+    @Transactional
     @Override
     public void logout(String refreshToken) {
         userSessionService.revoke(refreshToken, SessionRevocationReason.USER_LOGOUT);
