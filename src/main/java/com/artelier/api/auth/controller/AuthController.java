@@ -1,4 +1,5 @@
 package com.artelier.api.auth.controller;
+import com.artelier.api.auth.dto.request.GoogleLoginRequest;
 import com.artelier.api.auth.dto.request.LoginRequest;
 import com.artelier.api.auth.dto.request.RefreshTokenRequest;
 import com.artelier.api.auth.dto.request.RegisterRequest;
@@ -147,5 +148,40 @@ public class AuthController {
     ) {
         authService.logout(request.refreshToken());
         return ResponseEntity.ok(AppResponse.success("Logged out successfully"));
+    }
+
+    @Operation(
+            operationId = "loginWithGoogle",
+            summary = "Log in with Google",
+            description = """
+                    Validates a Google ID token issued to the frontend and returns an
+                    access token + refresh token pair. Creates the account on first
+                    sign-in if no matching identity or email exists.
+                    401 if the ID token is invalid, expired, has a mismatched audience,
+                    or the Google email is not verified; 403 if the account is suspended.
+                    """
+    )
+    @ApiResponse(responseCode = "200", description = "Google login successful",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = SwaggerResponses.AuthResponseBody.class),
+                    examples = @ExampleObject(value = SwaggerExamples.AUTH_RESPONSE)))
+    @ApiResponse(responseCode = "401", description = DESC_UNAUTHORIZED,
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = AppResponse.class),
+                    examples = @ExampleObject(value = SwaggerExamples.GOOGLE_AUTH_INVALID_TOKEN)))
+    @ApiResponse(responseCode = "403", description = DESC_FORBIDDEN,
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = AppResponse.class),
+                    examples = @ExampleObject(value = SwaggerExamples.FORBIDDEN)))
+    @PostMapping(value = "/google",
+            consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<AppResponse<AuthResponse>> loginWithGoogle(
+            @Valid @RequestBody GoogleLoginRequest request
+    ) {
+        AuthResponse auth = authService.loginWithGoogle(request);
+        return ResponseEntity.ok(AppResponse.success("Login successful", auth));
     }
 }

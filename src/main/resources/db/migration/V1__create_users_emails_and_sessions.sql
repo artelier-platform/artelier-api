@@ -34,15 +34,15 @@ CREATE TYPE session_revocation_reason_enum AS ENUM (
 CREATE TABLE users (
                        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
-                       username VARCHAR(12) NOT NULL,
+                       username VARCHAR(40),
 
-                       password_hash VARCHAR(255) NOT NULL,
+                       password_hash VARCHAR(255),
 
                        first_name VARCHAR(58) NOT NULL,
                        last_name VARCHAR(34) NOT NULL,
 
-                       phone_country_code VARCHAR(4) NOT NULL,
-                       phone_number VARCHAR(15) NOT NULL,
+                       phone_country_code VARCHAR(4),
+                       phone_number VARCHAR(15),
 
                        profile_image_url VARCHAR(500),
                        profile_image_public_id VARCHAR(255),
@@ -59,19 +59,19 @@ CREATE TABLE users (
                        CONSTRAINT uk_users_username UNIQUE (username),
 
                        CONSTRAINT chk_users_username_format
-                           CHECK (username ~ '^[!-~]{1,12}$'),
+                           CHECK (username IS NULL OR username ~ '^[!-~]{1,12}$'),
 
-    CONSTRAINT chk_users_first_name
-        CHECK (LENGTH(BTRIM(first_name)) BETWEEN 1 AND 58),
+                       CONSTRAINT chk_users_first_name
+                           CHECK (LENGTH(BTRIM(first_name)) BETWEEN 1 AND 58),
 
-    CONSTRAINT chk_users_last_name
-        CHECK (LENGTH(BTRIM(last_name)) BETWEEN 1 AND 34),
+                       CONSTRAINT chk_users_last_name
+                           CHECK (LENGTH(BTRIM(last_name)) BETWEEN 1 AND 34),
 
-    CONSTRAINT chk_users_phone_country_code
-        CHECK (LENGTH(BTRIM(phone_country_code)) BETWEEN 1 AND 4),
+                       CONSTRAINT chk_users_phone_country_code
+                           CHECK (phone_country_code IS NULL OR LENGTH(BTRIM(phone_country_code)) BETWEEN 1 AND 4),
 
-    CONSTRAINT chk_users_phone_number
-        CHECK (LENGTH(BTRIM(phone_number)) BETWEEN 1 AND 15)
+                       CONSTRAINT chk_users_phone_number
+                           CHECK (phone_number IS NULL OR LENGTH(BTRIM(phone_number)) BETWEEN 1 AND 15)
 );
 
 CREATE INDEX idx_users_status
@@ -79,6 +79,9 @@ CREATE INDEX idx_users_status
 
 CREATE INDEX idx_users_created_at
     ON users(created_at);
+
+CREATE UNIQUE INDEX uk_users_username_lower
+    ON users (lower(username));
 
 -- ============================================================
 -- USER EMAILS
@@ -116,7 +119,6 @@ CREATE TABLE user_emails (
                                  CHECK (
                                      NOT is_primary OR is_verified
                                      )
-    -- AQUÍ SE ELIMINÓ LA LÍNEA DUPLICADA Y LA COMA SOBRANTE
 );
 
 CREATE INDEX idx_user_emails_user_id
@@ -129,8 +131,6 @@ CREATE INDEX idx_user_emails_verified
 CREATE UNIQUE INDEX uk_user_emails_primary
     ON user_emails(user_id)
     WHERE is_primary = TRUE;
-
-CREATE UNIQUE INDEX uk_users_username_lower ON users (lower(username));
 
 -- ============================================================
 -- USER SESSIONS
@@ -180,6 +180,33 @@ CREATE INDEX idx_user_sessions_expires_at
 CREATE INDEX idx_user_sessions_active
     ON user_sessions(user_id, expires_at)
     WHERE revoked_at IS NULL;
+
+-- ============================================================
+-- USER IDENTITIES
+-- ============================================================
+
+CREATE TABLE user_identities (
+                                 id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+                                 user_id UUID NOT NULL,
+
+                                 provider VARCHAR(32) NOT NULL,
+
+                                 provider_subject VARCHAR(255) NOT NULL,
+
+                                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+                                 CONSTRAINT fk_user_identities_user
+                                     FOREIGN KEY (user_id)
+                                         REFERENCES users(id)
+                                         ON DELETE CASCADE,
+
+                                 CONSTRAINT uq_user_identities_provider_subject
+                                     UNIQUE (provider, provider_subject)
+);
+
+CREATE INDEX idx_user_identities_user_id
+    ON user_identities(user_id);
 
 -- ============================================================
 -- END V1

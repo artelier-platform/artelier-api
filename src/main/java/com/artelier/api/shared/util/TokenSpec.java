@@ -1,6 +1,8 @@
 package com.artelier.api.shared.util;
 
 import com.artelier.api.auth.enums.TokenReason;
+import com.artelier.api.shared.security.JwtTokenBuilder;
+
 import java.util.Map;
 
 import static com.artelier.api.shared.util.Arguments.requireNonNull;

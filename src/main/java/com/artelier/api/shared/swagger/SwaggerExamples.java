@@ -924,6 +924,13 @@ public final class SwaggerExamples {
             }
             """;
 
+    public static final String GOOGLE_AUTH_INVALID_TOKEN = """
+            {
+              "success": false,
+              "message": "Invalid or unverified Google ID token"
+            }
+            """;
+
     private SwaggerExamples() {
     }
 }
