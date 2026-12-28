@@ -1,5 +1,6 @@
 package com.artelier.api.auth.controller;
 
+import com.artelier.api.auth.dto.request.GoogleLoginRequest;
 import com.artelier.api.auth.dto.request.LoginRequest;
 import com.artelier.api.auth.dto.request.RefreshTokenRequest;
 import com.artelier.api.auth.dto.request.RegisterRequest;
@@ -374,6 +375,110 @@ class AuthControllerTest {
                             .content(objectMapper.writeValueAsString(
                                     new RefreshTokenRequest("refresh-token-value"))))
                     .andExpect(status().isUnauthorized());
+        }
+    }
+
+    // =========================================================
+    // POST /auth/google
+    // =========================================================
+
+    @Nested
+    @DisplayName("POST /auth/google")
+    class GoogleLogin {
+
+        private static final String VALID_ID_TOKEN = "eyJhbGciOiJSUzI1NiIsImtpZCI6IjEyMyJ9.payload.signature";
+
+        @Test
+        @DisplayName("200 – receives idToken and returns tokens, tokenType, expiresIn and user profile")
+        void validIdTokenReturnsTokensAndProfile() throws Exception {
+            given(authService.loginWithGoogle(any(GoogleLoginRequest.class))).willReturn(authResponse());
+
+            mockMvc.perform(post("/auth/google")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new GoogleLoginRequest(VALID_ID_TOKEN))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.message").value("Login successful"))
+                    .andExpect(jsonPath("$.data.accessToken").value("access-token"))
+                    .andExpect(jsonPath("$.data.refreshToken").value("refresh-token"))
+                    .andExpect(jsonPath("$.data.tokenType").value("Bearer"))
+                    .andExpect(jsonPath("$.data.expiresIn").value(900))
+                    .andExpect(jsonPath("$.data.user.username").value("Geronimo01"))
+                    .andExpect(jsonPath("$.data.user.passwordHash").doesNotExist());
+
+            verify(authService).loginWithGoogle(new GoogleLoginRequest(VALID_ID_TOKEN));
+        }
+
+        @Test
+        @DisplayName("400 – missing or blank idToken is rejected before reaching the service")
+        void missingOrBlankIdToken() throws Exception {
+            mockMvc.perform(post("/auth/google")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.message").value("Validation failed"));
+
+            mockMvc.perform(post("/auth/google")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new GoogleLoginRequest("   "))))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.message").value("Validation failed"));
+
+            verify(authService, never()).loginWithGoogle(any());
+        }
+
+        @Test
+        @DisplayName("400 – malformed JSON")
+        void malformedJson() throws Exception {
+            mockMvc.perform(post("/auth/google")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{not-json"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message")
+                            .value("Invalid request body. Please check JSON format."));
+
+            verify(authService, never()).loginWithGoogle(any());
+        }
+
+        @Test
+        @DisplayName("401 – invalid, expired, mismatched aud or unverified Google ID token")
+        void invalidGoogleToken() throws Exception {
+            given(authService.loginWithGoogle(any(GoogleLoginRequest.class)))
+                    .willThrow(ArtelierException.unauthorized("Invalid or unverified Google ID token"));
+
+            mockMvc.perform(post("/auth/google")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new GoogleLoginRequest("bad-token"))))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.success").value(false));
+        }
+
+        @Test
+        @DisplayName("403 – suspended account")
+        void suspendedAccount() throws Exception {
+            given(authService.loginWithGoogle(any(GoogleLoginRequest.class)))
+                    .willThrow(UserSuspendedException.of(USER_ID));
+
+            mockMvc.perform(post("/auth/google")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new GoogleLoginRequest(VALID_ID_TOKEN))))
+                    .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("409 – unverified account already uses email or identity conflict")
+        void emailConflict() throws Exception {
+            given(authService.loginWithGoogle(any(GoogleLoginRequest.class)))
+                    .willThrow(ArtelierException.conflict(
+                            "An unverified account already uses this email. Verify your email before linking Google."));
+
+            mockMvc.perform(post("/auth/google")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new GoogleLoginRequest(VALID_ID_TOKEN))))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.success").value(false));
         }
     }
 }

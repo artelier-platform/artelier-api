@@ -2,8 +2,8 @@ package com.artelier.api.user.service;
 
 import com.artelier.api.user.dto.response.UserEmailResponse;
 import com.artelier.api.user.entity.User;
-import com.artelier.api.user.exception.UserEmailNotFoundException;
-import com.artelier.api.user.exception.UserNotFoundException;
+import com.artelier.api.user.entity.UserEmail;
+import com.artelier.api.user.exception.*;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -207,4 +207,43 @@ public interface UserEmailService {
      *         {@code null}
      */
     void removeEmail(UUID userId, UUID emailId);
+
+    /**
+     * Checks whether the given email address is already registered by any user,
+     * regardless of its verification status.
+     *
+     * <p>The address is normalized before lookup, so the check is
+     * case-insensitive.</p>
+     *
+     * @param email the email address to check; must not be {@code null}, blank,
+     *              or malformed
+     * @return {@code true} if a record exists for {@code email} (verified or
+     *         not); {@code false} otherwise
+     * @throws IllegalArgumentException if {@code email} is {@code null}, blank,
+     *                                  or malformed
+     */
+    boolean existsByEmail(String email);
+
+    /**
+     * Adds an already-verified email address to the specified user account and
+     * marks it as primary.
+     *
+     * <p>Intended for trusted external identity providers (such as Google
+     * Sign-In) that have already verified ownership of the address. No
+     * verification email or Kafka event is dispatched.</p>
+     *
+     * @param userId the unique identifier of the user; must not be {@code null}
+     * @param email  the verified email address to add; must not be {@code null},
+     *               blank, or malformed
+     * @return a {@link UserEmailResponse} describing the newly added verified
+     *         primary email; never {@code null}
+     * @throws UserNotFoundException                   if no user exists with {@code userId}
+     * @throws UserSuspendedException                  if the user is suspended
+     * @throws UserEmailAlreadyRegisteredException     if the address is already registered
+     * @throws EmailCollectionPolicyViolationException if the user already holds the maximum number of emails
+     * @throws IllegalArgumentException                if {@code userId} or {@code email} is invalid
+     */
+    UserEmailResponse addVerifiedPrimaryEmail(UUID userId, String email);
+
+
 }

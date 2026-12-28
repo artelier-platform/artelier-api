@@ -1,11 +1,16 @@
 package com.artelier.api.auth.service;
 
+import com.artelier.api.auth.dto.request.GoogleLoginRequest;
 import com.artelier.api.auth.dto.request.LoginRequest;
 import com.artelier.api.auth.dto.request.RegisterRequest;
 import com.artelier.api.auth.dto.response.AuthResponse;
+import com.artelier.api.auth.entity.UserIdentity;
 import com.artelier.api.auth.entity.UserSession;
 import com.artelier.api.auth.enums.SessionRevocationReason;
+import com.artelier.api.auth.model.GoogleTokenClaims;
 import com.artelier.api.auth.model.IssuedSession;
+import com.artelier.api.auth.repository.UserIdentityRepository;
+import com.artelier.api.auth.security.GoogleIdTokenVerifier;
 import com.artelier.api.auth.security.UserJwtService;
 import com.artelier.api.auth.service.impl.AuthServiceImpl;
 import com.artelier.api.auth.service.impl.LoginAttemptServiceImpl;
@@ -65,6 +70,8 @@ class AuthServiceTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private LoginAttemptServiceImpl loginAttemptService;
     @Mock private UserMapper userMapper;
+    @Mock private GoogleIdTokenVerifier googleIdTokenVerifier;
+    @Mock private UserIdentityRepository userIdentityRepository;
 
     @InjectMocks private AuthServiceImpl authService;
 
@@ -454,6 +461,181 @@ class AuthServiceTest {
                     .when(userSessionService).revoke("bad", SessionRevocationReason.USER_LOGOUT);
 
             assertStatus(() -> authService.logout("bad"), HttpStatus.UNAUTHORIZED);
+        }
+    }
+
+    // =========================================================
+    // loginWithGoogle
+    // =========================================================
+
+    @Nested
+    @DisplayName("loginWithGoogle")
+    class LoginWithGoogle {
+
+        private static final String RAW_ID_TOKEN = "google-id-token";
+        private static final String GOOGLE_SUB = "google-sub-123456";
+
+        private static GoogleTokenClaims claims() {
+            return new GoogleTokenClaims(
+                    GOOGLE_SUB,
+                    EMAIL,
+                    true,
+                    "Geronimo Rodriguez",
+                    FIRST_NAME,
+                    LAST_NAME
+            );
+        }
+
+        @Test
+        @DisplayName("401 – verifier rejects invalid, expired, mismatched aud or unverified token")
+        void verifierRejectsToken() {
+            when(googleIdTokenVerifier.verify(RAW_ID_TOKEN))
+                    .thenThrow(ArtelierException.unauthorized("Invalid or expired Google ID token"));
+
+            assertStatus(() -> authService.loginWithGoogle(new GoogleLoginRequest(RAW_ID_TOKEN)),
+                    HttpStatus.UNAUTHORIZED);
+
+            verifyNoInteractions(userIdentityRepository, userEmailService, userRepository,
+                    userSessionService, userJwtService);
+        }
+
+        @Test
+        @DisplayName("200 – existing Google identity resolves user and issues session")
+        void existingIdentitySignsIn() {
+            User user = userWithStatus(UserStatus.ACTIVE);
+            UserIdentity identity = UserIdentity.builder()
+                    .id(UUID.randomUUID())
+                    .user(user)
+                    .provider("google")
+                    .providerSubject(GOOGLE_SUB)
+                    .build();
+            IssuedSession issued = issuedFor(user, "refresh-google");
+
+            when(googleIdTokenVerifier.verify(RAW_ID_TOKEN)).thenReturn(claims());
+            when(userIdentityRepository.findByProviderAndProviderSubject("google", GOOGLE_SUB))
+                    .thenReturn(Optional.of(identity));
+            when(userSessionService.create(user)).thenReturn(issued);
+            stubTokens(user, issued);
+
+            AuthResponse response = authService.loginWithGoogle(new GoogleLoginRequest(RAW_ID_TOKEN));
+
+            assertThat(response.accessToken()).isEqualTo("access-token");
+            assertThat(response.refreshToken()).isEqualTo("refresh-google");
+            verifyNoInteractions(userEmailService, userRepository);
+        }
+
+        @Test
+        @DisplayName("200 – verified email owner exists: links Google identity and issues session")
+        void linksVerifiedExistingUser() {
+            User user = userWithStatus(UserStatus.ACTIVE);
+            IssuedSession issued = issuedFor(user, "refresh-linked");
+
+            when(googleIdTokenVerifier.verify(RAW_ID_TOKEN)).thenReturn(claims());
+            when(userIdentityRepository.findByProviderAndProviderSubject("google", GOOGLE_SUB))
+                    .thenReturn(Optional.empty());
+            when(userEmailService.findVerifiedOwner(EMAIL)).thenReturn(Optional.of(user));
+            when(userSessionService.create(user)).thenReturn(issued);
+            stubTokens(user, issued);
+
+            AuthResponse response = authService.loginWithGoogle(new GoogleLoginRequest(RAW_ID_TOKEN));
+
+            assertThat(response.accessToken()).isEqualTo("access-token");
+            verify(userIdentityRepository).saveAndFlush(argThat(id ->
+                    "google".equals(id.getProvider())
+                            && GOOGLE_SUB.equals(id.getProviderSubject())
+                            && id.getUser().equals(user)));
+            verify(userRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("409 – unverified account already uses email: rejects linking")
+        void unverifiedEmailConflict() {
+            when(googleIdTokenVerifier.verify(RAW_ID_TOKEN)).thenReturn(claims());
+            when(userIdentityRepository.findByProviderAndProviderSubject("google", GOOGLE_SUB))
+                    .thenReturn(Optional.empty());
+            when(userEmailService.findVerifiedOwner(EMAIL)).thenReturn(Optional.empty());
+            when(userEmailService.existsByEmail(EMAIL)).thenReturn(true);
+
+            assertStatus(() -> authService.loginWithGoogle(new GoogleLoginRequest(RAW_ID_TOKEN)),
+                    HttpStatus.CONFLICT);
+
+            verify(userRepository, never()).saveAndFlush(any());
+            verify(userIdentityRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(userSessionService, userJwtService);
+        }
+
+        @Test
+        @DisplayName("200 – new Google user: provisions ACTIVE BUYER, adds verified email, links identity")
+        void provisionsNewGoogleUser() {
+            UUID newUserId = UUID.randomUUID();
+            when(googleIdTokenVerifier.verify(RAW_ID_TOKEN)).thenReturn(claims());
+            when(userIdentityRepository.findByProviderAndProviderSubject("google", GOOGLE_SUB))
+                    .thenReturn(Optional.empty());
+            when(userEmailService.findVerifiedOwner(EMAIL)).thenReturn(Optional.empty());
+            when(userEmailService.existsByEmail(EMAIL)).thenReturn(false);
+            when(userRepository.existsByUsernameIgnoreCase("GeronimoRodriguez")).thenReturn(false);
+            when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> {
+                User u = inv.getArgument(0);
+                u.setId(newUserId);
+                return u;
+            });
+
+            User createdUser = User.builder()
+                    .id(newUserId)
+                    .username("GeronimoRodriguez")
+                    .firstName(FIRST_NAME)
+                    .lastName(LAST_NAME)
+                    .role(Role.BUYER)
+                    .status(UserStatus.ACTIVE)
+                    .build();
+            IssuedSession issued = issuedFor(createdUser, "refresh-new");
+            when(userSessionService.create(any(User.class))).thenReturn(issued);
+            when(userJwtService.generateAccessToken(eq(newUserId), any(), eq(Role.BUYER)))
+                    .thenReturn("access-token");
+            when(userJwtService.getAccessExpirationMs()).thenReturn(EXPIRATION_MS);
+            when(userMapper.toProfileResponse(any(User.class)))
+                    .thenAnswer(inv -> profileOf(inv.getArgument(0)));
+
+            AuthResponse response = authService.loginWithGoogle(new GoogleLoginRequest(RAW_ID_TOKEN));
+
+            assertThat(response.accessToken()).isEqualTo("access-token");
+            assertThat(response.refreshToken()).isEqualTo("refresh-new");
+
+            ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+            verify(userRepository).saveAndFlush(userCaptor.capture());
+            assertThat(userCaptor.getValue().getUsername()).isEqualTo("GeronimoRodriguez");
+            assertThat(userCaptor.getValue().getPasswordHash()).isNull();
+            assertThat(userCaptor.getValue().getPhoneCountryCode()).isNull();
+            assertThat(userCaptor.getValue().getPhoneNumber()).isNull();
+            assertThat(userCaptor.getValue().getRole()).isEqualTo(Role.BUYER);
+            assertThat(userCaptor.getValue().getStatus()).isEqualTo(UserStatus.ACTIVE);
+
+            verify(userEmailService).addVerifiedPrimaryEmail(newUserId, EMAIL);
+            verify(userIdentityRepository).saveAndFlush(argThat(id ->
+                    "google".equals(id.getProvider())
+                            && GOOGLE_SUB.equals(id.getProviderSubject())
+                            && newUserId.equals(id.getUser().getId())));
+        }
+
+        @Test
+        @DisplayName("403 – suspended account cannot sign in with Google")
+        void suspendedAccountRejected() {
+            User suspended = userWithStatus(UserStatus.SUSPENDED);
+            UserIdentity identity = UserIdentity.builder()
+                    .id(UUID.randomUUID())
+                    .user(suspended)
+                    .provider("google")
+                    .providerSubject(GOOGLE_SUB)
+                    .build();
+
+            when(googleIdTokenVerifier.verify(RAW_ID_TOKEN)).thenReturn(claims());
+            when(userIdentityRepository.findByProviderAndProviderSubject("google", GOOGLE_SUB))
+                    .thenReturn(Optional.of(identity));
+
+            assertStatus(() -> authService.loginWithGoogle(new GoogleLoginRequest(RAW_ID_TOKEN)),
+                    HttpStatus.FORBIDDEN);
+
+            verifyNoInteractions(userSessionService, userJwtService);
         }
     }
 }

@@ -541,4 +541,50 @@ public class UserEmailServiceImpl implements UserEmailService {
 
         userEmailRepository.delete(userEmail);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean existsByEmail(String email) {
+        String normalizedEmail = normalizeAddress(email);
+        return userEmailRepository.existsByEmail(normalizedEmail);
+    }
+
+    @Override
+    public UserEmailResponse addVerifiedPrimaryEmail(UUID userId, String email) {
+        requireNonNull(userId, USER_ID_PARAM);
+        String normalizedEmail = normalizeAddress(email);
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> UserNotFoundException.of(userId));
+
+        if (user.isSuspended()) {
+            throw UserSuspendedException.of(userId);
+        }
+
+        if (userEmailRepository.existsByEmail(normalizedEmail)) {
+            throw UserEmailAlreadyRegisteredException.of(normalizedEmail);
+        }
+
+        if (userEmailRepository.countByUserId(userId) >= MAX_EMAILS_PER_USER) {
+            throw EmailCollectionPolicyViolationException.maxEmailsReached(userId);
+        }
+
+        Instant now = Instant.now();
+        UserEmail userEmail = userEmailMapper.toEntity(
+                user,
+                normalizedEmail,
+                true,
+                true,
+                now
+        );
+        userEmailMapper.updateVerification(true, now, userEmail);
+
+        try {
+            userEmail = userEmailRepository.saveAndFlush(userEmail);
+        } catch (DataIntegrityViolationException ex) {
+            throw UserEmailAlreadyRegisteredException.of(normalizedEmail, ex);
+        }
+
+        return userEmailMapper.toResponse(userEmail);
+    }
 }

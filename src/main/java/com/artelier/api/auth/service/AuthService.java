@@ -1,5 +1,6 @@
 package com.artelier.api.auth.service;
 
+import com.artelier.api.auth.dto.request.GoogleLoginRequest;
 import com.artelier.api.auth.dto.request.LoginRequest;
 import com.artelier.api.auth.dto.request.RegisterRequest;
 import com.artelier.api.auth.dto.response.AuthResponse;
@@ -18,6 +19,20 @@ public interface AuthService {
      * @return an {@link AuthResponse} containing access and refresh tokens along with session details
      */
     AuthResponse login(LoginRequest loginRequest);
+
+    /**
+     * Authenticates a user using a Google OpenID Connect ID token.
+     *
+     * <p>Validates the token signature, issuer, expiration, audience ({@code aud})
+     * and {@code email_verified} claim. Resolves the existing account via
+     * {@code user_identities} ({@code provider = "google"}), links or creates a
+     * new {@code ACTIVE} {@code BUYER} account when appropriate, and issues a
+     * new access/refresh token pair.</p>
+     *
+     * @param googleLoginRequest the DTO containing the raw Google ID token
+     * @return an {@link AuthResponse} containing access and refresh tokens along with session details
+     */
+    AuthResponse loginWithGoogle(GoogleLoginRequest googleLoginRequest);
 
     /**
      * Registers a new user account in the system and returns the newly created user profile details.

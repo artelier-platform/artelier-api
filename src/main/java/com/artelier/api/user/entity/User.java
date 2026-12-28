@@ -80,17 +80,17 @@ public class User {
      * Unique, immutable-in-practice login handle.
      *
      * <p>Constraints are enforced both at the bean-validation level
-     * ({@code @NotBlank}, {@code @Size(max = 12)}, {@code @Pattern}) and at the
-     * database level ({@code unique = true}, {@code length = 12}, named unique
+     * ({@code @NotBlank}, {@code @Size(max = 40)}, {@code @Pattern}) and at the
+     * database level ({@code unique = true}, {@code length = 40}, named unique
      * constraint {@code uk_users_username}). The pattern restricts the character
      * set to a printable ASCII subset (no spaces, no characters outside
      * {@code !}–{@code ~} and a few allowed ranges) to keep usernames safe for
      * URLs and mentions.</p>
      */
     @NotBlank
-    @Size(max = 12)
-    @Pattern(regexp = "^[\\x21-\\x3F\\x41-\\x7E]{1,12}$")
-    @Column(nullable = false, unique = true, length = 12)
+    @Size(max = 40)
+    @Pattern(regexp = "^[\\x21-\\x3F\\x41-\\x7E]{1,40}$")
+    @Column(nullable = false, unique = true, length = 40)
     private String username;
 
     /**
