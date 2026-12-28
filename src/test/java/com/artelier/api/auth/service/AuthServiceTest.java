@@ -476,13 +476,18 @@ class AuthServiceTest {
         private static final String GOOGLE_SUB = "google-sub-123456";
 
         private static GoogleTokenClaims claims() {
+            return claims(true, FIRST_NAME, LAST_NAME, "Geronimo Rodriguez");
+        }
+
+        private static GoogleTokenClaims claims(
+                boolean emailVerified, String givenName, String familyName, String fullName) {
             return new GoogleTokenClaims(
                     GOOGLE_SUB,
                     EMAIL,
-                    true,
-                    "Geronimo Rodriguez",
-                    FIRST_NAME,
-                    LAST_NAME
+                    emailVerified,
+                    fullName,
+                    givenName,
+                    familyName
             );
         }
 
@@ -497,6 +502,22 @@ class AuthServiceTest {
 
             verifyNoInteractions(userIdentityRepository, userEmailService, userRepository,
                     userSessionService, userJwtService);
+        }
+
+        @Test
+        @DisplayName("401 – unverified Google email is rejected before linking or provisioning")
+        void unverifiedGoogleEmailRejected() {
+            when(googleIdTokenVerifier.verify(RAW_ID_TOKEN))
+                    .thenReturn(claims(false, FIRST_NAME, LAST_NAME, "Geronimo Rodriguez"));
+            when(userIdentityRepository.findByProviderAndProviderSubject("google", GOOGLE_SUB))
+                    .thenReturn(Optional.empty());
+
+            assertStatus(() -> authService.loginWithGoogle(new GoogleLoginRequest(RAW_ID_TOKEN)),
+                    HttpStatus.UNAUTHORIZED);
+
+            verify(userIdentityRepository, never()).saveAndFlush(any());
+            verify(userRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(userSessionService, userJwtService);
         }
 
         @Test
@@ -545,6 +566,24 @@ class AuthServiceTest {
                             && GOOGLE_SUB.equals(id.getProviderSubject())
                             && id.getUser().equals(user)));
             verify(userRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        @DisplayName("409 – concurrent identity linking triggers DataIntegrityViolationException")
+        void linkIdentityConflict() {
+            User user = userWithStatus(UserStatus.ACTIVE);
+
+            when(googleIdTokenVerifier.verify(RAW_ID_TOKEN)).thenReturn(claims());
+            when(userIdentityRepository.findByProviderAndProviderSubject("google", GOOGLE_SUB))
+                    .thenReturn(Optional.empty());
+            when(userEmailService.findVerifiedOwner(EMAIL)).thenReturn(Optional.of(user));
+            when(userIdentityRepository.saveAndFlush(any(UserIdentity.class)))
+                    .thenThrow(new DataIntegrityViolationException("uq_user_identities_provider_subject"));
+
+            assertStatus(() -> authService.loginWithGoogle(new GoogleLoginRequest(RAW_ID_TOKEN)),
+                    HttpStatus.CONFLICT);
+
+            verifyNoInteractions(userSessionService, userJwtService);
         }
 
         @Test
@@ -615,6 +654,68 @@ class AuthServiceTest {
                     "google".equals(id.getProvider())
                             && GOOGLE_SUB.equals(id.getProviderSubject())
                             && newUserId.equals(id.getUser().getId())));
+        }
+
+        @Test
+        @DisplayName("200 – retries username candidates on collision and falls back when names are blank")
+        void retriesUsernameAndUsesFallback() {
+            UUID newUserId = UUID.randomUUID();
+            GoogleTokenClaims blankNames = claims(true, null, null, " ");
+
+            when(googleIdTokenVerifier.verify(RAW_ID_TOKEN)).thenReturn(blankNames);
+            when(userIdentityRepository.findByProviderAndProviderSubject("google", GOOGLE_SUB))
+                    .thenReturn(Optional.empty());
+            when(userEmailService.findVerifiedOwner(EMAIL)).thenReturn(Optional.empty());
+            when(userEmailService.existsByEmail(EMAIL)).thenReturn(false);
+            when(userRepository.existsByUsernameIgnoreCase(anyString())).thenReturn(true);
+            when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> {
+                User u = inv.getArgument(0);
+                u.setId(newUserId);
+                return u;
+            });
+
+            User createdUser = User.builder()
+                    .id(newUserId)
+                    .username("u_googlesub123456")
+                    .firstName("User")
+                    .lastName("Google")
+                    .role(Role.BUYER)
+                    .status(UserStatus.ACTIVE)
+                    .build();
+            IssuedSession issued = issuedFor(createdUser, "refresh-fallback");
+            when(userSessionService.create(any(User.class))).thenReturn(issued);
+            when(userJwtService.generateAccessToken(eq(newUserId), any(), eq(Role.BUYER)))
+                    .thenReturn("access-token");
+            when(userJwtService.getAccessExpirationMs()).thenReturn(EXPIRATION_MS);
+            when(userMapper.toProfileResponse(any(User.class)))
+                    .thenAnswer(inv -> profileOf(inv.getArgument(0)));
+
+            AuthResponse response = authService.loginWithGoogle(new GoogleLoginRequest(RAW_ID_TOKEN));
+
+            assertThat(response.refreshToken()).isEqualTo("refresh-fallback");
+            ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+            verify(userRepository).saveAndFlush(userCaptor.capture());
+            assertThat(userCaptor.getValue().getUsername()).startsWith("u_");
+            assertThat(userCaptor.getValue().getFirstName()).isEqualTo("User");
+            assertThat(userCaptor.getValue().getLastName()).isEqualTo("Google");
+        }
+
+        @Test
+        @DisplayName("409 – DataIntegrityViolationException on last username attempt throws UsernameAlreadyTakenException")
+        void usernameRaceOnLastAttempt() {
+            when(googleIdTokenVerifier.verify(RAW_ID_TOKEN)).thenReturn(claims());
+            when(userIdentityRepository.findByProviderAndProviderSubject("google", GOOGLE_SUB))
+                    .thenReturn(Optional.empty());
+            when(userEmailService.findVerifiedOwner(EMAIL)).thenReturn(Optional.empty());
+            when(userEmailService.existsByEmail(EMAIL)).thenReturn(false);
+            when(userRepository.existsByUsernameIgnoreCase(anyString())).thenReturn(false);
+            when(userRepository.saveAndFlush(any(User.class)))
+                    .thenThrow(new DataIntegrityViolationException("uk_users_username"));
+
+            assertStatus(() -> authService.loginWithGoogle(new GoogleLoginRequest(RAW_ID_TOKEN)),
+                    HttpStatus.CONFLICT);
+
+            verifyNoInteractions(userSessionService, userJwtService);
         }
 
         @Test

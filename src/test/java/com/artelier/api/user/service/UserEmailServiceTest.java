@@ -93,7 +93,6 @@ class UserEmailServiceTest {
             e.setVerifiedAt(inv.getArgument(1));
             return null;
         }).when(userEmailMapper).updateVerification(anyBoolean(), any(Instant.class), any(UserEmail.class));
-        // updatePrimary es un método default de la interfaz: ejecutar el real
         doCallRealMethod().when(userEmailMapper).updatePrimary(anyBoolean(), any(UserEmail.class));
 
         when(emailRepository.saveAndFlush(any(UserEmail.class))).thenAnswer(inv -> {
@@ -944,6 +943,125 @@ class UserEmailServiceTest {
                     .isInstanceOf(NullArgumentException.class);
 
             verifyNoInteractions(rateLimiter, tokens, verificationProducer);
+        }
+    }
+
+    @Nested
+    @DisplayName("existsByEmail")
+    class ExistsByEmail {
+
+        @Test
+        @DisplayName("returns true when the normalized address exists")
+        void exists() {
+            givenForeignEmail(emailOf(otherUser, "taken@example.com", false, false));
+
+            assertThat(service.existsByEmail("  TAKEN@Example.COM ")).isTrue();
+            verify(emailRepository).existsByEmail("taken@example.com");
+        }
+
+        @Test
+        @DisplayName("returns false when the address is not registered")
+        void doesNotExist() {
+            when(emailRepository.existsByEmail("free@example.com")).thenReturn(false);
+
+            assertThat(service.existsByEmail("free@example.com")).isFalse();
+        }
+
+        @ParameterizedTest(name = "[{0}] is not a valid address")
+        @ValueSource(strings = {"", "   ", "not-an-email", "a@"})
+        @DisplayName("rejects blank or malformed address without querying the repository")
+        void invalidAddress(String address) {
+            assertThatThrownBy(() -> service.existsByEmail(address))
+                    .isInstanceOf(IllegalArgumentException.class);
+
+            verify(emailRepository, never()).existsByEmail(anyString());
+        }
+    }
+
+    @Nested
+    @DisplayName("addVerifiedPrimaryEmail")
+    class AddVerifiedPrimaryEmail {
+
+        @Test
+        @DisplayName("persists a verified primary email without issuing tokens or Kafka events")
+        void addsVerifiedPrimary() {
+            Instant before = Instant.now();
+
+            UserEmailResponse response = service.addVerifiedPrimaryEmail(userId, "  Google@Example.COM ");
+
+            Instant after = Instant.now();
+
+            ArgumentCaptor<UserEmail> captor = ArgumentCaptor.forClass(UserEmail.class);
+            verify(emailRepository).saveAndFlush(captor.capture());
+            UserEmail saved = captor.getValue();
+            assertThat(saved.getEmail()).isEqualTo("google@example.com");
+            assertThat(saved.getUser()).isSameAs(user);
+            assertThat(saved.isPrimary()).isTrue();
+            assertThat(saved.isVerified()).isTrue();
+            assertThat(saved.getVerifiedAt()).isBetween(before, after);
+
+            assertThat(response.email()).isEqualTo("google@example.com");
+            assertThat(response.isPrimary()).isTrue();
+            assertThat(response.isVerified()).isTrue();
+            assertThat(response.verifiedAt()).isBetween(before, after);
+
+            verifyNoInteractions(tokens, verificationProducer, accountVerificationService);
+        }
+
+        @Test
+        @DisplayName("404 – unknown user")
+        void unknownUser() {
+            when(userRepository.findById(userId)).thenReturn(Optional.empty());
+
+            thrown(UserNotFoundException.class, HttpStatus.NOT_FOUND,
+                    () -> service.addVerifiedPrimaryEmail(userId, "google@example.com"));
+
+            assertNothingChanged();
+        }
+
+        @Test
+        @DisplayName("403 – suspended account")
+        void suspendedAccount() {
+            user.setStatus(UserStatus.SUSPENDED);
+
+            thrown(UserSuspendedException.class, HttpStatus.FORBIDDEN,
+                    () -> service.addVerifiedPrimaryEmail(userId, "google@example.com"));
+
+            assertNothingChanged();
+        }
+
+        @Test
+        @DisplayName("409 – email already registered")
+        void alreadyRegistered() {
+            givenForeignEmail(emailOf(otherUser, "taken@example.com", true, true));
+
+            thrown(UserEmailAlreadyRegisteredException.class, HttpStatus.CONFLICT,
+                    () -> service.addVerifiedPrimaryEmail(userId, "taken@example.com"));
+
+            assertNothingChanged();
+        }
+
+        @Test
+        @DisplayName("409 – max emails per user reached")
+        void maxEmailsReached() {
+            givenEmails(existingEmails(3));
+
+            thrown(EmailCollectionPolicyViolationException.class, HttpStatus.CONFLICT,
+                    () -> service.addVerifiedPrimaryEmail(userId, "google@example.com"));
+
+            assertNothingChanged();
+        }
+
+        @Test
+        @DisplayName("409 – concurrent insert triggers DataIntegrityViolationException")
+        void raceOnUniqueConstraint() {
+            when(emailRepository.saveAndFlush(any(UserEmail.class)))
+                    .thenThrow(new DataIntegrityViolationException("uk_user_emails_email"));
+
+            thrown(UserEmailAlreadyRegisteredException.class, HttpStatus.CONFLICT,
+                    () -> service.addVerifiedPrimaryEmail(userId, "google@example.com"));
+
+            verifyNoInteractions(tokens, verificationProducer);
         }
     }
 }
