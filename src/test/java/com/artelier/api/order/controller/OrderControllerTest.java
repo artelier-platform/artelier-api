@@ -1,5 +1,7 @@
 package com.artelier.api.order.controller;
 
+import com.artelier.api.auth.service.SessionCacheService;
+
 import com.artelier.api.auth.security.UserPrincipal;
 import com.artelier.api.config.WithSecurity;
 import com.artelier.api.order.dto.request.OrderRequest;
@@ -53,6 +55,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithSecurity
 @DisplayName("OrderController")
 class OrderControllerTest {
+
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
     private static final Instant CREATED_AT = Instant.parse("2026-05-04T15:30:00Z");
 

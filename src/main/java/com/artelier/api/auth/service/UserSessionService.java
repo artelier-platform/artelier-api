@@ -38,6 +38,15 @@ public interface UserSessionService {
     void revoke(String refreshToken, SessionRevocationReason reason);
 
     /**
+     * Revokes all active sessions belonging to the specified user for the given reason.
+     *
+     * @param userId unique identifier of the user whose sessions should be revoked
+     * @param reason business or security {@link SessionRevocationReason} applied to the revocation
+     * @return the number of sessions that were revoked
+     */
+    int revokeAll(UUID userId, SessionRevocationReason reason);
+
+    /**
      * Checks whether a specific session is currently active and valid for the given user.
      *
      * @param sessionId the unique identifier of the session

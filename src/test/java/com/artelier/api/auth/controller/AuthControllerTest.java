@@ -1,5 +1,7 @@
 package com.artelier.api.auth.controller;
 
+import com.artelier.api.auth.service.SessionCacheService;
+
 import com.artelier.api.auth.dto.request.GoogleLoginRequest;
 import com.artelier.api.auth.dto.request.LoginRequest;
 import com.artelier.api.auth.dto.request.RefreshTokenRequest;
@@ -49,6 +51,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         CustomAccessDeniedHandler.class})
 @DisplayName("AuthController")
 class AuthControllerTest {
+
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;

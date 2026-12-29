@@ -1,5 +1,8 @@
 package com.artelier.api.config;
 
+import com.artelier.api.auth.service.SessionCacheService;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
 import com.artelier.api.auth.security.CustomAccessDeniedHandler;
 import com.artelier.api.auth.security.CustomAuthenticationEntryPoint;
 import com.artelier.api.auth.security.JwtFilter;

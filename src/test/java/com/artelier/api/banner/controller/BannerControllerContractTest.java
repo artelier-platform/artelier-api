@@ -1,5 +1,7 @@
 package com.artelier.api.banner.controller;
 
+import com.artelier.api.auth.service.SessionCacheService;
+
 import com.artelier.api.banner.dto.response.BannerResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
 import com.artelier.api.banner.service.BannerService;
@@ -36,6 +38,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithSecurity
 @DisplayName("BannerController – GET /banners contract")
 class BannerControllerContractTest {
+
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
     private static final Instant CREATED_AT = Instant.parse("2026-10-27T10:00:00Z");
 

@@ -25,6 +25,7 @@ import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -48,6 +49,7 @@ class UserSessionServiceValidationTest {
     @Mock private UserSessionRepository sessionRepository;
     @Mock private RefreshTokenHasher hasher;
     @Mock private UserSessionMapper userSessionMapper;
+    @Mock private SessionCacheService sessionCacheService;
 
     private UserSessionServiceImpl service;
     private User user;
@@ -56,7 +58,8 @@ class UserSessionServiceValidationTest {
     void setUp() {
         JwtProperties jwt = new JwtProperties();
         jwt.setRefreshExpirationDays(REFRESH_DAYS);
-        service = new UserSessionServiceImpl(sessionRepository, hasher, jwt, userSessionMapper);
+        service = new UserSessionServiceImpl(sessionRepository, hasher, jwt,
+                userSessionMapper, sessionCacheService);
 
         lenient().when(hasher.hash(anyString()))
                 .thenAnswer(inv -> "hash:" + inv.getArgument(0));
@@ -345,6 +348,65 @@ class UserSessionServiceValidationTest {
         @DisplayName("400 – both ids null")
         void bothNull() {
             assertStatus(() -> service.isActive(null, null), HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    // =========================================================
+    // session cache eviction
+    // =========================================================
+
+    @Nested
+    @DisplayName("session cache eviction")
+    class CacheEviction {
+
+        private final UUID otherSessionId = UUID.randomUUID();
+
+        @Test
+        @DisplayName("logout evicts only the target session")
+        void logoutEvictsOnlyTarget() {
+            UserSession session = activeSession();
+            when(sessionRepository.findByRefreshTokenHash(HASH)).thenReturn(Optional.of(session));
+
+            service.revoke(TOKEN, SessionRevocationReason.USER_LOGOUT);
+
+            verify(sessionCacheService).evict(session.getId());
+            verifyNoMoreInteractions(sessionCacheService);
+        }
+
+        @Test
+        @DisplayName("revokeAll evicts every session of the user")
+        void revokeAllEvictsEverySession() {
+            UUID sessionId = UUID.randomUUID();
+            when(sessionRepository.findIdsByUserId(user.getId()))
+                    .thenReturn(List.of(sessionId, otherSessionId));
+
+            service.revokeAll(user.getId(), SessionRevocationReason.SECURITY_ACTION);
+
+            verify(sessionCacheService).evict(sessionId);
+            verify(sessionCacheService).evict(otherSessionId);
+        }
+
+        @Test
+        @DisplayName("a successful rotation evicts the session")
+        void rotationEvicts() {
+            UserSession session = activeSession();
+            when(sessionRepository.findByRefreshTokenHash(HASH)).thenReturn(Optional.of(session));
+            when(sessionRepository.rotateRefreshTokenHash(any(), any(), any())).thenReturn(1);
+
+            service.rotate(TOKEN);
+
+            verify(sessionCacheService).evict(session.getId());
+        }
+
+        @Test
+        @DisplayName("a failed rotation evicts nothing")
+        void failedRotationDoesNotEvict() {
+            when(sessionRepository.findByRefreshTokenHash(HASH)).thenReturn(Optional.of(activeSession()));
+            when(sessionRepository.rotateRefreshTokenHash(any(), any(), any())).thenReturn(0);
+
+            assertStatus(() -> service.rotate(TOKEN), HttpStatus.UNAUTHORIZED);
+
+            verifyNoInteractions(sessionCacheService);
         }
     }
 }

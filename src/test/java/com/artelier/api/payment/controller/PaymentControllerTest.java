@@ -1,5 +1,7 @@
 package com.artelier.api.payment.controller;
 
+import com.artelier.api.auth.service.SessionCacheService;
+
 import com.artelier.api.auth.security.UserPrincipal;
 import com.artelier.api.config.WithSecurity;
 import com.artelier.api.integration.wompi.dto.request.CardPaymentMethod;
@@ -61,6 +63,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithSecurity
 @DisplayName("PaymentController")
 class PaymentControllerTest {
+
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
     private static final Instant PAID_AT = Instant.parse("2026-05-07T00:00:00Z");
 

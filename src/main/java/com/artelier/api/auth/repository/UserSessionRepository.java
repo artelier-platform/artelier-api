@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -37,6 +38,20 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
      */
     @SuppressWarnings("unused")
     Optional<UserSession> findByPreviousRefreshTokenHash(String previousRefreshTokenHash);
+
+    /**
+     * Retrieves the identifiers of all sessions belonging to the specified user.
+     *
+     * @param userId unique identifier of the session owner
+     * @return list of session identifiers associated with {@code userId}
+     */
+    @SuppressWarnings("unused")
+    @Query("""
+    SELECT s.id
+    FROM UserSession s
+    WHERE s.user.id = :userId
+""")
+    List<UUID> findIdsByUserId(@Param("userId") UUID userId);
 
     /**
      * Rotates an existing refresh token hash by updating it with a new hash value,

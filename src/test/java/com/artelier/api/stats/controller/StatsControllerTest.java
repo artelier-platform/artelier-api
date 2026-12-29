@@ -1,5 +1,7 @@
 package com.artelier.api.stats.controller;
 
+import com.artelier.api.auth.service.SessionCacheService;
+
 import com.artelier.api.config.WithSecurity;
 import com.artelier.api.stats.dto.response.StatsResponse;
 import com.artelier.api.stats.service.StatsService;
@@ -22,6 +24,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(StatsController.class)
 @WithSecurity
 class StatsControllerTest {
+
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
     @Autowired
     private MockMvc mockMvc;

@@ -1,5 +1,7 @@
 package com.artelier.api.user.controller;
 
+import com.artelier.api.auth.service.SessionCacheService;
+
 import com.artelier.api.config.WithSecurity;
 import com.artelier.api.user.dto.response.UserEmailResponse;
 import com.artelier.api.user.exception.*;
@@ -43,6 +45,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithSecurity
 @DisplayName("UserEmailController")
 class UserEmailControllerTest {
+
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
     @Autowired private MockMvc mockMvc;
 

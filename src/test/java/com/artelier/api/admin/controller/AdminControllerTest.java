@@ -1,5 +1,7 @@
 package com.artelier.api.admin.controller;
 
+import com.artelier.api.auth.service.SessionCacheService;
+
 import com.artelier.api.banner.dto.request.ItemBannerRequest;
 import com.artelier.api.banner.dto.response.BannerResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
@@ -46,6 +48,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithSecurity
 @DisplayName("AdminController")
 class AdminControllerTest {
+
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
     @Autowired
     private MockMvc mockMvc;

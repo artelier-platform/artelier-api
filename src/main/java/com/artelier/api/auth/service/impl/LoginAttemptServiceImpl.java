@@ -6,18 +6,23 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
+import io.github.bucket4j.BucketConfiguration;
+import io.github.bucket4j.distributed.proxy.ProxyManager;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 
 /**
- * In-memory implementation of {@link LoginAttemptService} backed by a Caffeine
- * cache and Bucket rate-limiting buckets.
+ * Distributed {@link LoginAttemptService} implementation backed by Bucket4j's
+ * {@link ProxyManager} (typically Redis) with a bounded Caffeine local
+ * fallback cache.
  *
- * <p>Each normalized key gets a token bucket with a capacity of 5 attempts,
- * refilling 1 token every 5 minutes. Inactive entries expire after 30 minutes
- * of access, and the cache is bounded to 10,000 entries to prevent unbounded
- * memory growth.</p>
+ * <p>Each normalized key is rate-limited using a token bucket with a capacity
+ * of 5 attempts and an interval refill of 1 token every 5 minutes. If Redis or
+ * the distributed proxy is unavailable, operations gracefully degrade to an
+ * in-memory Caffeine cache whose entries expire after 30 minutes of inactivity
+ * and are capped at 10,000 entries.</p>
  *
  * @see LoginAttemptService
  */
@@ -25,79 +30,126 @@ import java.time.Duration;
 public class LoginAttemptServiceImpl implements LoginAttemptService {
 
     /**
-     * Cache mapping normalized attempt keys to their corresponding Bucket4j
-     * rate-limiting buckets.
+     * Key prefix applied to distributed rate-limit buckets.
      */
-    private final Cache<String, Bucket> buckets = Caffeine.newBuilder()
+    private static final String PREFIX = "login-attempts:";
+
+    /**
+     * Distributed Bucket4j proxy manager used to resolve and manage remote
+     * buckets.
+     */
+    private final ProxyManager<String> proxyManager;
+
+    /**
+     * Local fallback cache used only while the distributed store is unavailable.
+     */
+    private final Cache<String, Bucket> fallback = Caffeine.newBuilder()
             .expireAfterAccess(Duration.ofMinutes(30))
             .maximumSize(10_000)
             .build();
 
     /**
-     * Creates a new Bucket4j {@link Bucket} configured with a maximum capacity
-     * of 5 tokens and an interval refill of 1 token every 5 minutes.
-     *
-     * @return a configured token bucket instance
+     * Shared Bucket4j configuration applied when initializing remote buckets.
      */
-    private Bucket newBucket() {
-        Bandwidth limit = Bandwidth.builder()
-                .capacity(5)
-                .refillIntervally(1, Duration.ofMinutes(5))
-                .build();
-
-        return Bucket.builder().addLimit(limit).build();
-    }
+    private final BucketConfiguration configuration = BucketConfiguration.builder()
+            .addLimit(limit())
+            .build();
 
     /**
-     * Retrieves an existing {@link Bucket} for the given key or creates and
-     * caches a new one if absent.
+     * Creates a new service instance with a lazily injected distributed
+     * {@link ProxyManager}.
      *
-     * @param key raw key identifying the login target (such as a user ID,
-     *            username, email, or IP)
-     * @return the bucket associated with the normalized key
+     * @param proxyManager distributed bucket proxy manager; injected lazily to
+     *                     avoid startup coupling with Redis initialization
      */
-    private Bucket getBucket(String key) {
-        String normalizedKey = StringNormalizer.normalizeLowerTrim(key);
-        return buckets.get(normalizedKey, ignored -> newBucket());
+    public LoginAttemptServiceImpl(@Lazy ProxyManager<String> proxyManager) {
+        this.proxyManager = proxyManager;
     }
 
     /**
      * {@inheritDoc}
      *
-     * <p>Normalizes {@code key} and resets the cached bucket if present,
-     * without creating a new bucket when no entry exists.</p>
+     * <p>Normalizes {@code key} and attempts to consume 1 token from the
+     * distributed bucket, falling back to a local Caffeine bucket on
+     * {@link RuntimeException}.</p>
      */
     @Override
-    public void reset(String key) {
-        String normalizedKey = StringNormalizer.normalizeLowerTrim(key);
-        Bucket bucket = buckets.getIfPresent(normalizedKey);
-
-        if (bucket != null) {
-            bucket.reset();
+    public boolean tryConsume(String key) {
+        String normalized = StringNormalizer.normalizeLowerTrim(key);
+        try {
+            return remoteBucket(normalized).tryConsume(1);
+        } catch (RuntimeException e) {
+            return localBucket(normalized).tryConsume(1);
         }
     }
 
     /**
      * {@inheritDoc}
      *
-     * <p>Normalizes {@code key}, ensures a bucket exists, and attempts to
-     * consume 1 token from it.</p>
+     * <p>Normalizes {@code key} and returns the remaining tokens from the
+     * distributed bucket, falling back to a local Caffeine bucket on
+     * {@link RuntimeException}.</p>
      */
     @Override
-    public boolean tryConsume(String key) {
-        String normalizedKey = StringNormalizer.normalizeLowerTrim(key);
-        return getBucket(normalizedKey).tryConsume(1);
+    public long getAvailableTokens(String key) {
+        String normalized = StringNormalizer.normalizeLowerTrim(key);
+        try {
+            return remoteBucket(normalized).getAvailableTokens();
+        } catch (RuntimeException e) {
+            return localBucket(normalized).getAvailableTokens();
+        }
     }
 
     /**
      * {@inheritDoc}
      *
-     * <p>Normalizes {@code key}, ensures a bucket exists, and returns its
-     * current available token count.</p>
+     * <p>Invalidates any local fallback entry for {@code key} and attempts to
+     * remove the corresponding distributed proxy. Failures while talking to the
+     * distributed store are ignored so the remote entry can expire naturally.</p>
      */
     @Override
-    public long getAvailableTokens(String key) {
-        String normalizedKey = StringNormalizer.normalizeLowerTrim(key);
-        return getBucket(normalizedKey).getAvailableTokens();
+    public void reset(String key) {
+        String normalized = StringNormalizer.normalizeLowerTrim(key);
+        fallback.invalidate(normalized);
+        try {
+            proxyManager.removeProxy(PREFIX + normalized);
+        } catch (RuntimeException e) {
+            // Redis is down: the remote key will expire on its own
+        }
+    }
+
+    /**
+     * Resolves or creates a distributed {@link Bucket} for the given normalized
+     * key.
+     *
+     * @param key normalized login attempt key
+     * @return distributed bucket proxy bound to {@code PREFIX + key}
+     */
+    private Bucket remoteBucket(String key) {
+        return proxyManager.builder().build(PREFIX + key, () -> configuration);
+    }
+
+    /**
+     * Resolves or creates a local fallback {@link Bucket} for the given
+     * normalized key.
+     *
+     * @param key normalized login attempt key
+     * @return in-memory fallback bucket
+     */
+    private Bucket localBucket(String key) {
+        return fallback.get(key, ignored -> Bucket.builder().addLimit(limit()).build());
+    }
+
+    /**
+     * Builds the shared rate-limit bandwidth policy: 5 tokens capacity,
+     * refilling 1 token every 5 minutes.
+     *
+     * @return configured {@link Bandwidth} limit
+     */
+    private static Bandwidth limit() {
+        return Bandwidth.builder()
+                .capacity(5)
+                .refillIntervally(1, Duration.ofMinutes(5))
+                .build();
     }
 }
