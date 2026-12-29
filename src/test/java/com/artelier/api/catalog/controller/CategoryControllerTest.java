@@ -1,5 +1,7 @@
 package com.artelier.api.catalog.controller;
 
+import com.artelier.api.auth.service.SessionCacheService;
+
 import com.artelier.api.catalog.dto.response.CategoryResponse;
 import com.artelier.api.catalog.service.CategoryService;
 import com.artelier.api.config.WithSecurity;
@@ -31,6 +33,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithSecurity
 @DisplayName("CategoryController")
 class CategoryControllerTest {
+
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
     @Autowired
     private MockMvc mockMvc;

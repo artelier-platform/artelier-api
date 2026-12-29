@@ -1,5 +1,7 @@
 package com.artelier.api.review.controller;
 
+import com.artelier.api.auth.service.SessionCacheService;
+
 import com.artelier.api.config.TestAuth;
 import com.artelier.api.config.WithSecurity;
 import com.artelier.api.order.enums.OrderStatus;
@@ -59,6 +61,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithSecurity
 @DisplayName("ReviewController")
 class ReviewControllerTest {
+
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
     private static final String BASE = "/reviews";
 

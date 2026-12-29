@@ -5,6 +5,7 @@ import com.artelier.api.auth.enums.SessionRevocationReason;
 import com.artelier.api.auth.mapper.UserSessionMapper;
 import com.artelier.api.auth.model.IssuedSession;
 import com.artelier.api.auth.repository.UserSessionRepository;
+import com.artelier.api.auth.service.SessionCacheService;
 import com.artelier.api.auth.service.UserSessionService;
 import com.artelier.api.auth.util.RefreshTokenHasher;
 import com.artelier.api.shared.config.properties.JwtProperties;
@@ -14,17 +15,23 @@ import com.artelier.api.user.entity.User;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 
 /**
- * Implementation of {@link UserSessionService} responsible for managing user sessions,
- * issuing credentials, secure token rotation, and threat detection mechanisms such as
- * token reuse and compromise mitigation.
+ * Implementation of {@link UserSessionService} responsible for managing user
+ * sessions, issuing credentials, secure token rotation, and threat detection
+ * mechanisms such as token reuse and compromise mitigation.
  *
- * <p>The refresh-token lifetime is sourced from {@link JwtProperties}.</p>
+ * <p>The refresh-token lifetime is sourced from {@link JwtProperties}, and
+ * session cache evictions via {@link SessionCacheService} are deferred until
+ * after transaction commit to prevent stale cache re-population by concurrent
+ * requests.</p>
  */
 @RequiredArgsConstructor
 @Service
@@ -35,11 +42,12 @@ public class UserSessionServiceImpl implements UserSessionService {
     private final RefreshTokenHasher refreshTokenHasher;
     private final JwtProperties jwt;
     private final UserSessionMapper userSessionMapper;
+    private final SessionCacheService sessionCacheService;
 
     /**
      * {@inheritDoc}
      *
-     * @throws ArtelierException if the provided user is null
+     * @throws ArtelierException if {@code user} is {@code null}
      */
     @Override
     public IssuedSession create(User user) {
@@ -65,8 +73,9 @@ public class UserSessionServiceImpl implements UserSessionService {
     /**
      * {@inheritDoc}
      *
-     * <p>Configured with {@code noRollbackFor = ArtelierException.class} to ensure audit records
-     * or security flags can be preserved even when unauthorized exceptions occur during rotation.</p>
+     * <p>Configured with {@code noRollbackFor = ArtelierException.class} so
+     * security flags, revocation state, or post-commit cache evictions are
+     * preserved when unauthorized exceptions occur during rotation.</p>
      */
     @Override
     @Transactional(noRollbackFor = ArtelierException.class)
@@ -77,8 +86,13 @@ public class UserSessionServiceImpl implements UserSessionService {
     /**
      * {@inheritDoc}
      *
-     * <p>Revokes the target session and triggers a cascade global revocation across all active user sessions
-     * if the revocation reason represents a security threat.</p>
+     * <p>Revokes the session matching {@code refreshToken}, schedules cache
+     * eviction after commit, and cascades a global revocation across all      * the user's sessions when {@code reason} is neither
+     * {@link SessionRevocationReason#USER_LOGOUT} nor
+     * {@link SessionRevocationReason#SESSION_EXPIRED}.</p>
+     *
+     * @throws ArtelierException if {@code refreshToken} is {@code null} or no
+     *                           matching session exists
      */
     @Override
     public void revoke(String refreshToken, SessionRevocationReason reason) {
@@ -95,16 +109,35 @@ public class UserSessionServiceImpl implements UserSessionService {
 
         userSession.revoke(reason);
         userSessionRepository.save(userSession);
+        evictAfterCommit(List.of(userSession.getId()));
 
         if (reason != SessionRevocationReason.USER_LOGOUT
                 && reason != SessionRevocationReason.SESSION_EXPIRED) {
-            userSessionRepository.revokeAllByUserId(
-                    userSession.getUser().getId(), Instant.now(), reason);
+            revokeAll(userSession.getUser().getId(), reason);
         }
     }
 
     /**
      * {@inheritDoc}
+     *
+     * <p>Captures the affected session IDs before bulk revocation so every
+     * corresponding entry can be evicted from {@link SessionCacheService} after
+     * the transaction commits.</p>
+     */
+    @Override
+    public int revokeAll(UUID userId, SessionRevocationReason reason) {
+        // Read the ids first so every affected cache entry can be evicted
+        List<UUID> sessionIds = userSessionRepository.findIdsByUserId(userId);
+        int revokedSessions = userSessionRepository.revokeAllByUserId(userId, Instant.now(), reason);
+        evictAfterCommit(sessionIds);
+        return revokedSessions;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @throws ArtelierException if {@code sessionId} or {@code userId} is
+     *                           {@code null}
      */
     @Override
     public boolean isActive(UUID sessionId, UUID userId) {
@@ -122,18 +155,21 @@ public class UserSessionServiceImpl implements UserSessionService {
     // Private methods
     // --------------------------------------------------
 
-
     /**
      * Rotates the refresh token associated with an existing user session.
      *
-     * <p>The token is first looked up as the CURRENT hash of a session, so a normal
-     * rotation never touches the previous-hash lookup. Only when no session holds it
-     * as current is it checked against the previous hashes: a match means an already
-     * consumed token is being replayed, which revokes every session of its owner.</p>
+     * <p>Looks up {@code currentRefreshToken} as the current hash first so
+     * normal rotations avoid querying previous hashes. Only when no current
+     * match exists is the previous-hash lookup performed to detect replay of a
+     * consumed token and revoke all sessions for that user. On successful
+     * rotation, cache eviction is scheduled for after commit.</p>
      *
      * @param currentRefreshToken raw refresh token to be rotated
-     * @return an {@link IssuedSession} containing the updated session and the new raw token
-     * @throws ArtelierException if the token is invalid, expired, revoked, or previously consumed
+     * @return an {@link IssuedSession} containing the updated session and the
+     *         new raw token
+     * @throws ArtelierException if the token is blank/null, unknown, expired,
+     *                           already revoked, already consumed, or belongs to
+     *                           a non-active user
      */
     private IssuedSession rotateUserSession(String currentRefreshToken) {
         if (currentRefreshToken == null || currentRefreshToken.isBlank()) {
@@ -158,9 +194,7 @@ public class UserSessionServiceImpl implements UserSessionService {
         }
 
         if (userSession.isRevoked()) {
-            int revokedSessions = userSessionRepository.revokeAllByUserId(
-                    user.getId(), now,
-                    SessionRevocationReason.SECURITY_ACTION);
+            int revokedSessions = revokeAll(user.getId(), SessionRevocationReason.SECURITY_ACTION);
 
             String message = revokedSessions == 1
                     ? "Session already revoked; 1 session was revoked."
@@ -195,22 +229,25 @@ public class UserSessionServiceImpl implements UserSessionService {
             );
         }
 
+        evictAfterCommit(List.of(userSession.getId()));
+
         return new IssuedSession(userSession, newRefreshToken);
     }
 
     /**
-     * Detects token reuse attempts by checking if a presented token matches a previously
-     * rotated hash. If matched, it triggers a global revocation for the user as a security safeguard.
+     * Checks whether {@code refreshTokenHash} matches a previously rotated
+     * refresh token and, if so, revokes all sessions for that user as a
+     * compromise safeguard.
      *
-     * @param refreshTokenHash the hash of the suspicious refresh token
-     * @throws ArtelierException with an unauthorized status if reuse is detected
+     * @param refreshTokenHash hash of the presented refresh token
+     * @throws ArtelierException with unauthorized status if token reuse is
+     *                           detected
      */
     private void revokeAllSessionsIfTokenReused(String refreshTokenHash) {
         userSessionRepository.findByPreviousRefreshTokenHash(refreshTokenHash)
                 .ifPresent(session -> {
-                    int revokedSessions = userSessionRepository.revokeAllByUserId(
+                    int revokedSessions = revokeAll(
                             session.getUser().getId(),
-                            Instant.now(),
                             SessionRevocationReason.SECURITY_ACTION
                     );
 
@@ -220,5 +257,29 @@ public class UserSessionServiceImpl implements UserSessionService {
 
                     throw ArtelierException.unauthorized(message);
                 });
+    }
+
+    /**
+     * Schedules {@link SessionCacheService#evict(UUID)} for each ID in
+     * {@code sessionIds} after the current transaction commits, avoiding a race
+     * where a concurrent request re-caches pre-revocation state. If no
+     * transaction synchronization is active (for example, in unit tests),
+     * eviction runs immediately.
+     *
+     * @param sessionIds identifiers of sessions to evict from the cache
+     */
+    private void evictAfterCommit(List<UUID> sessionIds) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            // No transaction (e.g. plain unit tests): evict right away
+            sessionIds.forEach(sessionCacheService::evict);
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                sessionIds.forEach(sessionCacheService::evict);
+            }
+        });
     }
 }

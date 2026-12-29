@@ -1,6 +1,7 @@
 package com.artelier.api.auth.security;
 
 import com.artelier.api.auth.enums.TokenReason;
+import com.artelier.api.auth.service.SessionCacheService;
 import com.artelier.api.auth.service.UserSessionService;
 import com.artelier.api.shared.security.SecurityRoutes;
 import com.artelier.api.user.entity.User;
@@ -28,12 +29,15 @@ import java.util.UUID;
 import static com.artelier.api.shared.security.SecurityPathMatcher.matchesAny;
 
 /**
- * Filter responsible for intercepting incoming HTTP requests to validate JSON Web Tokens (JWT),
- * verify active session states, check user account status, and populate the Spring Security context.
+ * Servlet filter that validates Bearer access JWTs, checks session validity
+ * using a cache-aside strategy, enforces account status rules, and populates
+ * the Spring Security {@link SecurityContextHolder}.
  *
- * <p>Users in {@code PENDING_VERIFICATION} keep a valid session, but are only allowed to reach
- * the routes listed in {@link SecurityRoutes#USER_PENDING_VERIFICATION_ROUTES}. Any other
- * protected route answers 403, while public GET routes behave as if the request were anonymous.</p>
+ * <p>Users with {@link UserStatus#PENDING_VERIFICATION} retain a valid session
+ * but are restricted to {@link SecurityRoutes#USER_PENDING_VERIFICATION_ROUTES}.
+ * Other protected routes return 403, whereas public {@code GET} routes continue
+ * anonymously. Invalid or inactive tokens clear the security context and pass
+ * the request down the filter chain so downstream security rules handle it.</p>
  */
 @AllArgsConstructor
 @Component
@@ -44,41 +48,37 @@ public class JwtFilter extends OncePerRequestFilter {
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
     private final AccessDeniedHandler accessDeniedHandler;
     private final UserSessionService userSessionService;
+    private final SessionCacheService sessionCacheService;
 
     /**
-     * Determines whether the filter should be bypassed for specific request paths.
+     * Skips token filtering for public authentication endpoints.
      *
-     * <p>Excludes public authentication endpoints (such as login and registration) from token filtering.</p>
-     *
-     * @param request the current HTTP request
-     * @return {@code true} if the filter should be skipped; {@code false} otherwise
+     * @param request current HTTP request
+     * @return {@code true} if the request path matches
+     *         {@link SecurityRoutes#PUBLIC_AUTH_ROUTES}
      */
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
-        return matchesAny(
-                SecurityRoutes.PUBLIC_AUTH_ROUTES,
-                request.getServletPath()
-        );
+        return matchesAny(SecurityRoutes.PUBLIC_AUTH_ROUTES, request.getServletPath());
     }
 
     /**
-     * Checks whether the requested path is allowed for users whose accounts are still pending verification.
+     * Checks whether the requested path is permitted for users whose email is
+     * still pending verification.
      *
-     * @param request the current HTTP request
-     * @return {@code true} if the path is accessible for pending verification users; {@code false} otherwise
+     * @param request current HTTP request
+     * @return {@code true} if the path is allowed for pending-verification users
      */
     protected boolean isAllowedForPendingUser(HttpServletRequest request) {
-        return matchesAny(
-                SecurityRoutes.USER_PENDING_VERIFICATION_ROUTES,
-                request.getServletPath()
-        );
+        return matchesAny(SecurityRoutes.USER_PENDING_VERIFICATION_ROUTES, request.getServletPath());
     }
 
     /**
-     * Checks whether the request targets a route that is public for GET requests (e.g., the catalog).
+     * Determines whether the request is a {@code GET} targeting a route listed
+     * in {@link SecurityRoutes#PUBLIC_GET_ROUTES}.
      *
-     * @param request the current HTTP request
-     * @return {@code true} if the method is GET and the path is in the public GET routes
+     * @param request current HTTP request
+     * @return {@code true} if the request targets a public GET endpoint
      */
     private boolean isPublicGet(HttpServletRequest request) {
         return HttpMethod.GET.matches(request.getMethod())
@@ -86,11 +86,12 @@ public class JwtFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Clears the security context and answers 401 through the custom authentication entry point.
+     * Clears the security context and delegates a 401 unauthorized response to
+     * {@link #authenticationEntryPoint}.
      *
-     * @param request  the current HTTP request
-     * @param response the HTTP response
-     * @throws IOException if an I/O error occurs during forwarding or writing
+     * @param request  current HTTP request
+     * @param response current HTTP response
+     * @throws IOException if writing the error response fails
      */
     private void rejectUnauthorized(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
@@ -103,23 +104,18 @@ public class JwtFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Applies the access rules that depend on the user's account status.
+     * Enforces access rules based on the authenticated user's
+     * {@link UserStatus}.
      *
-     * <ul>
-     *   <li>{@code ACTIVE}: full access.</li>
-     *   <li>{@code PENDING_VERIFICATION}: only the allowed pending routes; public GET routes
-     *       continue as anonymous; everything else answers 403.</li>
-     *   <li>Any other status (e.g., {@code SUSPENDED}): 401.</li>
-     * </ul>
-     *
-     * @param user        the authenticated user entity
-     * @param request     the current HTTP request
-     * @param response    the HTTP response
-     * @param filterChain the filter chain for executing subsequent filters
-     * @return {@code true} if the request may continue to be authenticated;
-     *         {@code false} if the response was already handled here
-     * @throws IOException      if an I/O error occurs
-     * @throws ServletException if a servlet error occurs
+     * @param user        loaded user entity
+     * @param request     current HTTP request
+     * @param response    current HTTP response
+     * @param filterChain remaining filter chain
+     * @return {@code true} if authentication should be attached to the security
+     *         context; {@code false} if the response was already handled or
+     *         forwarded anonymously
+     * @throws IOException      if writing the response fails
+     * @throws ServletException if continuing the filter chain fails
      */
     private boolean handleUserStatus(
             User user,
@@ -157,13 +153,33 @@ public class JwtFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Extracts the JWT from the Authorization header, validates it, checks session and user status,
-     * and sets the authentication in the security context.
+     * Verifies session ownership and activity using a cache-aside lookup:
+     * checks Redis via {@link SessionCacheService}, falls back to PostgreSQL via
+     * {@link UserSessionService}, and populates the cache on a valid DB hit.
      *
-     * @param request     the current HTTP request
-     * @param response    the HTTP response
-     * @param filterChain the filter chain for executing subsequent filters
-     * @throws ServletException if an error occurs during filtering
+     * @param sessionId session identifier extracted from the JWT
+     * @param userId    user identifier extracted from the JWT
+     * @return {@code true} if the session is active for the user
+     */
+    private boolean isSessionValid(UUID sessionId, UUID userId) {
+        if (sessionCacheService.isValid(sessionId, userId)) {
+            return true;
+        }
+        if (!userSessionService.isActive(sessionId, userId)) {
+            return false;
+        }
+        sessionCacheService.put(sessionId, userId);
+        return true;
+    }
+
+    /**
+     * Extracts and validates the Bearer access token, verifies session and
+     * account status, and populates {@link SecurityContextHolder} when valid.
+     *
+     * @param request     current HTTP request
+     * @param response    current HTTP response
+     * @param filterChain remaining filter chain
+     * @throws ServletException if a downstream filter or servlet throws
      * @throws IOException      if an I/O error occurs during filtering
      */
     @Override
@@ -205,7 +221,7 @@ public class JwtFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (!userSessionService.isActive(sessionId, userId)) {
+        if (!isSessionValid(sessionId, userId)) {
             SecurityContextHolder.clearContext();
             filterChain.doFilter(request, response);
             return;
@@ -229,8 +245,7 @@ public class JwtFilter extends OncePerRequestFilter {
                         null,
                         principal.getAuthorities()
                 );
-        SecurityContextHolder.getContext()
-                .setAuthentication(authentication);
+        SecurityContextHolder.getContext().setAuthentication(authentication);
 
         filterChain.doFilter(request, response);
     }

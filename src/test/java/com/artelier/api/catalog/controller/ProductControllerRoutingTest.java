@@ -1,5 +1,7 @@
 package com.artelier.api.catalog.controller;
 
+import com.artelier.api.auth.service.SessionCacheService;
+
 import com.artelier.api.catalog.service.ProductService;
 import com.artelier.api.config.WithSecurity;
 import org.junit.jupiter.api.DisplayName;
@@ -29,6 +31,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithSecurity
 @DisplayName("ProductController – routing")
 class ProductControllerRoutingTest {
+
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
     private static final String SOURCE = "com.artelier.api.catalog.controller.ProductControllerRoutingTest#";
     private static final String DETAIL_URI =

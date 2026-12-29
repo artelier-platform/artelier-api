@@ -39,6 +39,7 @@ class UserSessionServiceTest {
     @Mock private UserSessionRepository sessionRepository;
     @Mock private RefreshTokenHasher hasher;
     @Mock private UserSessionMapper userSessionMapper;
+    @Mock private SessionCacheService sessionCacheService;
 
     private UserSessionServiceImpl service;
 
@@ -49,7 +50,8 @@ class UserSessionServiceTest {
         JwtProperties jwt = new JwtProperties();
         jwt.setRefreshExpirationDays(7);
 
-        service = new UserSessionServiceImpl(sessionRepository, hasher, jwt, userSessionMapper);
+        service = new UserSessionServiceImpl(sessionRepository, hasher, jwt,
+                userSessionMapper, sessionCacheService);
 
         lenient().when(hasher.hash(anyString()))
                 .thenAnswer(invocation -> "hash:" + invocation.getArgument(0));

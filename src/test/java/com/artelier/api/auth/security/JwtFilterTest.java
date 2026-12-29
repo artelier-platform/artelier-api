@@ -1,6 +1,7 @@
 package com.artelier.api.auth.security;
 
 import com.artelier.api.auth.enums.TokenReason;
+import com.artelier.api.auth.service.SessionCacheService;
 import com.artelier.api.auth.service.UserSessionService;
 import com.artelier.api.shared.security.SecurityRoutes;
 import com.artelier.api.user.entity.User;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -38,6 +40,7 @@ class JwtFilterTest {
     @Mock private CustomAuthenticationEntryPoint authenticationEntryPoint;
     @Mock private AccessDeniedHandler accessDeniedHandler;
     @Mock private UserSessionService userSessionService;
+    @Mock private SessionCacheService sessionCacheService;
     @Mock private HttpServletResponse response;
     @Mock private FilterChain filterChain;
 
@@ -49,7 +52,8 @@ class JwtFilterTest {
     @BeforeEach
     void setUp() {
         filter = new JwtFilter(userJwtService, userRepository,
-                authenticationEntryPoint, accessDeniedHandler, userSessionService);
+                authenticationEntryPoint, accessDeniedHandler,
+                userSessionService, sessionCacheService);
         SecurityContextHolder.clearContext();
     }
 
@@ -89,6 +93,14 @@ class JwtFilterTest {
         when(userJwtService.extractUserId("good")).thenReturn(userId);
         when(userJwtService.extractSessionId("good")).thenReturn(sessionId);
         when(userSessionService.isActive(sessionId, userId)).thenReturn(sessionActive);
+    }
+
+    /** Valid access token whose session is already cached: Postgres is never asked about it. */
+    private void givenCachedSession() {
+        when(userJwtService.validateToken("good", TokenReason.ACCESS)).thenReturn(true);
+        when(userJwtService.extractUserId("good")).thenReturn(userId);
+        when(userJwtService.extractSessionId("good")).thenReturn(sessionId);
+        when(sessionCacheService.isValid(sessionId, userId)).thenReturn(true);
     }
 
     // =========================================================
@@ -301,6 +313,116 @@ class JwtFilterTest {
             assertThat(SecurityContextHolder.getContext().getAuthentication()).isSameAs(existing);
             verify(userRepository, never()).findById(any());
             verify(filterChain).doFilter(req, response);
+        }
+    }
+
+    // =========================================================
+    // session cache (cache-aside)
+    // =========================================================
+
+    @Nested
+    @DisplayName("session cache")
+    class SessionCaching {
+
+        @Test
+        @DisplayName("cache hit: authenticates without checking the session in Postgres")
+        void cacheHit() throws Exception {
+            MockHttpServletRequest req = requestWithBearer("/user/profile", "good");
+            givenCachedSession();
+            when(userRepository.findById(userId))
+                    .thenReturn(Optional.of(userWith(UserStatus.ACTIVE)));
+
+            filter.doFilterInternal(req, response, filterChain);
+
+            assertThat(SecurityContextHolder.getContext().getAuthentication()).isNotNull();
+            verifyNoInteractions(userSessionService);
+            verify(sessionCacheService, never()).put(any(), any());
+        }
+
+        @Test
+        @DisplayName("cache miss with an active session: caches it")
+        void cacheMissActive() throws Exception {
+            MockHttpServletRequest req = requestWithBearer("/user/profile", "good");
+            givenValidToken(true);
+            when(userRepository.findById(userId))
+                    .thenReturn(Optional.of(userWith(UserStatus.ACTIVE)));
+
+            filter.doFilterInternal(req, response, filterChain);
+
+            verify(userSessionService).isActive(sessionId, userId);
+            verify(sessionCacheService).put(sessionId, userId);
+        }
+
+        @Test
+        @DisplayName("cache miss with a revoked session: nothing is cached")
+        void cacheMissInactive() throws Exception {
+            MockHttpServletRequest req = requestWithBearer("/user/profile", "good");
+            givenValidToken(false);
+
+            filter.doFilterInternal(req, response, filterChain);
+
+            verify(sessionCacheService, never()).put(any(), any());
+            assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        }
+
+        @Test
+        @DisplayName("401 - suspended account, even on a cache hit")
+        void cacheHitSuspendedUser() throws Exception {
+            MockHttpServletRequest req = requestWithBearer("/user/profile", "good");
+            givenCachedSession();
+            when(userRepository.findById(userId))
+                    .thenReturn(Optional.of(userWith(UserStatus.SUSPENDED)));
+
+            filter.doFilterInternal(req, response, filterChain);
+
+            verify(authenticationEntryPoint).commence(
+                    eq(req), eq(response), any(BadCredentialsException.class));
+            verify(filterChain, never()).doFilter(any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("PENDING_VERIFICATION on routes that are not allowed")
+    class PendingUserRestrictions {
+
+        private void givenPendingUser() {
+            givenValidToken(true);
+            when(userRepository.findById(userId))
+                    .thenReturn(Optional.of(userWith(UserStatus.PENDING_VERIFICATION)));
+        }
+
+        @Test
+        @DisplayName("403 on a protected route")
+        void forbidden() throws Exception {
+            MockHttpServletRequest req = requestWithBearer("/user/profile", "good");
+            givenPendingUser();
+
+            filter.doFilterInternal(req, response, filterChain);
+
+            verify(accessDeniedHandler).handle(
+                    eq(req), eq(response), any(AccessDeniedException.class));
+            verify(filterChain, never()).doFilter(any(), any());
+        }
+
+        @Test
+        @DisplayName("public GET routes continue as anonymous")
+        void publicGetRoutesAreAnonymous() throws Exception {
+            for (String route : SecurityRoutes.PUBLIC_GET_ROUTES) {
+                String path = route.replace("**", "1").replace("*", "1");
+                MockHttpServletRequest req = requestWithBearer(path, "good");
+                req.setMethod("GET");
+                givenPendingUser();
+
+                filter.doFilterInternal(req, response, filterChain);
+
+                verify(filterChain).doFilter(req, response);
+                assertThat(SecurityContextHolder.getContext().getAuthentication())
+                        .as("route %s should be anonymous", route)
+                        .isNull();
+
+                SecurityContextHolder.clearContext();
+                clearInvocations(filterChain); // if using Mockito
+            }
         }
     }
 }

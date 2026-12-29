@@ -1,5 +1,7 @@
 package com.artelier.api.banner.controller;
 
+import com.artelier.api.auth.service.SessionCacheService;
+
 import com.artelier.api.banner.dto.request.BannerRequest;
 import com.artelier.api.banner.dto.request.ItemBannerRequest;
 import com.artelier.api.banner.dto.request.ItemBannerUpdateRequest;
@@ -52,6 +54,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithMockUser(roles = "ADMIN")
 @DisplayName("BannerController - admin endpoints contract")
 class BannerControllerAdminContractTest {
+
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
     private static final UUID BANNER_ID = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static final UUID ITEM_ID = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");

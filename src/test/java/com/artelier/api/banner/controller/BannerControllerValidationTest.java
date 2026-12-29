@@ -1,5 +1,7 @@
 package com.artelier.api.banner.controller;
 
+import com.artelier.api.auth.service.SessionCacheService;
+
 import com.artelier.api.banner.service.BannerService;
 import com.artelier.api.config.JacksonTestConfig;
 import com.artelier.api.config.WithSecurity;
@@ -51,6 +53,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithMockUser(roles = "ADMIN")
 @DisplayName("BannerController - request validation over HTTP")
 class BannerControllerValidationTest {
+
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
     private static final UUID BANNER_ID = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static final UUID ITEM_ID = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");

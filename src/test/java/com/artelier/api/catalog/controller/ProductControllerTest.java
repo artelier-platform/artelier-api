@@ -1,5 +1,7 @@
 package com.artelier.api.catalog.controller;
 
+import com.artelier.api.auth.service.SessionCacheService;
+
 import com.artelier.api.catalog.dto.response.CategoryResponse;
 import com.artelier.api.catalog.dto.response.ProductImageResponse;
 import com.artelier.api.catalog.dto.response.ProductResponse;
@@ -40,6 +42,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithSecurity
 @DisplayName("ProductController")
 class ProductControllerTest {
+
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
     private static final Instant CREATED_AT = Instant.parse("2026-01-15T10:30:00Z");
     private static final UUID CATEGORY_ID = UUID.fromString("550e8400-e29b-41d4-a716-446655440111");

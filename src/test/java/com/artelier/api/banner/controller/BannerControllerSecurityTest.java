@@ -1,5 +1,7 @@
 package com.artelier.api.banner.controller;
 
+import com.artelier.api.auth.service.SessionCacheService;
+
 import com.artelier.api.banner.dto.response.BannerResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
 import com.artelier.api.banner.service.BannerService;
@@ -30,6 +32,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithSecurity
 @DisplayName("BannerController – security")
 class BannerControllerSecurityTest {
+
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
     @Autowired
     private MockMvc mockMvc;

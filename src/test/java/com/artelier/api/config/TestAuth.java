@@ -1,5 +1,8 @@
 package com.artelier.api.config;
 
+import com.artelier.api.auth.service.SessionCacheService;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
 import com.artelier.api.auth.security.UserPrincipal;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.enums.Role;
@@ -17,6 +20,9 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
  * as in production. Used by the @WebMvcTest slices that run with {@link WithSecurity}.
  */
 public final class TestAuth {
+
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
     private TestAuth() {
     }

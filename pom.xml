@@ -233,10 +233,17 @@
 			<version>2.3.2</version>
 		</dependency>
 
-		<!-- ===== Rate Limiting ===== -->
+		<!-- Bucket4j Redis integración - común -->
 		<dependency>
 			<groupId>com.bucket4j</groupId>
-			<artifactId>bucket4j_jdk17-core</artifactId>
+			<artifactId>bucket4j_jdk17-redis-common</artifactId>
+			<version>8.18.0</version>
+		</dependency>
+
+		<!-- Bucket4j Lettuce integración -->
+		<dependency>
+			<groupId>com.bucket4j</groupId>
+			<artifactId>bucket4j_jdk17-lettuce</artifactId>
 			<version>8.18.0</version>
 		</dependency>
 
