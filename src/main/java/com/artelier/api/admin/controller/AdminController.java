@@ -6,6 +6,7 @@ import com.artelier.api.banner.dto.request.ItemBannerUpdateRequest;
 import com.artelier.api.banner.dto.request.PositionRequest;
 import com.artelier.api.banner.dto.response.BannerResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
+import com.artelier.api.banner.enums.BannerAssetType;
 import com.artelier.api.banner.service.BannerService;
 import com.artelier.api.catalog.dto.request.CategoryRequest;
 import com.artelier.api.catalog.dto.request.ProductRequest;
@@ -128,16 +129,17 @@ public class AdminController {
         return ResponseEntity.ok(AppResponse.success("Banners retrieved", bannerService.getAllBanners()));
     }
 
+
     @PostMapping(value = "/banners/uploads", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_BANNERS)
-    @Operation(operationId = "uploadBannerImage", summary = "Upload a banner image",
-            description = "Uploads to Cloudinary. JPG/PNG/WEBP/GIF, max 5 MB. Part name: `file`.")
-    @ApiResponse(responseCode = "201", description = "Image uploaded",
+    @Operation(operationId = "uploadBannerAsset", summary = "Upload a banner asset",
+            description = "Uploads an image or GLB model to Cloudinary. Part names: `file`, `assetType` (IMAGE or MODEL_3D).")
+    @ApiResponse(responseCode = "201", description = "Asset uploaded",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = SwaggerResponses.UploadedAssetResponseBody.class),
                     examples = @ExampleObject(value = SwaggerExamples.BANNER_UPLOADED)))
-    @ApiResponse(responseCode = "400", description = "Invalid image file",
+    @ApiResponse(responseCode = "400", description = "Invalid asset file",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = AppResponse.class),
                     examples = {
@@ -145,12 +147,18 @@ public class AdminController {
                             @ExampleObject(name = "File too large", value = SwaggerExamples.UPLOAD_TOO_LARGE),
                             @ExampleObject(name = "Invalid media type", value = SwaggerExamples.UPLOAD_INVALID_MEDIA_TYPE)
                     }))
-    public ResponseEntity<AppResponse<UploadedAssetResponse>> uploadBannerImage(
-            @RequestPart("file") MultipartFile file
+    public ResponseEntity<AppResponse<UploadedAssetResponse>> uploadBannerAsset(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam("assetType") BannerAssetType assetType
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(AppResponse.success("Image uploaded", bannerService.uploadImage(file)));
+        return ResponseEntity.ok(
+                AppResponse.success(
+                        "Asset uploaded",
+                        bannerService.uploadAsset(file, assetType)
+                )
+        );
     }
+
 
     @PostMapping("/banners")
     @PreAuthorize("hasRole('ADMIN')")

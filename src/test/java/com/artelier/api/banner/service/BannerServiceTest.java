@@ -7,6 +7,7 @@ import com.artelier.api.banner.dto.response.BannerResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
 import com.artelier.api.banner.entity.Banner;
 import com.artelier.api.banner.entity.ItemBanner;
+import com.artelier.api.banner.enums.BannerAssetType;
 import com.artelier.api.banner.mapper.BannerMapper;
 import com.artelier.api.banner.mapper.ItemBannerMapper;
 import com.artelier.api.banner.repository.BannerRepository;
@@ -247,46 +248,93 @@ class BannerServiceTest {
     void shouldUploadImageToTheBannersFolder() {
         MockMultipartFile file = pngFile();
         CloudinaryUploadResponse uploaded = mock(CloudinaryUploadResponse.class);
-        when(uploaded.getSecureUrl()).thenReturn("https://res.cloudinary.com/artelier/image/upload/banners/x.png");
+
+        when(uploaded.getSecureUrl()).thenReturn(
+                "https://res.cloudinary.com/artelier/image/upload/banners/x.png");
         when(uploaded.getPublicId()).thenReturn("artelier/banners/x");
-        when(cloudinaryService.upload(file, "artelier/banners")).thenReturn(uploaded);
+        when(cloudinaryService.upload(file, "artelier/banners", CloudinaryService.RESOURCE_IMAGE))
+                .thenReturn(uploaded);
 
-        UploadedAssetResponse result = service.uploadImage(file);
+        UploadedAssetResponse result = service.uploadAsset(file, BannerAssetType.IMAGE);
 
-        assertEquals("https://res.cloudinary.com/artelier/image/upload/banners/x.png", result.url());
+        assertEquals(
+                "https://res.cloudinary.com/artelier/image/upload/banners/x.png",
+                result.url());
         assertEquals("artelier/banners/x", result.publicId());
-        verify(cloudinaryService).upload(file, "artelier/banners");
+
+        verify(cloudinaryService).upload(file, "artelier/banners", CloudinaryService.RESOURCE_IMAGE);
+    }
+
+    @Test
+    void shouldUploadModel3dToTheBannersFolder() {
+        byte[] glb = {
+                'g', 'l', 'T', 'F', // Magic
+                0x02, 0x00, 0x00, 0x00, // Version 2
+                0x0C, 0x00, 0x00, 0x00  // Total length: 12 bytes
+        };
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "banner.glb",
+                "model/gltf-binary",
+                glb
+        );
+
+        CloudinaryUploadResponse uploaded = mock(CloudinaryUploadResponse.class);
+
+        when(uploaded.getSecureUrl()).thenReturn(
+                "https://res.cloudinary.com/artelier/raw/upload/banners/x.glb");
+        when(uploaded.getPublicId()).thenReturn("artelier/banners/x");
+
+        when(cloudinaryService.upload(
+                file,
+                "artelier/banners",
+                CloudinaryService.RESOURCE_RAW
+        )).thenReturn(uploaded);
+
+        UploadedAssetResponse result = service.uploadAsset(file, BannerAssetType.MODEL_3D);
+
+        assertEquals(
+                "https://res.cloudinary.com/artelier/raw/upload/banners/x.glb",
+                result.url());
+        assertEquals("artelier/banners/x", result.publicId());
+
+        verify(cloudinaryService).upload(
+                file,
+                "artelier/banners",
+                CloudinaryService.RESOURCE_RAW
+        );
     }
 
     @Test
     void shouldRejectUploadWhenFileIsEmpty() {
-        MockMultipartFile empty = new MockMultipartFile("file", "empty.png", "image/png", new byte[0]);
+        MockMultipartFile empty = new MockMultipartFile(
+                "file", "empty.png", "image/png", new byte[0]);
 
-        assertThrowsArtelier(() -> service.uploadImage(empty));
+        assertThrowsArtelier(() -> service.uploadAsset(empty, BannerAssetType.IMAGE));
 
         verifyNoInteractions(cloudinaryService);
     }
 
     @Test
-    void shouldRejectUploadWhenFileIsNotAnImage() {
+    void shouldRejectImageUploadWhenFileIsNotAnImage() {
         MockMultipartFile text = new MockMultipartFile(
                 "file", "notes.txt", "text/plain", "hello world".getBytes());
 
-        assertThrowsArtelier(() -> service.uploadImage(text));
+        assertThrowsArtelier(() -> service.uploadAsset(text, BannerAssetType.IMAGE));
 
         verifyNoInteractions(cloudinaryService);
     }
 
     @Test
-    void shouldRejectUploadWhenContentTypeLiesAboutTheBytes() {
+    void shouldRejectImageUploadWhenContentTypeLiesAboutTheBytes() {
         MockMultipartFile fake = new MockMultipartFile(
                 "file", "fake.png", "image/png", "this is not a png at all".getBytes());
 
-        assertThrowsArtelier(() -> service.uploadImage(fake));
+        assertThrowsArtelier(() -> service.uploadAsset(fake, BannerAssetType.IMAGE));
 
         verifyNoInteractions(cloudinaryService);
     }
-
     @Test
     void shouldUpdateBannerStatus() {
         Banner banner = buildBanner();

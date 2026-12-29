@@ -36,6 +36,20 @@ public interface CloudinaryService {
     CloudinaryUploadResponse upload(MultipartFile file, String folder);
 
     /**
+     * Uploads a file to the specified folder in Cloudinary.
+     *
+     * @param file         the multipart file to upload; must not be {@code null} or empty
+     * @param folder       the destination folder path in Cloudinary (e.g., {@code "artelier/banners"})
+     * @param resourceType the Cloudinary resource type controlling handling (e.g., {@code "image"} or {@code "raw"})
+     * @return metadata for the uploaded asset, including its secure URL and public ID
+     */
+    CloudinaryUploadResponse upload(
+            MultipartFile file,
+            String folder,
+            String resourceType
+    );
+
+    /**
      * Deletes a Cloudinary asset.
      *
      * <p>Failures are logged and swallowed: deletion is considered best-effort
