@@ -31,6 +31,9 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, UUID> {
      */
     @Query("SELECT oi.product.id AS id, oi.product.name AS name, SUM(oi.quantity) AS totalSold " +
             "FROM OrderItem oi " +
+            "WHERE oi.order.status IN (com.artelier.api.order.enums.OrderStatus.PAID, " +
+            "com.artelier.api.order.enums.OrderStatus.PROCESSING, " +
+            "com.artelier.api.order.enums.OrderStatus.SHIPPED) " +
             "GROUP BY oi.product.id, oi.product.name " +
             "ORDER BY SUM(oi.quantity) DESC")
     List<TopProductProjection> findTopSellingProducts(Pageable pageable);

@@ -1,5 +1,7 @@
 package com.artelier.api.shared.exception;
 
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.core.PropertyReferenceException;
 import com.artelier.api.integration.wompi.exception.WompiException;
 import com.artelier.api.shared.dto.AppResponse;
 import jakarta.validation.ConstraintViolationException;
@@ -119,7 +121,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<AppResponse<Void>> handleConstraintViolation(ConstraintViolationException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(AppResponse.error(ex.getMessage()));
+        log.warn("Constraint violation: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(AppResponse.error("Validation failed"));
     }
 
     /**
@@ -201,7 +204,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(WompiException.class)
     public ResponseEntity<AppResponse<Object>> handleWompiException(WompiException ex) {
-        return ResponseEntity.badRequest()
+        return ResponseEntity.status(ex.getStatus())
                 .body(new AppResponse<>(
                         false,
                         ex.getMessage(),
@@ -210,6 +213,19 @@ public class GlobalExceptionHandler {
                                 "code", ex.getWompiCode()
                         )
                 ));
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<AppResponse<Void>> handleDataIntegrity(DataIntegrityViolationException ex) {
+        log.warn("Data integrity violation", ex);
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(AppResponse.error("The operation conflicts with existing data"));
+    }
+
+    @ExceptionHandler(PropertyReferenceException.class)
+    public ResponseEntity<AppResponse<Void>> handlePropertyReference(PropertyReferenceException ex) {
+        log.warn("Invalid property: {}", ex.getMessage());
+        return ResponseEntity.badRequest().body(AppResponse.error("Invalid property in request"));
     }
 
     // ---------------------------------------------------------------------

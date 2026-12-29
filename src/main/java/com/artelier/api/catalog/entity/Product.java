@@ -1,5 +1,7 @@
 package com.artelier.api.catalog.entity;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import com.artelier.api.catalog.enums.StockType;
 import com.artelier.api.order.entity.OrderItem;
 import jakarta.persistence.*;
@@ -103,7 +105,7 @@ public class Product {
      */
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(name = "stock_type", columnDefinition = "stock_type_enum")
+    @Column(name = "stock_type", nullable = false)
     private StockType stockType;
 
     /**
