@@ -1,5 +1,4 @@
 package com.artelier.api.order.controller;
-
 import com.artelier.api.auth.security.UserPrincipal;
 import com.artelier.api.order.dto.request.OrderRequest;
 import com.artelier.api.order.dto.response.OrderResponse;
@@ -26,10 +25,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-
 import java.util.List;
 import java.util.UUID;
-
 @AllArgsConstructor
 @RestController
 @RequestMapping("/orders")
@@ -58,17 +55,15 @@ import java.util.UUID;
                 """
 )
 public class OrderController {
-
     private final OrderService orderService;
-
     @PostMapping
     @Operation(
             operationId = "createOrder",
             summary = "Create order",
             description = """
                     Creates a new order from the provided items and sets it to `PENDING_PAYMENT`.
-                    Stock is validated at creation time (`UNLIMITED` skipped; `AVAILABLE` /
-                    `MADE_TO_ORDER` must have enough units). `unitPrice` is captured now.
+                    Stock is validated at creation time (only `AVAILABLE` tracks units;
+                    `UNLIMITED` and `MADE_TO_ORDER` are skipped). `unitPrice` is captured now.
                     Next step: `POST /payments/orders/{orderId}` to initiate Wompi payment.
                     """
     )
@@ -94,7 +89,6 @@ public class OrderController {
                 orderService.createOrder(request, userId)
         ));
     }
-
     @GetMapping("/my")
     @Operation(
             operationId = "getMyOrders",
@@ -115,7 +109,6 @@ public class OrderController {
                 orderService.getMyOrders(userId)
         ));
     }
-
     @GetMapping
     @Operation(
             operationId = "listOrders",
@@ -140,7 +133,6 @@ public class OrderController {
                 orderService.getAllOrders(status, pageable, principal.getUser())
         ));
     }
-
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasAnyRole('ADMIN', 'BUYER')")
     @Operation(
@@ -176,7 +168,6 @@ public class OrderController {
                 orderService.updateOrderStatus(id, status, principal.getUser())
         ));
     }
-
     @GetMapping("/{id}")
     @Operation(
             operationId = "getOrderById",

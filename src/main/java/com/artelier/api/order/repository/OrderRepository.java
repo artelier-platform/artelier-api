@@ -86,7 +86,9 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
      * @return the total sales amount, or {@code 0} when there are no matches
      */
     @Query("SELECT COALESCE(SUM(o.total), 0) FROM Order o " +
-            "WHERE o.status = com.artelier.api.order.enums.OrderStatus.PAID " +
+            "WHERE o.status IN (com.artelier.api.order.enums.OrderStatus.PAID, " +
+            "com.artelier.api.order.enums.OrderStatus.PROCESSING, " +
+            "com.artelier.api.order.enums.OrderStatus.SHIPPED) " +
             "AND o.createdAt >= :startOfMonth")
     BigDecimal sumTotalSalesSince(@Param("startOfMonth") Instant startOfMonth);
 

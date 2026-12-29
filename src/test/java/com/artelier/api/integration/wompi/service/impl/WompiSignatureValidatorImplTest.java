@@ -1,5 +1,4 @@
 package com.artelier.api.integration.wompi.service.impl;
-
 import com.artelier.api.payment.dto.request.PaymentWebhookRequest;
 import com.artelier.api.payment.dto.request.PaymentWebhookRequest.SignatureData;
 import com.artelier.api.payment.dto.request.PaymentWebhookRequest.Transaction;
@@ -11,40 +10,32 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
 @DisplayName("WompiSignatureValidatorImpl Unit Tests")
 class WompiSignatureValidatorImplTest {
-
     private static final String EVENTS_KEY = "test-events-key";
     private static final String EVENT = "transaction.updated";
     private static final String TRANSACTION_ID = "TX-123456";
     private static final String TRANSACTION_STATUS = "APPROVED";
     private static final long AMOUNT_IN_CENTS = 100000L;
-    private static final long TIMESTAMP = 1715000000000L;
-
+    private static final long TIMESTAMP = Instant.now().getEpochSecond();
     private WompiSignatureValidatorImpl validator;
-
     @BeforeEach
     void setUp() {
         WompiProperties wompi = new WompiProperties();
         wompi.setEventsKey(EVENTS_KEY);
-
         validator = new WompiSignatureValidatorImpl(wompi);
     }
-
     @Nested
     @DisplayName("Valid Signature Scenarios")
     class ValidSignatureTests {
-
         @Test
         @DisplayName("Should accept a valid signature with all supported properties")
         void shouldAcceptValidSignatureWithAllSupportedProperties() {
@@ -53,31 +44,26 @@ class WompiSignatureValidatorImplTest {
                     "transaction.status",
                     "transaction.amount_in_cents"
             );
-
             PaymentWebhookRequest request = createSignedRequest(
                     properties,
                     TIMESTAMP
             );
-
             assertTrue(validator.isValid(request));
         }
-
         @ParameterizedTest(name = "property [{0}]")
         @ValueSource(strings = {
                 "transaction.id",
                 "transaction.status",
                 "transaction.amount_in_cents"
         })
-        @DisplayName("Should accept a valid signature containing only one supported property")
-        void shouldAcceptValidSignatureWithSingleProperty(String property) {
+        @DisplayName("Should reject a signature that does not cover every required property")
+        void shouldRejectSignatureWithSingleProperty(String property) {
             PaymentWebhookRequest request = createSignedRequest(
                     List.of(property),
                     TIMESTAMP
             );
-
-            assertTrue(validator.isValid(request));
+            assertFalse(validator.isValid(request));
         }
-
         @Test
         @DisplayName("Should accept a valid signature with a different property order")
         void shouldAcceptValidSignatureWithDifferentPropertyOrder() {
@@ -86,31 +72,25 @@ class WompiSignatureValidatorImplTest {
                     "transaction.id",
                     "transaction.status"
             );
-
             PaymentWebhookRequest request = createSignedRequest(
                     properties,
                     TIMESTAMP
             );
-
             assertTrue(validator.isValid(request));
         }
-
         @Test
-        @DisplayName("Should accept a valid signature with an empty property list")
-        void shouldAcceptValidSignatureWithEmptyPropertyList() {
+        @DisplayName("Should reject a signature with an empty property list")
+        void shouldRejectEmptyPropertyList() {
             PaymentWebhookRequest request = createSignedRequest(
                     List.of(),
                     TIMESTAMP
             );
-
-            assertTrue(validator.isValid(request));
+            assertFalse(validator.isValid(request));
         }
     }
-
     @Nested
     @DisplayName("Invalid Signature Scenarios")
     class InvalidSignatureTests {
-
         @Test
         @DisplayName("Should reject an incorrect checksum")
         void shouldRejectIncorrectChecksum() {
@@ -121,10 +101,8 @@ class WompiSignatureValidatorImplTest {
                             "transaction.amount_in_cents"
                     )
             );
-
             assertFalse(validator.isValid(request));
         }
-
         @Test
         @DisplayName("Should reject a signature generated with a different events key")
         void shouldRejectSignatureGeneratedWithDifferentEventsKey() {
@@ -133,10 +111,8 @@ class WompiSignatureValidatorImplTest {
                     TIMESTAMP,
                     "another-events-key"
             );
-
             assertFalse(validator.isValid(request));
         }
-
         @Test
         @DisplayName("Should reject a signature generated with a different timestamp")
         void shouldRejectSignatureGeneratedWithDifferentTimestamp() {
@@ -144,17 +120,14 @@ class WompiSignatureValidatorImplTest {
                     List.of("transaction.id"),
                     TIMESTAMP + 1
             );
-
             PaymentWebhookRequest tamperedRequest = new PaymentWebhookRequest(
                     request.event(),
                     request.data(),
                     request.signature(),
                     TIMESTAMP
             );
-
             assertFalse(validator.isValid(tamperedRequest));
         }
-
         @Test
         @DisplayName("Should reject a signature when a transaction property changes")
         void shouldRejectSignatureWhenTransactionPropertyChanges() {
@@ -162,7 +135,6 @@ class WompiSignatureValidatorImplTest {
                     List.of("transaction.id"),
                     TIMESTAMP
             );
-
             Transaction modifiedTransaction = new Transaction(
                     "TX-MODIFIED",
                     "ORDER-123",
@@ -170,17 +142,14 @@ class WompiSignatureValidatorImplTest {
                     "CARD",
                     AMOUNT_IN_CENTS
             );
-
             PaymentWebhookRequest tamperedRequest = new PaymentWebhookRequest(
                     EVENT,
                     new TransactionData(modifiedTransaction),
                     signedRequest.signature(),
                     TIMESTAMP
             );
-
             assertFalse(validator.isValid(tamperedRequest));
         }
-
         @Test
         @DisplayName("Should reject a signature when the property order changes")
         void shouldRejectSignatureWhenPropertyOrderChanges() {
@@ -188,12 +157,10 @@ class WompiSignatureValidatorImplTest {
                     "transaction.id",
                     "transaction.status"
             );
-
             PaymentWebhookRequest signedRequest = createSignedRequest(
                     originalProperties,
                     TIMESTAMP
             );
-
             PaymentWebhookRequest tamperedRequest = new PaymentWebhookRequest(
                     EVENT,
                     signedRequest.data(),
@@ -206,22 +173,17 @@ class WompiSignatureValidatorImplTest {
                     ),
                     TIMESTAMP
             );
-
             assertFalse(validator.isValid(tamperedRequest));
         }
-
         @Test
-        @DisplayName("Should reject a checksum with different letter casing")
-        void shouldRejectChecksumWithDifferentLetterCasing() {
+        @DisplayName("Should accept an uppercase checksum, as in Wompi documentation")
+        void shouldAcceptUppercaseChecksum() {
             PaymentWebhookRequest signedRequest = createSignedRequest(
-                    List.of("transaction.id"),
+                    List.of("transaction.id", "transaction.status", "transaction.amount_in_cents"),
                     TIMESTAMP
             );
-
             String checksum = signedRequest.signature().checksum();
-
             String changedChecksum = checksum.toUpperCase();
-
             PaymentWebhookRequest tamperedRequest = new PaymentWebhookRequest(
                     EVENT,
                     signedRequest.data(),
@@ -231,15 +193,12 @@ class WompiSignatureValidatorImplTest {
                     ),
                     TIMESTAMP
             );
-
-            assertFalse(validator.isValid(tamperedRequest));
+            assertTrue(validator.isValid(tamperedRequest));
         }
     }
-
     @Nested
     @DisplayName("Unsupported Property Scenarios")
     class UnsupportedPropertyTests {
-
         @Test
         @DisplayName("Should reject a signature containing an unknown property")
         void shouldRejectUnknownProperty() {
@@ -247,10 +206,8 @@ class WompiSignatureValidatorImplTest {
                     List.of("transaction.unknown"),
                     TIMESTAMP
             );
-
             assertFalse(validator.isValid(request));
         }
-
         @Test
         @DisplayName("Should reject a signature containing a blank property")
         void shouldRejectBlankProperty() {
@@ -258,10 +215,8 @@ class WompiSignatureValidatorImplTest {
                     List.of(""),
                     TIMESTAMP
             );
-
             assertFalse(validator.isValid(request));
         }
-
         @Test
         @DisplayName("Should reject a signature containing a null property")
         void shouldRejectNullProperty() {
@@ -269,10 +224,8 @@ class WompiSignatureValidatorImplTest {
                     Collections.singletonList(null),
                     TIMESTAMP
             );
-
             assertFalse(validator.isValid(request));
         }
-
         @Test
         @DisplayName("Should reject a signature when an unknown property is mixed with valid properties")
         void shouldRejectUnknownPropertyMixedWithValidProperties() {
@@ -283,21 +236,17 @@ class WompiSignatureValidatorImplTest {
                     ),
                     TIMESTAMP
             );
-
             assertFalse(validator.isValid(request));
         }
     }
-
     @Nested
     @DisplayName("Exception Handling")
     class ExceptionHandlingTests {
-
         @Test
         @DisplayName("Should return false when the request is null")
         void shouldReturnFalseWhenRequestIsNull() {
             assertFalse(validator.isValid(null));
         }
-
         @Test
         @DisplayName("Should return false when transaction data is null")
         void shouldReturnFalseWhenTransactionDataIsNull() {
@@ -307,10 +256,8 @@ class WompiSignatureValidatorImplTest {
                     new SignatureData("checksum", List.of("transaction.id")),
                     TIMESTAMP
             );
-
             assertFalse(validator.isValid(request));
         }
-
         @Test
         @DisplayName("Should return false when the transaction is null")
         void shouldReturnFalseWhenTransactionIsNull() {
@@ -320,10 +267,8 @@ class WompiSignatureValidatorImplTest {
                     new SignatureData("checksum", List.of("transaction.id")),
                     TIMESTAMP
             );
-
             assertFalse(validator.isValid(request));
         }
-
         @Test
         @DisplayName("Should return false when signature data is null")
         void shouldReturnFalseWhenSignatureDataIsNull() {
@@ -333,10 +278,8 @@ class WompiSignatureValidatorImplTest {
                     null,
                     TIMESTAMP
             );
-
             assertFalse(validator.isValid(request));
         }
-
         @Test
         @DisplayName("Should return false when the property list is null")
         void shouldReturnFalseWhenPropertiesAreNull() {
@@ -346,10 +289,8 @@ class WompiSignatureValidatorImplTest {
                     new SignatureData("checksum", null),
                     TIMESTAMP
             );
-
             assertFalse(validator.isValid(request));
         }
-
         @Test
         @DisplayName("Should return false when the timestamp is null")
         void shouldReturnFalseWhenTimestampIsNull() {
@@ -359,10 +300,8 @@ class WompiSignatureValidatorImplTest {
                     new SignatureData("checksum", List.of("transaction.id")),
                     null
             );
-
             assertFalse(validator.isValid(request));
         }
-
         @Test
         @DisplayName("Should return false when the transaction amount is null and included in the signature")
         void shouldReturnFalseWhenTransactionAmountIsNull() {
@@ -373,7 +312,6 @@ class WompiSignatureValidatorImplTest {
                     "CARD",
                     null
             );
-
             PaymentWebhookRequest request = new PaymentWebhookRequest(
                     EVENT,
                     new TransactionData(transaction),
@@ -383,11 +321,9 @@ class WompiSignatureValidatorImplTest {
                     ),
                     TIMESTAMP
             );
-
             assertFalse(validator.isValid(request));
         }
     }
-
     private String resolvePropertyForTest(
             PaymentWebhookRequest.Transaction tx,
             String prop
@@ -395,7 +331,6 @@ class WompiSignatureValidatorImplTest {
         if (prop == null || prop.isBlank()) {
             return "";
         }
-
         return switch (prop) {
             case "transaction.id" -> tx.id();
             case "transaction.status" -> tx.status();
@@ -404,28 +339,24 @@ class WompiSignatureValidatorImplTest {
             default -> "";
         };
     }
-
     private PaymentWebhookRequest createSignedRequest(
             List<String> properties,
             Long timestamp
     ) {
         return createSignedRequest(properties, timestamp, EVENTS_KEY);
     }
-
     private PaymentWebhookRequest createSignedRequest(
             List<String> properties,
             Long timestamp,
             String eventsKey
     ) {
         Transaction transaction = createTransaction();
-
         String checksum = calculateChecksum(
                 transaction,
                 properties,
                 timestamp,
                 eventsKey
         );
-
         return new PaymentWebhookRequest(
                 EVENT,
                 new TransactionData(transaction),
@@ -433,7 +364,6 @@ class WompiSignatureValidatorImplTest {
                 timestamp
         );
     }
-
     private PaymentWebhookRequest createRequest(
             List<String> properties
     ) {
@@ -444,7 +374,6 @@ class WompiSignatureValidatorImplTest {
                 WompiSignatureValidatorImplTest.TIMESTAMP
         );
     }
-
     private Transaction createTransaction() {
         return new Transaction(
                 TRANSACTION_ID,
@@ -454,7 +383,6 @@ class WompiSignatureValidatorImplTest {
                 AMOUNT_IN_CENTS
         );
     }
-
     private String calculateChecksum(
             Transaction transaction,
             List<String> properties,
@@ -462,21 +390,16 @@ class WompiSignatureValidatorImplTest {
             String eventsKey
     ) {
         StringBuilder raw = new StringBuilder();
-
         for (String property : properties) {
             raw.append(resolvePropertyForTest(transaction, property));
         }
-
         raw.append(timestamp);
         raw.append(eventsKey);
-
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-
             byte[] hash = digest.digest(
                     raw.toString().getBytes(StandardCharsets.UTF_8)
             );
-
             return HexFormat.of().formatHex(hash);
         } catch (Exception exception) {
             throw new AssertionError(
@@ -485,5 +408,4 @@ class WompiSignatureValidatorImplTest {
             );
         }
     }
-
 }

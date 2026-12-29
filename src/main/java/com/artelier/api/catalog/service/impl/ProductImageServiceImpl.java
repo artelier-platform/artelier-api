@@ -1,5 +1,8 @@
 package com.artelier.api.catalog.service.impl;
 
+import com.artelier.api.shared.transaction.AfterCommitExecutor;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.artelier.api.catalog.dto.request.ProductImageRequest;
 import com.artelier.api.catalog.dto.response.ProductImageResponse;
 import com.artelier.api.catalog.entity.Product;
@@ -87,7 +90,7 @@ public class ProductImageServiceImpl implements ProductImageService {
 
         attachToProduct(product, newImages);
 
-        cloudinaryBatchUploader.deleteAll(oldPublicIds);
+        AfterCommitExecutor.run(() -> cloudinaryBatchUploader.deleteAll(oldPublicIds));
 
         return newImages.stream()
                 .map(productImageMapper::toResponse)
@@ -105,7 +108,7 @@ public class ProductImageServiceImpl implements ProductImageService {
         List<String> publicIds = images.stream()
                 .map(ProductImage::getCloudinaryId)
                 .toList();
-        cloudinaryBatchUploader.deleteAll(publicIds);
+        AfterCommitExecutor.run(() -> cloudinaryBatchUploader.deleteAll(publicIds));
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
@@ -169,6 +172,7 @@ public class ProductImageServiceImpl implements ProductImageService {
 
         List<CloudinaryUploadResponse> uploads =
                 cloudinaryBatchUploader.uploadAll(orderedFiles);
+        deleteIfNotCommitted(uploads);
 
         try {
             List<ProductImage> images = new ArrayList<>(plan.size());
@@ -185,6 +189,23 @@ public class ProductImageServiceImpl implements ProductImageService {
             cloudinaryBatchUploader.deleteAll(publicIds);
             throw e;
         }
+    }
+
+    private void deleteIfNotCommitted(List<CloudinaryUploadResponse> uploads) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        List<String> publicIds = uploads.stream()
+                .map(CloudinaryUploadResponse::getPublicId)
+                .toList();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    cloudinaryBatchUploader.deleteAll(publicIds);
+                }
+            }
+        });
     }
 
     /**

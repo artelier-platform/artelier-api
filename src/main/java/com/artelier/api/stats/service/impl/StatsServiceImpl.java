@@ -11,13 +11,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.time.ZoneId;
 
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.YearMonth;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.List;
 
 /**
@@ -70,11 +69,13 @@ public class StatsServiceImpl implements StatsService {
      */
     private final ProductRepository productRepository;
 
+    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Bogota");
+
     /**
-     * Returns the dashboard metrics: sales generated in the current UTC month,
+     * Returns the dashboard metrics: sales generated in the current month (America/Bogota),
      * pending orders, active products, and the top-selling product.
      *
-     * <p>The reference instant is the first day of the current UTC month at
+     * <p>The reference instant is the first day of the current month (America/Bogota) at
      * midnight UTC, computed via {@link YearMonth#now(ZoneId)} so that the
      * boundary is stable regardless of the JVM's default time zone. All four
      * queries execute within a single read-only transaction, so the response is
@@ -91,10 +92,11 @@ public class StatsServiceImpl implements StatsService {
     @Transactional(readOnly = true)
     public StatsResponse getStats() {
 
-        Instant startOfMonth = YearMonth.now(ZoneOffset.UTC)
+        Instant startOfMonth = YearMonth.now(BUSINESS_ZONE)
                 .atDay(1)
                 .atStartOfDay()
-                .toInstant(ZoneOffset.UTC);
+                .atZone(BUSINESS_ZONE)
+                .toInstant();
 
         BigDecimal totalSales = orderRepository.sumTotalSalesSince(startOfMonth);
 

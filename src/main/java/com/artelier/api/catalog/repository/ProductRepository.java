@@ -2,14 +2,17 @@ package com.artelier.api.catalog.repository;
 
 import com.artelier.api.catalog.entity.Product;
 import com.artelier.api.catalog.enums.StockType;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -41,6 +44,8 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
      * @return {@code true} if a product with the slug exists
      */
     boolean existsBySlug(String slug);
+
+    boolean existsBySlugAndIdNot(String slug, UUID id);
 
     /**
      * Counts the active products in the catalog.
@@ -89,11 +94,24 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     long countByCategoryId(UUID categoryId);
 
     /**
-     * Restores stock for a product whose inventory is finite.
+     * Retrieves a product by identifier with a pessimistic write lock for the
+     * duration of the current transaction.
      *
-     * <p>Products with {@link StockType#UNLIMITED} are excluded so their
-     * stock tracking remains unbounded. Soft-deleted products are also
-     * excluded by the {@code @SQLRestriction} declared on {@link Product}.</p>
+     * @param id identifier of the product to lock
+     * @return an {@link Optional} containing the locked product, or empty if not
+     *         found or soft-deleted
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Product p where p.id = :id")
+    Optional<Product> findByIdForUpdate(@Param("id") UUID id);
+
+    /**
+     * Restores stock for a product whose inventory uses
+     * {@link StockType#AVAILABLE} tracking.
+     *
+     * <p>Products with other stock modes (such as unbounded stock) are left
+     * untouched, and soft-deleted products are excluded by the
+     * {@code @SQLRestriction} declared on {@link Product}.</p>
      *
      * @param id       identifier of the product to update
      * @param quantity amount to add back to {@code stockQuantity}
@@ -103,7 +121,7 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     @Modifying
     @Query("""
         update Product p set p.stockQuantity = p.stockQuantity + :quantity
-        where p.id = :id and p.stockType <> com.artelier.api.catalog.enums.StockType.UNLIMITED
+        where p.id = :id and p.stockType = com.artelier.api.catalog.enums.StockType.AVAILABLE
         """)
     int restoreStock(@Param("id") UUID id, @Param("quantity") int quantity);
 }
