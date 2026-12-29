@@ -1,11 +1,11 @@
 package com.artelier.api.shared.exception;
 
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.core.PropertyReferenceException;
 import com.artelier.api.integration.wompi.exception.WompiException;
 import com.artelier.api.shared.dto.AppResponse;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -24,6 +24,10 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Map;
 
+/**
+ * Centralized REST exception handler that translates application, framework, and integration errors
+ * into consistent {@link AppResponse} envelopes.
+ */
 @Slf4j
 @RestControllerAdvice
 @SuppressWarnings("unused")
@@ -34,10 +38,10 @@ public class GlobalExceptionHandler {
     // ---------------------------------------------------------------------
 
     /**
-     * Handles every {@link ArtelierException} subtype that does not have a more
-     * specific handler below (e.g. {@link BlankArgumentException} is picked up
-     * by its dedicated handler first because Spring resolves by specificity,
-     * not by declaration order).
+     * Handles base domain exceptions using their declared HTTP status and message.
+     *
+     * @param ex domain exception raised by the application
+     * @return error response matching the exception's status
      */
     @ExceptionHandler(ArtelierException.class)
     public ResponseEntity<AppResponse<Void>> handleArtelierException(ArtelierException ex) {
@@ -45,8 +49,10 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Handles blank required arguments (null, empty or whitespace-only strings).
-     * Returns HTTP 400 and exposes the offending argument name in the error body.
+     * Handles blank-argument domain exceptions and includes the offending argument name when present.
+     *
+     * @param ex exception indicating a blank required argument
+     * @return error response containing argument metadata if available
      */
     @ExceptionHandler(BlankArgumentException.class)
     public ResponseEntity<AppResponse<Object>> handleBlankArgument(BlankArgumentException ex) {
@@ -62,9 +68,10 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Handles null required arguments. {@link NullArgumentException} extends
-     * {@link IllegalArgumentException} (not {@link ArtelierException}), so it
-     * needs its own handler to avoid falling through to the generic 500 path.
+     * Handles null-argument domain exceptions and includes the offending argument name when present.
+     *
+     * @param ex exception indicating a null required argument
+     * @return error response containing argument metadata if available
      */
     @ExceptionHandler(NullArgumentException.class)
     public ResponseEntity<AppResponse<Object>> handleNullArgument(NullArgumentException ex) {
@@ -83,6 +90,12 @@ public class GlobalExceptionHandler {
     // Bean validation / request binding
     // ---------------------------------------------------------------------
 
+    /**
+     * Handles DTO body validation failures from {@code @Valid} / {@code @Validated}.
+     *
+     * @param ex validation exception containing field binding errors
+     * @return 400 Bad Request with a list of field/message error entries
+     */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<AppResponse<Object>> handleValidation(MethodArgumentNotValidException ex) {
         var errors = ex.getBindingResult().getFieldErrors().stream()
@@ -98,9 +111,10 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Handles path variables or query parameters that cannot be converted to the
-     * expected type (e.g. an invalid UUID or a non-numeric int).
-     * The rejected value is intentionally not echoed back to the client.
+     * Handles controller parameter type conversion failures (e.g., invalid UUID or enum).
+     *
+     * @param ex type mismatch exception
+     * @return 400 Bad Request identifying the invalid parameter
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<AppResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
@@ -110,7 +124,10 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Handles required query parameters that are not present in the request.
+     * Handles requests missing a required query, header, or form parameter.
+     *
+     * @param ex missing parameter exception
+     * @return 400 Bad Request identifying the missing parameter
      */
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<AppResponse<Void>> handleMissingParameter(MissingServletRequestParameterException ex) {
@@ -119,6 +136,12 @@ public class GlobalExceptionHandler {
                 .body(AppResponse.error("Missing required parameter '" + ex.getParameterName() + "'"));
     }
 
+    /**
+     * Handles method-level or query/path constraint violations.
+     *
+     * @param ex Bean Validation constraint violation exception
+     * @return 400 Bad Request with a generic validation failure message
+     */
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<AppResponse<Void>> handleConstraintViolation(ConstraintViolationException ex) {
         log.warn("Constraint violation: {}", ex.getMessage());
@@ -126,10 +149,10 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Safety net for plain {@link IllegalArgumentException}s that have not yet
-     * been migrated to {@link ArtelierException} subtypes. Prevents them from
-     * surfacing as HTTP 500. Once all call sites use the {@code Arguments}
-     * helpers, this handler can stay as a defensive fallback.
+     * Handles illegal argument errors thrown during request processing.
+     *
+     * @param ex illegal argument exception
+     * @return 400 Bad Request with the exception message or a fallback
      */
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<AppResponse<Void>> handleIllegalArgument(IllegalArgumentException ex) {
@@ -142,6 +165,12 @@ public class GlobalExceptionHandler {
                 ));
     }
 
+    /**
+     * Handles malformed JSON or unreadable request bodies.
+     *
+     * @param ex HTTP message conversion exception
+     * @return 400 Bad Request instructing the caller to verify JSON syntax
+     */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<AppResponse<Void>> handleUnreadableBody(HttpMessageNotReadableException ex) {
         log.debug("JSON parsing error", ex);
@@ -149,6 +178,12 @@ public class GlobalExceptionHandler {
                 .body(AppResponse.error("Invalid request body. Please check JSON format."));
     }
 
+    /**
+     * Handles requests with an unsupported {@code Content-Type}.
+     *
+     * @param ex unsupported media type exception
+     * @return 415 Unsupported Media Type response
+     */
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<AppResponse<Void>> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException ex) {
         return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
@@ -159,6 +194,12 @@ public class GlobalExceptionHandler {
     // Security
     // ---------------------------------------------------------------------
 
+    /**
+     * Handles authorization failures for authenticated users lacking required permissions.
+     *
+     * @param ex access denied exception
+     * @return 403 Forbidden response
+     */
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<AppResponse<Void>> handleAccessDenied(AccessDeniedException ex) {
         log.warn("Access denied: {}", ex.getMessage());
@@ -166,6 +207,12 @@ public class GlobalExceptionHandler {
                 .body(AppResponse.error("Access denied"));
     }
 
+    /**
+     * Handles unauthenticated or failed authentication attempts.
+     *
+     * @param ex authentication exception
+     * @return 401 Unauthorized response
+     */
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<AppResponse<Void>> handleAuthentication(AuthenticationException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -177,8 +224,10 @@ public class GlobalExceptionHandler {
     // ---------------------------------------------------------------------
 
     /**
-     * Handles requests that use an HTTP method the route does not support. Keeps the
-     * {@code Allow} header that Spring computes so clients know which methods are valid.
+     * Handles requests targeting an endpoint with an unsupported HTTP method.
+     *
+     * @param ex method not supported exception
+     * @return 405 Method Not Allowed response preserving the {@code Allow} headers
      */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<AppResponse<Void>> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
@@ -189,7 +238,10 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Handles requests whose path has no controller or static resource behind it.
+     * Handles unmatched routes and missing static resources.
+     *
+     * @param ex routing or static resource exception
+     * @return 404 Not Found response
      */
     @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
     public ResponseEntity<AppResponse<Void>> handleRouteNotFound(Exception ex) {
@@ -199,9 +251,15 @@ public class GlobalExceptionHandler {
     }
 
     // ---------------------------------------------------------------------
-    // Third-party integrations
+    // Third-party integrations & persistence
     // ---------------------------------------------------------------------
 
+    /**
+     * Handles errors returned by or raised during Wompi payment gateway calls.
+     *
+     * @param ex Wompi integration exception
+     * @return error response including provider and Wompi error code metadata
+     */
     @ExceptionHandler(WompiException.class)
     public ResponseEntity<AppResponse<Object>> handleWompiException(WompiException ex) {
         return ResponseEntity.status(ex.getStatus())
@@ -215,6 +273,12 @@ public class GlobalExceptionHandler {
                 ));
     }
 
+    /**
+     * Handles database constraint conflicts (unique keys, foreign keys, check constraints).
+     *
+     * @param ex Spring data integrity violation exception
+     * @return 409 Conflict response
+     */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<AppResponse<Void>> handleDataIntegrity(DataIntegrityViolationException ex) {
         log.warn("Data integrity violation", ex);
@@ -222,6 +286,12 @@ public class GlobalExceptionHandler {
                 .body(AppResponse.error("The operation conflicts with existing data"));
     }
 
+    /**
+     * Handles invalid Spring Data sort or query property references.
+     *
+     * @param ex property reference exception
+     * @return 400 Bad Request response
+     */
     @ExceptionHandler(PropertyReferenceException.class)
     public ResponseEntity<AppResponse<Void>> handlePropertyReference(PropertyReferenceException ex) {
         log.warn("Invalid property: {}", ex.getMessage());
@@ -229,9 +299,15 @@ public class GlobalExceptionHandler {
     }
 
     // ---------------------------------------------------------------------
-    // Catch-all (kept last for readability; Spring resolves by specificity)
+    // Catch-all
     // ---------------------------------------------------------------------
 
+    /**
+     * Fallback handler for unexpected errors to prevent leaking internal stack details.
+     *
+     * @param ex unhandled exception
+     * @return 500 Internal Server Error response
+     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<AppResponse<Void>> handleGenericException(Exception ex) {
         log.error("Unhandled exception", ex);

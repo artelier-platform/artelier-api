@@ -3,7 +3,7 @@
 -- ============================================================
 
 -- Inventory fulfillment modes for catalog items.
-CREATE TYPE stock_type_enum AS ENUM (
+CREATE TYPE stocktype AS ENUM (
     'UNLIMITED',
     'AVAILABLE',
     'MADE_TO_ORDER'
@@ -21,7 +21,7 @@ CREATE TABLE products (
     -- Optional long-form artisan/maker narrative.
                           story           TEXT,
                           price           NUMERIC(10,2)   NOT NULL CHECK (price > 0),
-                          stock_type      stock_type_enum NOT NULL,
+                          stock_type      stocktype       NOT NULL,
                           stock_quantity  INTEGER,
     -- Indicates whether the item accepts bespoke/custom order requests.
                           is_custom_order BOOLEAN         NOT NULL DEFAULT FALSE,
