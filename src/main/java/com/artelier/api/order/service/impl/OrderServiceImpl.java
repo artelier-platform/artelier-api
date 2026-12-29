@@ -12,6 +12,7 @@ import com.artelier.api.order.exception.OrderNotFoundException;
 import com.artelier.api.order.mapper.OrderItemMapper;
 import com.artelier.api.order.mapper.OrderMapper;
 import com.artelier.api.order.repository.OrderRepository;
+import com.artelier.api.order.service.OrderCancellationService;
 import com.artelier.api.order.service.OrderService;
 import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.user.entity.User;
@@ -58,6 +59,7 @@ public class OrderServiceImpl implements OrderService {
     private final OrderMapper orderMapper;
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
+    private final OrderCancellationService orderCancellationService;
 
     /**
      * {@inheritDoc}
@@ -169,6 +171,9 @@ public class OrderServiceImpl implements OrderService {
      *   <li><b>BUYER</b>: only {@code PENDING_PAYMENT → CANCELLED} on their own
      *       order is allowed.</li>
      * </ul>
+     *
+     * <p>Cancelling returns the items to stock through
+     * {@link OrderCancellationService}.</p>
      */
     @Override
     public OrderResponse updateOrderStatus(UUID orderId, OrderStatus newStatus, User requester) {
@@ -181,6 +186,10 @@ public class OrderServiceImpl implements OrderService {
             validateAdminTransition(order, newStatus);
         } else {
             validateBuyerTransition(order, newStatus, requester);
+        }
+
+        if (newStatus == OrderStatus.CANCELLED) {
+            return cancelAndReload(orderId);
         }
 
         order.setStatus(newStatus);
@@ -227,6 +236,18 @@ public class OrderServiceImpl implements OrderService {
     // =========================================================
     // Helpers
     // =========================================================
+
+    /**
+     * Cancels a pending order and reads it again, since the bulk update clears the
+     * persistence context.
+     */
+    private OrderResponse cancelAndReload(UUID orderId) {
+        if (!orderCancellationService.cancelIfPending(orderId)) {
+            throw ArtelierException.badRequest("Order is no longer pending payment");
+        }
+        return orderMapper.toResponse(orderRepository.findById(orderId)
+                .orElseThrow(() -> OrderNotFoundException.byId(orderId)));
+    }
 
     /**
      * Applies the role guard for an admin-driven status transition.

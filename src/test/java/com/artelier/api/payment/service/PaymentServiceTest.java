@@ -203,6 +203,7 @@ class PaymentServiceTest {
         private void stubNewAttempt(Order order, WompiTransactionResponse wompiResponse) {
             when(orderRepository.findById(orderId))
                     .thenReturn(Optional.of(order));
+            when(orderRepository.lockIfPending(orderId)).thenReturn(1);
             when(acceptanceTokenService.getTokens())
                     .thenReturn(new WompiAcceptanceTokens(
                             "acceptance-token", "personal-auth-token"));
@@ -410,10 +411,25 @@ class PaymentServiceTest {
         }
 
         @Test
+        @DisplayName("400 – the order was cancelled before it could be locked: Wompi is never called")
+        void orderCancelledBeforeLock() {
+            when(orderRepository.findById(orderId))
+                    .thenReturn(Optional.of(order(OrderStatus.PENDING_PAYMENT, TOTAL)));
+            when(orderRepository.lockIfPending(orderId)).thenReturn(0);
+
+            assertThrowsOn(ArtelierException.class,
+                    () -> service.createPendingPayment(orderId, cardRequest(), CLIENT_IP, owner));
+
+            verifyNoInteractions(wompiClient, acceptanceTokenService, signatureUtil, paymentMapper);
+            verify(paymentRepository, never()).save(any(Payment.class));
+        }
+
+        @Test
         @DisplayName("Wompi failure: the error propagates and neither the order nor the payment change")
         void wompiFailureLeavesStateUntouched() {
             when(orderRepository.findById(orderId))
                     .thenReturn(Optional.of(order(OrderStatus.PENDING_PAYMENT, TOTAL)));
+            when(orderRepository.lockIfPending(orderId)).thenReturn(1);
             when(acceptanceTokenService.getTokens())
                     .thenReturn(new WompiAcceptanceTokens("acceptance-token", "personal-auth-token"));
             when(signatureUtil.generate(anyString(), anyLong(), anyString())).thenReturn("integrity-signature");
@@ -451,6 +467,7 @@ class PaymentServiceTest {
             Order order = Order.builder().id(orderId).user(noEmail)
                     .status(OrderStatus.PENDING_PAYMENT).subtotal(TOTAL).total(TOTAL).build();
             when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+            when(orderRepository.lockIfPending(orderId)).thenReturn(1);
             lenient().when(acceptanceTokenService.getTokens())
                     .thenReturn(new WompiAcceptanceTokens("acceptance-token", "personal-auth-token"));
             lenient().when(signatureUtil.generate(anyString(), anyLong(), anyString()))
