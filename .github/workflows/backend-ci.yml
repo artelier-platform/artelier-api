@@ -49,6 +49,15 @@ jobs:
       - name: Run tests and package
         run: mvn clean verify
 
+      # A skipped test does not fail the build, so check the migration test explicitly.
+      - name: Ensure migration test ran
+        run: |
+          report=$(find . -name 'TEST-com.artelier.api.database.PostgresMigrationTest.xml' | head -n 1)
+          if [ -z "$report" ] || ! grep -q 'skipped="0"' "$report"; then
+            echo "::error::PostgresMigrationTest did not run or has skipped tests"
+            exit 1
+          fi
+
       # Run static code analysis ONLY on pull requests or pushes to main.
       # SonarCloud's free plan cannot store analysis data for non-main branches,
       # so running it on push to develop causes "non-main branches" 403 errors.
@@ -59,3 +68,13 @@ jobs:
         run: mvn sonar:sonar
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  # Uncomment and add your deploy command. "needs" blocks it if build-and-test fails.
+  # deploy:
+  #   needs: build-and-test
+  #   if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - name: Deploy
+  #       run: <your deploy command>

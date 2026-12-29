@@ -2,7 +2,6 @@ package com.artelier.api.integration.cloudinary.config;
 
 import com.artelier.api.shared.config.properties.CloudinaryProperties;
 import com.cloudinary.Cloudinary;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,8 +9,7 @@ import org.springframework.context.annotation.Configuration;
 import java.util.Map;
 
 /**
- * Registers the {@link Cloudinary} SDK client and the application-wide
- * {@link ObjectMapper}.
+ * Registers the {@link Cloudinary} SDK client.
  *
  * <p>Cloudinary credentials are sourced from {@link CloudinaryProperties}.</p>
  */
@@ -42,13 +40,4 @@ public class CloudinaryConfig {
         );
     }
 
-    /**
-     * Provides the application-wide {@link ObjectMapper} bean.
-     *
-     * @return a fresh {@link ObjectMapper}
-     */
-    @Bean
-    public ObjectMapper objectMapper() {
-        return new ObjectMapper();
-    }
 }

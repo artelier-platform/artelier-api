@@ -139,8 +139,9 @@ services:
       - JWT_SECRET
       - JWT_KEY_ID
       - JWT_ISSUER
-      - JWT_EXPIRATION_MS
+      - JWT_ACCESS_EXPIRATION_MINUTES
       - JWT_REFRESH_EXPIRATION_DAYS
+      - GOOGLE_CLIENT_ID
       # --- Cloudinary ---
       - CLOUDINARY_CLOUD_NAME
       - CLOUDINARY_API_KEY

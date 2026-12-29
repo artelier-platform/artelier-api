@@ -1,3 +1,9 @@
+# secrets and files the image never needs
+.env*
+*.pem
+.infisical.yaml
+.github/
+
 target/
 .git/
 .gitignore

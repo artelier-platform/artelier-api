@@ -1,22 +1,25 @@
 -- ============================================================
--- V1: Users + User Emails + User Sessions
+-- V1: Users, User Emails, User Sessions, and User Identities
 -- ============================================================
 
 -- ============================================================
 -- ENUMS
 -- ============================================================
 
+-- Application-level authorization roles for users.
 CREATE TYPE user_role_enum AS ENUM (
     'ADMIN',
     'BUYER'
 );
 
+-- Lifecycle states for user accounts.
 CREATE TYPE user_status_enum AS ENUM (
     'PENDING_VERIFICATION',
     'ACTIVE',
     'SUSPENDED'
 );
 
+-- Audit reasons explaining why a refresh session was invalidated.
 CREATE TYPE session_revocation_reason_enum AS ENUM (
     'USER_LOGOUT',
     'LOGOUT_ALL',
@@ -31,11 +34,14 @@ CREATE TYPE session_revocation_reason_enum AS ENUM (
 -- USERS
 -- ============================================================
 
+-- Core user profile and account metadata.
 CREATE TABLE users (
                        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
+    -- Optional public handle; NULL for accounts without a username set.
                        username VARCHAR(40),
 
+    -- BCrypt/Argon2 hash; NULL for OAuth-only accounts without a local password.
                        password_hash VARCHAR(255),
 
                        first_name VARCHAR(58) NOT NULL,
@@ -58,6 +64,7 @@ CREATE TABLE users (
 
                        CONSTRAINT uk_users_username UNIQUE (username),
 
+    -- Restricts usernames to 1-12 printable ASCII characters without spaces.
                        CONSTRAINT chk_users_username_format
                            CHECK (username IS NULL OR username ~ '^[!-~]{1,12}$'),
 
@@ -80,6 +87,7 @@ CREATE INDEX idx_users_status
 CREATE INDEX idx_users_created_at
     ON users(created_at);
 
+-- Case-insensitive uniqueness guard for usernames.
 CREATE UNIQUE INDEX uk_users_username_lower
     ON users (lower(username));
 
@@ -87,6 +95,7 @@ CREATE UNIQUE INDEX uk_users_username_lower
 -- USER EMAILS
 -- ============================================================
 
+-- Email addresses associated with a user, supporting verification and a primary address.
 CREATE TABLE user_emails (
                              id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
@@ -110,11 +119,13 @@ CREATE TABLE user_emails (
                              CONSTRAINT uk_user_emails_email
                                  UNIQUE (email),
 
+    -- Keeps verification flag and timestamp consistent.
                              CONSTRAINT chk_user_emails_verification
                                  CHECK (
                                      is_verified = (verified_at IS NOT NULL)
                                      ),
 
+    -- A primary email must already be verified.
                              CONSTRAINT chk_user_emails_primary_verified
                                  CHECK (
                                      NOT is_primary OR is_verified
@@ -127,7 +138,7 @@ CREATE INDEX idx_user_emails_user_id
 CREATE INDEX idx_user_emails_verified
     ON user_emails(user_id, is_verified);
 
--- Un usuario solamente puede tener un correo principal.
+-- Enforces at most one primary email per user.
 CREATE UNIQUE INDEX uk_user_emails_primary
     ON user_emails(user_id)
     WHERE is_primary = TRUE;
@@ -136,6 +147,7 @@ CREATE UNIQUE INDEX uk_user_emails_primary
 -- USER SESSIONS
 -- ============================================================
 
+-- Tracks refresh-token sessions, token rotation history, expiration, and revocation.
 CREATE TABLE user_sessions (
                                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
@@ -143,6 +155,7 @@ CREATE TABLE user_sessions (
 
                                refresh_token_hash VARCHAR(255) NOT NULL,
 
+    -- Stores the prior hash briefly to support grace/reuse detection on rotation.
                                previous_refresh_token_hash VARCHAR(255),
 
                                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -163,6 +176,7 @@ CREATE TABLE user_sessions (
                                CONSTRAINT uk_user_sessions_refresh_token_hash
                                    UNIQUE (refresh_token_hash),
 
+    -- Revocation timestamp and reason must either both be set or both be NULL.
                                CONSTRAINT chk_user_sessions_revocation
                                    CHECK (
                                        (revoked_at IS NULL) =
@@ -176,7 +190,7 @@ CREATE INDEX idx_user_sessions_user_id
 CREATE INDEX idx_user_sessions_expires_at
     ON user_sessions(expires_at);
 
--- Consultas de sesiones no revocadas.
+-- Partial index for fast lookups of non-revoked sessions.
 CREATE INDEX idx_user_sessions_active
     ON user_sessions(user_id, expires_at)
     WHERE revoked_at IS NULL;
@@ -185,6 +199,7 @@ CREATE INDEX idx_user_sessions_active
 -- USER IDENTITIES
 -- ============================================================
 
+-- External OAuth/OIDC provider links mapped to an internal user account.
 CREATE TABLE user_identities (
                                  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 

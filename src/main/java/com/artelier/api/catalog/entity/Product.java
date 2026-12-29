@@ -4,7 +4,9 @@ import com.artelier.api.catalog.enums.StockType;
 import com.artelier.api.order.entity.OrderItem;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -21,7 +23,7 @@ import java.util.UUID;
  * field is set explicitly by the service layer when deleting a product.</p>
  *
  * <p><strong>Slug.</strong> Generated from {@link #name} at creation and update
- * time, guaranteed unique by the service layer through repeated suffixing.</p>
+ * time. It is not unique; products are identified by {@link #id}.</p>
  *
  * <p><strong>Stock.</strong> The {@link #stockType} enum drives whether
  * {@link #stockQuantity} is meaningful: {@link StockType#UNLIMITED} products
@@ -100,7 +102,8 @@ public class Product {
      * @see StockType
      */
     @Enumerated(EnumType.STRING)
-    @Column(name = "stock_type", nullable = false)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(name = "stock_type", columnDefinition = "stock_type_enum")
     private StockType stockType;
 
     /**
