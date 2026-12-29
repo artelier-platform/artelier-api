@@ -6,6 +6,7 @@ import com.artelier.api.user.entity.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -88,4 +89,45 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
             "WHERE o.status = com.artelier.api.order.enums.OrderStatus.PAID " +
             "AND o.createdAt >= :startOfMonth")
     BigDecimal sumTotalSalesSince(@Param("startOfMonth") Instant startOfMonth);
+
+    /**
+     * Returns up to 100 orders in the given status created before {@code cutoff},
+     * ordered oldest first.
+     *
+     * <p>Intended for bounded batch expiration or cleanup jobs.</p>
+     *
+     * @param status the order status to match
+     * @param cutoff exclusive upper bound on {@code createdAt}
+     * @return up to 100 matching orders, oldest first
+     */
+    List<Order> findTop100ByStatusAndCreatedAtBeforeOrderByCreatedAtAsc(OrderStatus status, Instant cutoff);
+
+    /**
+     * Atomically transitions an order from {@link OrderStatus#PENDING_PAYMENT}
+     * to {@link OrderStatus#CANCELLED} and clears/flushes the persistence context.
+     *
+     * @param id identifier of the order to cancel
+     * @return {@code 1} if this caller cancelled the order, or {@code 0} if it
+     *         did not exist or was no longer pending payment
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+        update Order o set o.status = com.artelier.api.order.enums.OrderStatus.CANCELLED
+        where o.id = :id and o.status = com.artelier.api.order.enums.OrderStatus.PENDING_PAYMENT
+        """)
+    int cancelIfPending(@Param("id") UUID id);
+
+    /**
+     * Acquires a row-level write lock for the duration of the transaction only
+     * if the order is still in {@link OrderStatus#PENDING_PAYMENT}.
+     *
+     * @param id identifier of the order to lock
+     * @return {@code 1} if the lock was acquired, or {@code 0} otherwise
+     */
+    @Modifying
+    @Query("""
+        update Order o set o.status = o.status
+        where o.id = :id and o.status = com.artelier.api.order.enums.OrderStatus.PENDING_PAYMENT
+        """)
+    int lockIfPending(@Param("id") UUID id);
 }

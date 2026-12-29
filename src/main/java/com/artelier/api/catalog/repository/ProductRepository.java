@@ -1,9 +1,13 @@
 package com.artelier.api.catalog.repository;
 
 import com.artelier.api.catalog.entity.Product;
+import com.artelier.api.catalog.enums.StockType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.UUID;
@@ -83,4 +87,23 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
      * @return the number of products in the category
      */
     long countByCategoryId(UUID categoryId);
+
+    /**
+     * Restores stock for a product whose inventory is finite.
+     *
+     * <p>Products with {@link StockType#UNLIMITED} are excluded so their
+     * stock tracking remains unbounded. Soft-deleted products are also
+     * excluded by the {@code @SQLRestriction} declared on {@link Product}.</p>
+     *
+     * @param id       identifier of the product to update
+     * @param quantity amount to add back to {@code stockQuantity}
+     * @return the number of updated rows ({@code 1} if updated, {@code 0}
+     *         otherwise)
+     */
+    @Modifying
+    @Query("""
+        update Product p set p.stockQuantity = p.stockQuantity + :quantity
+        where p.id = :id and p.stockType <> com.artelier.api.catalog.enums.StockType.UNLIMITED
+        """)
+    int restoreStock(@Param("id") UUID id, @Param("quantity") int quantity);
 }

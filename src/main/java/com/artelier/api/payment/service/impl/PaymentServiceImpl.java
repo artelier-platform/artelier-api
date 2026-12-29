@@ -132,6 +132,11 @@ public class PaymentServiceImpl implements PaymentService {
             throw InvalidOrderStateException.forPayment(order.getStatus());
         }
 
+        // Locks the row until commit, so the expiry job cannot cancel it mid-payment
+        if (orderRepository.lockIfPending(orderId) == 0) {
+            throw ArtelierException.badRequest("Order is no longer pending payment");
+        }
+
         String reference = REFERENCE_PREFIX + orderId + "-" + System.currentTimeMillis();
         long amountInCents = toAmountInCents(order.getTotal());
 

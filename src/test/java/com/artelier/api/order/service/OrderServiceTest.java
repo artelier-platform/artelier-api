@@ -58,11 +58,14 @@ class OrderServiceTest {
     private UserRepository userRepository;
     @Mock
     private ProductRepository productRepository;
+    @Mock
+    private OrderCancellationService orderCancellationService;
     private OrderServiceImpl orderService;
     @BeforeEach
     void setUp() {
         orderService = new OrderServiceImpl(
-                orderRepository, orderItemMapper, orderMapper, userRepository, productRepository);
+                orderRepository, orderItemMapper, orderMapper, userRepository, productRepository,
+                orderCancellationService);
         // The service now delegates entity construction to the mappers, so the
         // mocks forward toEntity to the real generated implementations.
         lenient().when(orderMapper.toEntity(any(), any(), any(), any(), any(), any()))
@@ -456,11 +459,24 @@ class OrderServiceTest {
             Order order = order(buyer, OrderStatus.PENDING_PAYMENT);
             OrderResponse response = responseOf(order);
             when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
-            when(orderRepository.save(order)).thenReturn(order);
+            when(orderCancellationService.cancelIfPending(order.getId())).thenReturn(true);
             when(orderMapper.toResponse(order)).thenReturn(response);
             OrderResponse result = orderService.updateOrderStatus(order.getId(), OrderStatus.CANCELLED, buyer);
             assertSame(response, result);
-            assertEquals(OrderStatus.CANCELLED, order.getStatus());
+            verify(orderCancellationService).cancelIfPending(order.getId());
+            verify(orderRepository, never()).save(any(Order.class));
+        }
+        @Test
+        @DisplayName("400 – the order stopped being pending while the BUYER was cancelling it")
+        void buyerLosesCancellationRace() {
+            User buyer = user(Role.BUYER);
+            Order order = order(buyer, OrderStatus.PENDING_PAYMENT);
+            when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
+            when(orderCancellationService.cancelIfPending(order.getId())).thenReturn(false);
+            assertArtelierOn(
+                    () -> orderService.updateOrderStatus(order.getId(), OrderStatus.CANCELLED, buyer),
+                    HttpStatus.BAD_REQUEST, "Order is no longer pending payment");
+            verifyNoInteractions(orderMapper);
         }
         @Test
         @DisplayName("400 – BUYER can only cancel, never set another status")
