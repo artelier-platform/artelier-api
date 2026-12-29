@@ -7,6 +7,7 @@ import com.artelier.api.banner.dto.request.ItemBannerRequest;
 import com.artelier.api.banner.dto.request.ItemBannerUpdateRequest;
 import com.artelier.api.banner.dto.response.BannerResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
+import com.artelier.api.banner.enums.BannerAssetType;
 import com.artelier.api.banner.exception.BannerItemNotFoundException;
 import com.artelier.api.banner.exception.BannerItemOrderOutOfRangeException;
 import com.artelier.api.banner.exception.BannerNotFoundException;
@@ -603,30 +604,81 @@ class BannerControllerAdminContractTest {
     }
 
     @Test
-    @DisplayName("POST /banners/upload - 200 with the asset url and public id; the file reaches the service intact")
+    @DisplayName("GET on an unknown banner route - 404 with the standard body")
+    void unknownRoute() throws Exception {
+        mockMvc.perform(get("/banners/admin/unknown"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Resource not found"));
+
+        verifyNoInteractions(bannerService);
+    }
+
+    @Test
+    @DisplayName("POST /banners/upload - 200 with an image asset")
     void uploadImage() throws Exception {
         byte[] bytes = {1, 2, 3, 4};
-        MockMultipartFile file = new MockMultipartFile("file", "banner.png", "image/png", bytes);
-        when(bannerService.uploadImage(any(MultipartFile.class))).thenReturn(new UploadedAssetResponse(
-                "https://res.cloudinary.com/artelier/image/upload/x.png", "artelier/banners/x"));
 
-        mockMvc.perform(multipart("/banners/upload").file(file))
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "banner.png", MediaType.IMAGE_PNG_VALUE, bytes);
+
+        when(bannerService.uploadAsset(any(MultipartFile.class), eq(BannerAssetType.IMAGE)))
+                .thenReturn(new UploadedAssetResponse(
+                        "https://res.cloudinary.com/artelier/image/upload/x.png",
+                        "artelier/banners/x"));
+
+        mockMvc.perform(multipart("/banners/upload")
+                        .file(file)
+                        .param("assetType", "IMAGE"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Asset uploaded"))
-                .andExpect(jsonPath("$.data.url").value("https://res.cloudinary.com/artelier/image/upload/x.png"))
+                .andExpect(jsonPath("$.data.url")
+                        .value("https://res.cloudinary.com/artelier/image/upload/x.png"))
                 .andExpect(jsonPath("$.data.publicId").value("artelier/banners/x"));
 
         ArgumentCaptor<MultipartFile> captor = ArgumentCaptor.forClass(MultipartFile.class);
-        verify(bannerService).uploadImage(captor.capture());
+        verify(bannerService).uploadAsset(captor.capture(), eq(BannerAssetType.IMAGE));
+
         assertEquals("banner.png", captor.getValue().getOriginalFilename());
         assertArrayEquals(bytes, captor.getValue().getBytes());
     }
 
     @Test
+    @DisplayName("POST /banners/upload - 200 with a GLB model asset")
+    void uploadModel3d() throws Exception {
+        byte[] bytes = {1, 2, 3, 4};
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "banner.glb", MediaType.APPLICATION_OCTET_STREAM_VALUE, bytes);
+
+        when(bannerService.uploadAsset(any(MultipartFile.class), eq(BannerAssetType.MODEL_3D)))
+                .thenReturn(new UploadedAssetResponse(
+                        "https://res.cloudinary.com/artelier/raw/upload/x.glb",
+                        "artelier/banners/x"));
+
+        mockMvc.perform(multipart("/banners/upload")
+                        .file(file)
+                        .param("assetType", "MODEL_3D"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Asset uploaded"))
+                .andExpect(jsonPath("$.data.url")
+                        .value("https://res.cloudinary.com/artelier/raw/upload/x.glb"))
+                .andExpect(jsonPath("$.data.publicId").value("artelier/banners/x"));
+
+        ArgumentCaptor<MultipartFile> captor = ArgumentCaptor.forClass(MultipartFile.class);
+        verify(bannerService).uploadAsset(captor.capture(), eq(BannerAssetType.MODEL_3D));
+
+        assertEquals("banner.glb", captor.getValue().getOriginalFilename());
+        assertArrayEquals(bytes, captor.getValue().getBytes());
+    }
+
+    @Test
     @DisplayName("POST /banners/upload - 400 when the 'file' part is missing")
-    void uploadImageMissingFilePart() throws Exception {
-        mockMvc.perform(multipart("/banners/upload"))
+    void uploadMissingFilePart() throws Exception {
+        mockMvc.perform(multipart("/banners/upload")
+                        .param("assetType", "IMAGE"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
 
@@ -634,34 +686,47 @@ class BannerControllerAdminContractTest {
     }
 
     @Test
-    @DisplayName("POST /banners/upload - 400 passes through when the service rejects the file")
-    void uploadImageRejectedByService() throws Exception {
-        when(bannerService.uploadImage(any(MultipartFile.class)))
-                .thenThrow(ArtelierException.badRequest("File is not a supported image"));
+    @DisplayName("POST /banners/upload - 400 when the 'assetType' parameter is missing")
+    void uploadMissingAssetTypePart() throws Exception {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "banner.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1, 2, 3});
 
         mockMvc.perform(multipart("/banners/upload")
-                        .file(new MockMultipartFile("file", "a.txt", "text/plain", "hello".getBytes())))
+                        .file(file))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("File is not a supported image"));
-    }
-
-    @Test
-    @DisplayName("POST /banners/upload - 415 when the request is not multipart")
-    void uploadImageNotMultipart() throws Exception {
-        mockMvc.perform(post("/banners/upload").contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isUnsupportedMediaType())
-                .andExpect(jsonPath("$.message").value("Unsupported media type"));
+                .andExpect(jsonPath("$.success").value(false));
 
         verifyNoInteractions(bannerService);
     }
 
     @Test
-    @DisplayName("GET on an unknown banner route - 404 with the standard body")
-    void unknownRoute() throws Exception {
-        mockMvc.perform(get("/banners/admin/unknown"))
-                .andExpect(status().isNotFound())
+    @DisplayName("POST /banners/upload - 400 when the service rejects the asset")
+    void uploadAssetRejectedByService() throws Exception {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "banner.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1, 2, 3});
+
+        when(bannerService.uploadAsset(any(MultipartFile.class), eq(BannerAssetType.IMAGE)))
+                .thenThrow(ArtelierException.badRequest("File is not a supported image"));
+
+        mockMvc.perform(multipart("/banners/upload")
+                        .file(file)
+                        .param("assetType", "IMAGE"))
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.message").value("Resource not found"));
+                .andExpect(jsonPath("$.message").value("File is not a supported image"));
+
+        verify(bannerService).uploadAsset(any(MultipartFile.class), eq(BannerAssetType.IMAGE));
+    }
+
+    @Test
+    @DisplayName("POST /banners/upload - 415 when the request is not multipart")
+    void uploadNotMultipart() throws Exception {
+        mockMvc.perform(post("/banners/upload")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Unsupported media type"));
 
         verifyNoInteractions(bannerService);
     }

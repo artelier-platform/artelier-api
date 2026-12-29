@@ -6,6 +6,7 @@ import com.artelier.api.banner.dto.request.ItemBannerUpdateRequest;
 import com.artelier.api.banner.dto.request.PositionRequest;
 import com.artelier.api.banner.dto.response.BannerResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
+import com.artelier.api.banner.enums.BannerAssetType;
 import com.artelier.api.banner.service.BannerService;
 import com.artelier.api.catalog.dto.response.UploadedAssetResponse;
 import com.artelier.api.shared.dto.AppResponse;
@@ -285,21 +286,22 @@ public class BannerController {
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('ADMIN')")
-    @Operation(operationId = "uploadBannerImage", summary = "Upload banner image (admin)",
-            description = """
-                    Uploads to Cloudinary. JPG/PNG/WEBP/GIF, max 5 MB. Use the
-                    returned `publicId` and `url` as `backgroundImageCloudinaryId`
-                    and `backgroundImageUrl` of a banner item.
-                    """)
+    @Operation(operationId = "uploadBannerAsset", summary = "Upload banner asset (admin)",
+            description = "Uploads an image or GLB model to Cloudinary. Part names: `file`, `assetType` (IMAGE or MODEL_3D).")
     @ApiResponse(responseCode = "200", description = "Asset uploaded",
             content = @Content(
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = SwaggerResponses.UploadedAssetResponseBody.class),
                     examples = @ExampleObject(value = SwaggerExamples.BANNER_UPLOADED)))
-    public ResponseEntity<AppResponse<UploadedAssetResponse>> uploadImage(
-            @RequestPart("file") MultipartFile file
+    public ResponseEntity<AppResponse<UploadedAssetResponse>> uploadAsset(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam("assetType") BannerAssetType assetType
     ) {
-        return ResponseEntity.ok(AppResponse.success("Asset uploaded",
-                bannerService.uploadImage(file)));
+        return ResponseEntity.ok(
+                AppResponse.success(
+                        "Asset uploaded",
+                        bannerService.uploadAsset(file, assetType)
+                )
+        );
     }
 }

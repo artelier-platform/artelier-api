@@ -52,28 +52,65 @@ public class CloudinaryServiceImpl implements CloudinaryService {
      */
     @Override
     public CloudinaryUploadResponse upload(MultipartFile file, String folder) {
+        return upload(file, folder, RESOURCE_IMAGE);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Reads the multipart file into memory before uploading and maps the
+     * Cloudinary SDK response into {@link CloudinaryUploadResponse}.
+     *
+     * @throws CloudinaryUploadException if reading the file or uploading to
+     *                                   Cloudinary fails
+     */
+    @Override
+    public CloudinaryUploadResponse upload(
+            MultipartFile file,
+            String folder,
+            String resourceType
+    ) {
         byte[] bytes = readBytes(file);
 
         try {
             Map<?, ?> result = cloudinary.uploader().upload(
                     bytes,
-                    ObjectUtils.asMap(FOLDER, folder)
+                    ObjectUtils.asMap(
+                            FOLDER, folder,
+                            RESOURCE_TYPE, resourceType
+                    )
             );
+
+            log.info(
+                    "Cloudinary upload successful: {} ({}, folder: {})",
+                    file.getOriginalFilename(),
+                    resourceType,
+                    folder
+            );
+
             return objectMapper.convertValue(result, CloudinaryUploadResponse.class);
+
         } catch (IOException | RuntimeException e) {
             throw CloudinaryUploadException.of(
-                    "Cloudinary upload failed for file: " + file.getOriginalFilename(), e);
+                    "Cloudinary upload failed for file: "
+                            + file.getOriginalFilename(),
+                    e
+            );
         }
     }
 
     /**
      * {@inheritDoc}
+     *
+     * <p>Ignores blank or {@code null} public IDs and logs a warning instead
+     * of failing the caller if Cloudinary rejects or cannot complete deletion.
      */
     @Override
     public void delete(String publicId, String resourceType) {
         if (publicId == null || publicId.isBlank()) {
             return;
         }
+
         try {
             cloudinary.uploader().destroy(
                     publicId,
@@ -82,10 +119,16 @@ public class CloudinaryServiceImpl implements CloudinaryService {
                             INVALIDATE, true
                     )
             );
+
             log.info("Cloudinary asset {} ({}) deleted", publicId, resourceType);
+
         } catch (IOException | RuntimeException e) {
-            log.warn("Could not delete Cloudinary asset {} ({}): {}",
-                    publicId, resourceType, e.getMessage());
+            log.warn(
+                    "Could not delete Cloudinary asset {} ({}): {}",
+                    publicId,
+                    resourceType,
+                    e.getMessage()
+            );
         }
     }
 
@@ -101,7 +144,10 @@ public class CloudinaryServiceImpl implements CloudinaryService {
             return file.getBytes();
         } catch (IOException e) {
             throw CloudinaryUploadException.of(
-                    "Failed to read file bytes before upload: " + file.getOriginalFilename(), e);
+                    "Failed to read file bytes before upload: "
+                            + file.getOriginalFilename(),
+                    e
+            );
         }
     }
 }

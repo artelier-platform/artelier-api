@@ -8,6 +8,7 @@ import com.artelier.api.banner.dto.response.BannerResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
 import com.artelier.api.banner.entity.Banner;
 import com.artelier.api.banner.entity.ItemBanner;
+import com.artelier.api.banner.enums.BannerAssetType;
 import com.artelier.api.banner.exception.BannerItemNotFoundException;
 import com.artelier.api.banner.exception.BannerItemOrderOutOfRangeException;
 import com.artelier.api.banner.exception.BannerNotFoundException;
@@ -20,13 +21,16 @@ import com.artelier.api.shared.upload.ImageValidator;
 import com.artelier.api.integration.cloudinary.dto.response.CloudinaryUploadResponse;
 import com.artelier.api.integration.cloudinary.service.CloudinaryService;
 import com.artelier.api.shared.transaction.AfterCommitExecutor;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -34,32 +38,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Default {@link BannerService} implementation.
- *
- * <p>Owns the banner domain rules: ordering of the items inside a banner,
- * activation flags for the banner and its items, and the reconciliation of
- * Cloudinary assets when items are updated or deleted.</p>
- *
- * <p><strong>Concurrency.</strong> Write operations that mutate the item
- * ordering take a pessimistic write lock on the banner row
- * ({@link BannerRepository#findByIdForUpdate(UUID)}) so two concurrent admins
- * cannot trample each other's {@code sortOrder} values.</p>
- *
- * <p><strong>Cloudinary lifecycle.</strong> Deletions of Cloudinary assets are
- * deferred until after the database transaction commits via
- * {@link AfterCommitExecutor}, so a rollback leaves the assets untouched. Only
- * assets whose {@code publicId} lives under the {@link #BANNER_FOLDER} prefix
- * are touched: the {@code publicId} arrives from the client and must not be
- * allowed to point at assets outside the banner folder (for example product
- * images).</p>
- *
- * <p>Lookup failures are reported through the banner-specific exceptions
- * ({@link BannerNotFoundException}, {@link BannerItemNotFoundException}) and
- * out-of-range ordering through {@link BannerItemOrderOutOfRangeException}, so
- * callers and the global exception handler can distinguish them without
- * parsing messages.</p>
- *
- * @see BannerService
+ * Default implementation of {@link BannerService} managing banner lifecycles,
+ * item ordering, asset uploads, and post-commit Cloudinary cleanup.
  */
 @Service
 @RequiredArgsConstructor
@@ -70,16 +50,20 @@ public class BannerServiceImpl implements BannerService {
     private static final String BANNER_FOLDER = "artelier/banners";
     private static final String BANNER_FOLDER_PREFIX = BANNER_FOLDER + "/";
 
+    private static final int MAX_ITEMS = 20;
+
+    private static final long MAX_MODEL_3D_SIZE = 20L * 1024 * 1024;
+
+    private static final String GLB_EXTENSION = ".glb";
+    private static final String GLB_MIME_TYPE = "model/gltf-binary";
+
     private final BannerRepository bannerRepository;
     private final BannerMapper bannerMapper;
     private final ItemBannerMapper itemBannerMapper;
     private final CloudinaryService cloudinaryService;
 
-    private static final int MAX_ITEMS = 20;
-
     /**
-     * Value object pairing a Cloudinary {@code publicId} with its resource type
-     * so the correct deletion API is called.
+     * Value object pairing a Cloudinary publicId with its resource type.
      */
     private record Asset(String publicId, String resourceType) {
     }
@@ -90,6 +74,9 @@ public class BannerServiceImpl implements BannerService {
 
     /**
      * {@inheritDoc}
+     *
+     * <p>Filters out inactive items and omits banners that have no active items
+     * remaining.
      */
     @Override
     @Transactional(readOnly = true)
@@ -119,21 +106,147 @@ public class BannerServiceImpl implements BannerService {
     // =========================
 
     /**
-     * {@inheritDoc}
+     * Uploads a banner asset to Cloudinary.
      *
-     * <p>Runs outside a transaction on purpose: while Cloudinary responds the
-     * method must not hold a database connection from the pool.</p>
+     * <p>The asset type determines its validation rules and Cloudinary resource
+     * type. This operation runs outside a database transaction because no
+     * database resources should be held while Cloudinary processes the file.
+     *
+     * @param file      the file to upload; must not be {@code null} or empty
+     * @param assetType the expected asset format; must not be {@code null}
+     * @return metadata for the uploaded asset
      */
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public UploadedAssetResponse uploadImage(MultipartFile file) {
-        ImageValidator.validate(file);
+    public UploadedAssetResponse uploadAsset(
+            MultipartFile file,
+            BannerAssetType assetType
+    ) {
+        validateUploadRequest(file, assetType);
 
-        CloudinaryUploadResponse uploaded = cloudinaryService.upload(file, BANNER_FOLDER);
+        String resourceType = resolveResourceType(assetType);
 
-        log.info("Banner image uploaded: {}", uploaded.getPublicId());
+        CloudinaryUploadResponse uploaded = cloudinaryService.upload(
+                file,
+                BANNER_FOLDER,
+                resourceType
+        );
 
-        return new UploadedAssetResponse(uploaded.getSecureUrl(), uploaded.getPublicId());
+        log.info(
+                "Banner asset uploaded: type={}, publicId={}",
+                assetType,
+                uploaded.getPublicId()
+        );
+
+        return new UploadedAssetResponse(
+                uploaded.getSecureUrl(),
+                uploaded.getPublicId()
+        );
+    }
+
+    /**
+     * Maps a {@link BannerAssetType} to its corresponding Cloudinary resource type.
+     *
+     * @param assetType the banner asset type
+     * @return the Cloudinary resource type constant
+     */
+    private String resolveResourceType(BannerAssetType assetType) {
+        if (assetType == BannerAssetType.IMAGE) {
+            return CloudinaryService.RESOURCE_IMAGE;
+        }
+        return CloudinaryService.RESOURCE_RAW;
+    }
+
+    /**
+     * Validates the upload request before sending the file to Cloudinary.
+     *
+     * @param file      the uploaded multipart file
+     * @param assetType the target asset type
+     */
+    private void validateUploadRequest(
+            MultipartFile file,
+            BannerAssetType assetType
+    ) {
+        if (file == null || file.isEmpty()) {
+            throw ArtelierException.badRequest(
+                    "The uploaded file cannot be empty"
+            );
+        }
+
+        if (assetType == null) {
+            throw ArtelierException.badRequest(
+                    "The asset type must be specified"
+            );
+        }
+
+        if (assetType == BannerAssetType.IMAGE) {
+            ImageValidator.validate(file);
+        } else {
+            validateModel3d(file);
+        }
+    }
+
+    /**
+     * Validates GLB model uploads.
+     *
+     * <p>Currently only the binary glTF format (.glb) is supported.
+     *
+     * @param file the uploaded 3D model file
+     */
+    private void validateModel3d(MultipartFile file) {
+        if (file.getSize() > MAX_MODEL_3D_SIZE) {
+            throw ArtelierException.badRequest(
+                    "The 3D model cannot exceed 20 MB"
+            );
+        }
+
+        String filename = file.getOriginalFilename();
+
+        if (filename == null
+                || !filename.toLowerCase().endsWith(GLB_EXTENSION)) {
+            throw ArtelierException.badRequest(
+                    "Only GLB 3D models are supported"
+            );
+        }
+
+        String contentType = file.getContentType();
+
+        if (contentType != null
+                && !GLB_MIME_TYPE.equalsIgnoreCase(contentType)
+                && !"application/octet-stream".equalsIgnoreCase(contentType)) {
+            throw ArtelierException.badRequest(
+                    "Invalid MIME type for a GLB model"
+            );
+        }
+
+        validateGlbSignature(file);
+    }
+
+    /**
+     * Checks the GLB binary header.
+     *
+     * <p>A valid GLB file starts with the ASCII magic value "glTF".
+     *
+     * @param file the uploaded GLB file
+     */
+    private void validateGlbSignature(MultipartFile file) {
+        try {
+            byte[] header = file.getBytes();
+
+            if (header.length < 12
+                    || header[0] != 'g'
+                    || header[1] != 'l'
+                    || header[2] != 'T'
+                    || header[3] != 'F') {
+                throw ArtelierException.badRequest(
+                        "The uploaded file is not a valid GLB file"
+                );
+            }
+        } catch (IOException exception) {
+            throw ArtelierException.badRequest(
+                    "Unable to read the uploaded 3D model"
+            );
+        }
     }
 
     // =========================
@@ -157,7 +270,10 @@ public class BannerServiceImpl implements BannerService {
 
         Banner savedBanner = bannerRepository.save(banner);
 
-        log.info("Banner created successfully with id {}", savedBanner.getId());
+        log.info(
+                "Banner created successfully with id {}",
+                savedBanner.getId()
+        );
 
         return bannerMapper.toResponse(savedBanner);
     }
@@ -170,20 +286,25 @@ public class BannerServiceImpl implements BannerService {
         Banner banner = findBanner(bannerId);
         banner.setActive(isActive);
 
-        log.info("Banner {} status changed to {}", bannerId, isActive);
+        log.info(
+                "Banner {} status changed to {}",
+                bannerId,
+                isActive
+        );
     }
 
     /**
      * {@inheritDoc}
      *
-     * <p>Locks the banner row for update and schedules asset removal after the
-     * transaction commits.</p>
+     * <p>Schedules Cloudinary deletion for all item assets after the
+     * transaction commits.
      */
     @Override
     public void deleteBanner(UUID bannerId) {
         Banner banner = findBannerForUpdate(bannerId);
 
-        List<Asset> assets = banner.getItems().stream()
+        List<Asset> assets = banner.getItems()
+                .stream()
                 .flatMap(item -> assetsOf(item).stream())
                 .toList();
 
@@ -199,37 +320,45 @@ public class BannerServiceImpl implements BannerService {
 
     /**
      * {@inheritDoc}
-     *
-     * <p>Locks the banner row for update and flushes to assign the persisted
-     * item identifier before mapping the response.</p>
      */
     @Override
-    public ItemBannerResponse addItem(UUID bannerId, ItemBannerRequest request) {
+    public ItemBannerResponse addItem(
+            UUID bannerId,
+            ItemBannerRequest request
+    ) {
         Banner banner = findBannerForUpdate(bannerId);
+
         List<ItemBanner> items = getOrderedItems(banner);
 
         validateItemLimit(items.size());
+
         ItemBanner item = itemBannerMapper.toEntity(request);
         item.setSortOrder(items.size() + 1);
 
         banner.addItem(item);
         bannerRepository.flush();
 
-        log.info("Item {} added to banner {} at order {}",
-                item.getId(), bannerId, item.getSortOrder());
+        log.info(
+                "Item {} added to banner {} at order {}",
+                item.getId(),
+                bannerId,
+                item.getSortOrder()
+        );
 
         return itemBannerMapper.toResponse(item);
     }
 
     /**
      * {@inheritDoc}
-     *
-     * <p>Locks the banner row for update, renumbers affected items into a
-     * contiguous {@code 1..N} sequence, and flushes before returning.</p>
      */
     @Override
-    public ItemBannerResponse addItem(UUID bannerId, ItemBannerRequest request, int order) {
+    public ItemBannerResponse addItem(
+            UUID bannerId,
+            ItemBannerRequest request,
+            int order
+    ) {
         Banner banner = findBannerForUpdate(bannerId);
+
         List<ItemBanner> items = getOrderedItems(banner);
 
         validateItemLimit(items.size());
@@ -243,8 +372,12 @@ public class BannerServiceImpl implements BannerService {
         normalizeOrder(items);
         bannerRepository.flush();
 
-        log.info("Item {} inserted in banner {} at order {}",
-                item.getId(), bannerId, order);
+        log.info(
+                "Item {} inserted in banner {} at order {}",
+                item.getId(),
+                bannerId,
+                order
+        );
 
         return itemBannerMapper.toResponse(item);
     }
@@ -252,8 +385,8 @@ public class BannerServiceImpl implements BannerService {
     /**
      * {@inheritDoc}
      *
-     * <p>Compares referenced image and 3D model assets before and after the
-     * update, scheduling only replaced assets for post-commit deletion.</p>
+     * <p>Any Cloudinary assets replaced during the update are scheduled for
+     * deletion after the transaction commits.
      */
     @Override
     public ItemBannerResponse updateItem(
@@ -262,19 +395,30 @@ public class BannerServiceImpl implements BannerService {
             ItemBannerUpdateRequest request
     ) {
         Banner banner = findBanner(bannerId);
-        ItemBanner item = findItem(bannerId, banner.getItems(), itemId);
+
+        ItemBanner item = findItem(
+                bannerId,
+                banner.getItems(),
+                itemId
+        );
 
         List<Asset> before = assetsOf(item);
 
         itemBannerMapper.updateEntity(request, item);
 
         List<Asset> after = assetsOf(item);
+
         List<Asset> orphaned = before.stream()
                 .filter(asset -> !after.contains(asset))
                 .toList();
+
         deleteAssetsAfterCommit(orphaned);
 
-        log.info("Item {} updated in banner {}", itemId, bannerId);
+        log.info(
+                "Item {} updated in banner {}",
+                itemId,
+                bannerId
+        );
 
         return itemBannerMapper.toResponse(item);
     }
@@ -283,29 +427,51 @@ public class BannerServiceImpl implements BannerService {
      * {@inheritDoc}
      */
     @Override
-    public void updateItemStatus(UUID bannerId, UUID itemId, boolean isActive) {
+    public void updateItemStatus(
+            UUID bannerId,
+            UUID itemId,
+            boolean isActive
+    ) {
         Banner banner = findBanner(bannerId);
-        ItemBanner item = findItem(bannerId, banner.getItems(), itemId);
+
+        ItemBanner item = findItem(
+                bannerId,
+                banner.getItems(),
+                itemId
+        );
 
         item.setActive(isActive);
 
-        log.info("Banner item {} status changed to {}", itemId, isActive);
+        log.info(
+                "Banner item {} status changed to {}",
+                itemId,
+                isActive
+        );
     }
 
     /**
      * {@inheritDoc}
-     *
-     * <p>Locks the banner row for update and normalizes remaining positions.</p>
      */
     @Override
-    public void moveItem(UUID bannerId, UUID itemId, int newOrder) {
+    public void moveItem(
+            UUID bannerId,
+            UUID itemId,
+            int newOrder
+    ) {
         Banner banner = findBannerForUpdate(bannerId);
+
         List<ItemBanner> items = getOrderedItems(banner);
 
-        ItemBanner item = findItem(bannerId, items, itemId);
+        ItemBanner item = findItem(
+                bannerId,
+                items,
+                itemId
+        );
+
         validateMoveOrder(newOrder, items.size());
 
         int currentOrder = items.indexOf(item) + 1;
+
         if (currentOrder == newOrder) {
             return;
         }
@@ -315,22 +481,33 @@ public class BannerServiceImpl implements BannerService {
 
         normalizeOrder(items);
 
-        log.info("Item {} moved in banner {} from {} to {}",
-                itemId, bannerId, currentOrder, newOrder);
+        log.info(
+                "Item {} moved in banner {} from {} to {}",
+                itemId,
+                bannerId,
+                currentOrder,
+                newOrder
+        );
     }
 
     /**
      * {@inheritDoc}
      *
-     * <p>Locks the banner row for update, normalizes remaining positions, and
-     * schedules asset deletion after commit.</p>
+     * <p>Re-normalizes remaining item sort orders and schedules Cloudinary
+     * deletion for the removed item's assets after commit.
      */
     @Override
     public void deleteItem(UUID bannerId, UUID itemId) {
         Banner banner = findBannerForUpdate(bannerId);
+
         List<ItemBanner> items = getOrderedItems(banner);
 
-        ItemBanner item = findItem(bannerId, items, itemId);
+        ItemBanner item = findItem(
+                bannerId,
+                items,
+                itemId
+        );
+
         List<Asset> assets = assetsOf(item);
 
         banner.removeItem(item);
@@ -338,7 +515,11 @@ public class BannerServiceImpl implements BannerService {
 
         deleteAssetsAfterCommit(assets);
 
-        log.info("Item {} deleted from banner {}", itemId, bannerId);
+        log.info(
+                "Item {} deleted from banner {}",
+                itemId,
+                bannerId
+        );
     }
 
     // =========================
@@ -346,48 +527,78 @@ public class BannerServiceImpl implements BannerService {
     // =========================
 
     /**
-     * Loads the banner by id, throwing {@link BannerNotFoundException} when
-     * missing.
+     * Loads a banner by ID for read or non-locking mutation.
+     *
+     * @param bannerId the banner identifier
+     * @return the matching banner
+     * @throws BannerNotFoundException if no banner exists with {@code bannerId}
      */
     private Banner findBanner(UUID bannerId) {
         return bannerRepository.findById(bannerId)
-                .orElseThrow(() -> BannerNotFoundException.byId(bannerId));
+                .orElseThrow(() ->
+                        BannerNotFoundException.byId(bannerId)
+                );
     }
 
     /**
-     * Loads the banner by id under a pessimistic write lock, throwing
-     * {@link BannerNotFoundException} when missing.
+     * Loads a banner by ID with a pessimistic write lock for structural or
+     * ordering changes.
      *
-     * <p>Used by every operation that mutates the item ordering.</p>
+     * @param bannerId the banner identifier
+     * @return the locked banner
+     * @throws BannerNotFoundException if no banner exists with {@code bannerId}
      */
     private Banner findBannerForUpdate(UUID bannerId) {
         return bannerRepository.findByIdForUpdate(bannerId)
-                .orElseThrow(() -> BannerNotFoundException.byId(bannerId));
+                .orElseThrow(() ->
+                        BannerNotFoundException.byId(bannerId)
+                );
     }
 
     /**
-     * Looks up an item inside the given list, throwing
-     * {@link BannerItemNotFoundException} when missing.
+     * Finds a banner item by ID within the given list.
+     *
+     * @param bannerId the owning banner identifier (used for error reporting)
+     * @param items    candidate banner items
+     * @param itemId   the target item identifier
+     * @return the matching item
+     * @throws BannerItemNotFoundException if the item is not in {@code items}
      */
-    private ItemBanner findItem(UUID bannerId, List<ItemBanner> items, UUID itemId) {
+    private ItemBanner findItem(
+            UUID bannerId,
+            List<ItemBanner> items,
+            UUID itemId
+    ) {
         return items.stream()
-                .filter(candidate -> Objects.equals(candidate.getId(), itemId))
+                .filter(candidate ->
+                        Objects.equals(candidate.getId(), itemId)
+                )
                 .findFirst()
-                .orElseThrow(() -> BannerItemNotFoundException.of(bannerId, itemId));
+                .orElseThrow(() ->
+                        BannerItemNotFoundException.of(bannerId, itemId)
+                );
     }
 
     /**
-     * Returns the items sorted by {@code sortOrder} in ascending order.
+     * Sorts and returns the banner's items in ascending {@code sortOrder}.
+     *
+     * @param banner the banner whose items should be ordered
+     * @return the sorted item list
      */
     private List<ItemBanner> getOrderedItems(Banner banner) {
         List<ItemBanner> items = banner.getItems();
-        items.sort(Comparator.comparingInt(ItemBanner::getSortOrder));
+
+        items.sort(
+                Comparator.comparingInt(ItemBanner::getSortOrder)
+        );
+
         return items;
     }
 
     /**
-     * Rewrites {@code sortOrder} on every item so the values form the sequence
-     * {@code 1..N} in the given list order.
+     * Reassigns contiguous 1-based {@code sortOrder} values to the given items.
+     *
+     * @param items the items to normalize in their current list order
      */
     private void normalizeOrder(List<ItemBanner> items) {
         for (int i = 0; i < items.size(); i++) {
@@ -395,84 +606,120 @@ public class BannerServiceImpl implements BannerService {
         }
     }
 
+    /**
+     * Ensures adding another item will not exceed {@link #MAX_ITEMS}.
+     *
+     * @param currentItems current number of items in the banner
+     */
     private void validateItemLimit(int currentItems) {
         if (currentItems >= MAX_ITEMS) {
-            throw ArtelierException.badRequest("A banner cannot have more than " + MAX_ITEMS + " items");
+            throw ArtelierException.badRequest(
+                    "A banner cannot have more than "
+                            + MAX_ITEMS
+                            + " items"
+            );
         }
     }
 
     /**
-     * Validates that the requested move target is within {@code 1..totalItems}.
+     * Validates a 1-based target position when moving an existing item.
      *
-     * @throws BannerItemOrderOutOfRangeException when the target is out of range
+     * @param order      requested 1-based position
+     * @param totalItems total number of items in the banner
      */
     private void validateMoveOrder(int order, int totalItems) {
         if (order < 1 || order > totalItems) {
-            throw BannerItemOrderOutOfRangeException.of(order, totalItems);
+            throw BannerItemOrderOutOfRangeException.of(
+                    order,
+                    totalItems
+            );
         }
     }
 
     /**
-     * Validates that the requested insertion position is within
-     * {@code 1..totalItems + 1}.
+     * Validates a 1-based insertion position for a new item.
      *
-     * @throws BannerItemOrderOutOfRangeException when the target is out of range
+     * @param order      requested 1-based position (1 through {@code totalItems + 1})
+     * @param totalItems current number of items in the banner
      */
     private void validateInsertionOrder(int order, int totalItems) {
         if (order < 1 || order > totalItems + 1) {
-            throw BannerItemOrderOutOfRangeException.of(order, totalItems + 1);
+            throw BannerItemOrderOutOfRangeException.of(
+                    order,
+                    totalItems + 1
+            );
         }
     }
 
     /**
-     * Returns the Cloudinary assets currently referenced by the item.
+     * Returns all Cloudinary assets currently referenced by an item.
+     *
+     * @param item the banner item to inspect
+     * @return list of referenced assets with their Cloudinary resource types
      */
     private List<Asset> assetsOf(ItemBanner item) {
         List<Asset> assets = new ArrayList<>();
+
         if (item.getBackgroundImageCloudinaryId() != null) {
             assets.add(new Asset(
                     item.getBackgroundImageCloudinaryId(),
-                    CloudinaryService.RESOURCE_IMAGE));
+                    CloudinaryService.RESOURCE_IMAGE
+            ));
         }
+
         if (item.getModel3dPublicId() != null) {
             assets.add(new Asset(
                     item.getModel3dPublicId(),
-                    CloudinaryService.RESOURCE_RAW));
+                    CloudinaryService.RESOURCE_RAW
+            ));
         }
+
         return assets;
     }
 
     /**
-     * Deletes the given Cloudinary assets after the surrounding transaction
-     * commits successfully, so a rollback leaves the assets intact.
+     * Deletes Cloudinary assets only after the database transaction commits.
      *
-     * <p>Only assets whose {@code publicId} lives under the
-     * {@link #BANNER_FOLDER_PREFIX} prefix are touched: the {@code publicId}
-     * arrives from the client and must not be allowed to point at assets
-     * outside the banner folder.</p>
+     * <p>Skips any asset whose public ID does not belong to {@link #BANNER_FOLDER_PREFIX}.
+     *
+     * @param assets candidate assets to remove
      */
     private void deleteAssetsAfterCommit(List<Asset> assets) {
         List<Asset> safe = assets.stream()
-                .filter(asset -> asset.publicId().startsWith(BANNER_FOLDER_PREFIX))
+                .filter(asset ->
+                        asset.publicId().startsWith(BANNER_FOLDER_PREFIX)
+                )
                 .toList();
 
         if (safe.isEmpty()) {
             return;
         }
 
-        AfterCommitExecutor.run(() -> safe.forEach(asset ->
-                cloudinaryService.delete(asset.publicId(), asset.resourceType())));
+        AfterCommitExecutor.run(() ->
+                safe.forEach(asset ->
+                        cloudinaryService.delete(
+                                asset.publicId(),
+                                asset.resourceType()
+                        )
+                )
+        );
     }
 
     /**
-     * Returns a copy of the response keeping only the active items.
+     * Returns a copy of {@code response} containing only active banner items.
+     *
+     * @param response the source banner response
+     * @return filtered banner response
      */
-    private BannerResponse keepOnlyActiveItems(BannerResponse response) {
+    private BannerResponse keepOnlyActiveItems(
+            BannerResponse response
+    ) {
         return new BannerResponse(
                 response.id(),
                 response.isActive(),
                 response.createdAt(),
-                response.items().stream()
+                response.items()
+                        .stream()
                         .filter(ItemBannerResponse::isActive)
                         .toList()
         );

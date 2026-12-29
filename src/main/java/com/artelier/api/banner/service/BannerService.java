@@ -5,6 +5,7 @@ import com.artelier.api.banner.dto.request.ItemBannerRequest;
 import com.artelier.api.banner.dto.request.ItemBannerUpdateRequest;
 import com.artelier.api.banner.dto.response.BannerResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
+import com.artelier.api.banner.enums.BannerAssetType;
 import com.artelier.api.catalog.dto.response.UploadedAssetResponse;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -19,7 +20,7 @@ import java.util.UUID;
  *   <li><strong>Read operations</strong> ({@link #getActiveBanners()},
  *       {@link #getAllBanners()}) for the public storefront and the admin
  *       back-office.</li>
- *   <li><strong>Asset uploads</strong> ({@link #uploadImage(MultipartFile)})
+ *   <li><strong>Asset uploads</strong> ({@link #uploadAsset(MultipartFile)})
  *       delegating to Cloudinary.</li>
  *   <li><strong>Banner and item mutations</strong> keeping the item ordering
  *       consistent, reconciling Cloudinary assets, and applying the
@@ -56,15 +57,19 @@ public interface BannerService {
     List<BannerResponse> getAllBanners();
 
     /**
-     * Uploads an image to the banner folder in Cloudinary.
+     * Uploads a banner asset (image or 3D model) to the banner folder in Cloudinary.
      *
-     * @param file the file to upload; must not be {@code null}
+     * @param file      the file to upload; must not be {@code null}
+     * @param assetType the expected asset format controlling validation and upload handling
      * @return the uploaded asset metadata (URL and public id)
      * @throws com.artelier.api.shared.exception.ArtelierException with
-     *         {@code 400 Bad Request} when the file is empty, too large, or
-     *         not a supported image
+     *         {@code 400 Bad Request} when the file is empty, too large,
+     *         unsupported for {@code assetType}, or {@code assetType} is invalid
      */
-    UploadedAssetResponse uploadImage(MultipartFile file);
+    UploadedAssetResponse uploadAsset(
+            MultipartFile file,
+            BannerAssetType assetType
+    );
 
     /**
      * Creates a new banner with its initial items.

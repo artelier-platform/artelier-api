@@ -5,6 +5,7 @@ import com.artelier.api.auth.service.SessionCacheService;
 import com.artelier.api.banner.dto.request.ItemBannerRequest;
 import com.artelier.api.banner.dto.response.BannerResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
+import com.artelier.api.banner.enums.BannerAssetType;
 import com.artelier.api.banner.service.BannerService;
 import com.artelier.api.catalog.dto.response.CategoryResponse;
 import com.artelier.api.catalog.dto.response.ProductResponse;
@@ -311,29 +312,52 @@ class AdminControllerTest {
     @DisplayName("POST /admin/banners/uploads")
     class UploadBannerImage {
 
+
         @Test
-        @DisplayName("201 – uploads an image and returns the URL and publicId")
+        @DisplayName("200 – uploads an image and returns the URL and publicId")
         @WithMockUser(roles = ADMIN)
         void upload_success() throws Exception {
+            byte[] bytes = {1, 2, 3};
             MockMultipartFile file = new MockMultipartFile(
-                    "file", "banner.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1, 2, 3});
-            when(bannerService.uploadImage(any())).thenReturn(
-                    new UploadedAssetResponse("https://res.cloudinary.com/example/banner.jpg", "artelier/banners/banner"));
+                    "file", "banner.png", MediaType.IMAGE_PNG_VALUE, bytes);
 
-            mockMvc.perform(multipart("/admin/banners/uploads").file(file))
-                    .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.message").value("Image uploaded"))
-                    .andExpect(jsonPath("$.data.url").value("https://res.cloudinary.com/example/banner.jpg"))
+            when(bannerService.uploadAsset(any(), eq(BannerAssetType.IMAGE))).thenReturn(
+                    new UploadedAssetResponse(
+                            "https://res.cloudinary.com/example/banner.jpg",
+                            "artelier/banners/banner"));
+
+            mockMvc.perform(multipart("/admin/banners/uploads")
+                            .file(file)
+                            .param("assetType", "IMAGE"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.message").value("Asset uploaded"))
+                    .andExpect(jsonPath("$.data.url")
+                            .value("https://res.cloudinary.com/example/banner.jpg"))
                     .andExpect(jsonPath("$.data.publicId").value("artelier/banners/banner"));
 
-            verify(bannerService).uploadImage(any());
+            verify(bannerService).uploadAsset(any(), eq(BannerAssetType.IMAGE));
         }
 
         @Test
         @DisplayName("400 – missing 'file' part")
         @WithMockUser(roles = ADMIN)
         void upload_missingPart() throws Exception {
-            mockMvc.perform(multipart("/admin/banners/uploads"))
+            mockMvc.perform(multipart("/admin/banners/uploads")
+                            .param("assetType", "IMAGE"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.success").value(false));
+
+            verifyNoInteractions(bannerService);
+        }
+
+        @Test
+        @DisplayName("400 – missing 'assetType' parameter")
+        @WithMockUser(roles = ADMIN)
+        void upload_missingAssetType() throws Exception {
+            MockMultipartFile file = new MockMultipartFile(
+                    "file", "banner.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1, 2, 3});
+
+            mockMvc.perform(multipart("/admin/banners/uploads").file(file))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.success").value(false));
 
