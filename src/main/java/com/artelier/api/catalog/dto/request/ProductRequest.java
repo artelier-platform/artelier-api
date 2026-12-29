@@ -101,7 +101,6 @@ public record ProductRequest(
         Boolean isActive,
 
         @Schema(description = "Metadata of the product images, coordinated by index with the uploaded files")
-        @Valid
-        List<ProductImageRequest> images
+        List<@Valid ProductImageRequest> images
 
 ) {}

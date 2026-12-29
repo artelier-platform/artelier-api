@@ -42,7 +42,9 @@ public final class SecurityRoutes {
      * entry with a broader pattern if a new admin area is introduced.</p>
      */
     public static final List<String> ADMIN_ROUTES = List.of(
-            "/admin/**"
+            "/admin/**",
+            // health stays public: PUBLIC_ROUTES is evaluated first
+            "/actuator/**"
     );
 
     /**

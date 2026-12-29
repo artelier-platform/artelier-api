@@ -118,10 +118,26 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
      * @return the number of updated rows ({@code 1} if updated, {@code 0}
      *         otherwise)
      */
+    default int restoreStock(UUID id, int quantity) {
+        return restoreStockExcluding(id, quantity, StockType.UNLIMITED);
+    }
+
+    /**
+     * Adds stock back unless the product has the excluded stock type. The type
+     * is bound as a parameter because an enum literal makes Hibernate cast to
+     * the Java class name, which is not the PostgreSQL type name.
+     *
+     * @param id       identifier of the product to update
+     * @param quantity amount to add back to {@code stockQuantity}
+     * @param excluded stock type that must not be updated
+     * @return the number of updated rows
+     */
     @Modifying
     @Query("""
         update Product p set p.stockQuantity = p.stockQuantity + :quantity
         where p.id = :id and p.stockType = com.artelier.api.catalog.enums.StockType.AVAILABLE
         """)
-    int restoreStock(@Param("id") UUID id, @Param("quantity") int quantity);
+    int restoreStockExcluding(@Param("id") UUID id,
+                              @Param("quantity") int quantity,
+                              @Param("excluded") StockType excluded);
 }
