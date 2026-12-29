@@ -515,7 +515,7 @@ class PaymentControllerTest {
                             .with(user(buyer))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(CARD_BODY))
-                    .andExpect(status().isBadRequest())
+                    .andExpect(status().is(422))
                     .andExpect(jsonPath("$.success").value(false))
                     .andExpect(jsonPath("$.message").value("Invalid card token"))
                     .andExpect(jsonPath("$.data.provider").value("WOMPI"))
@@ -764,7 +764,7 @@ class PaymentControllerTest {
                             HttpStatus.INTERNAL_SERVER_ERROR));
 
             mockMvc.perform(get("/payments/financial-institutions"))
-                    .andExpect(status().isBadRequest())
+                    .andExpect(status().is(500))
                     .andExpect(jsonPath("$.success").value(false))
                     .andExpect(jsonPath("$.data.provider").value("WOMPI"))
                     .andExpect(jsonPath("$.data.code").value("INVALID_KEY"));

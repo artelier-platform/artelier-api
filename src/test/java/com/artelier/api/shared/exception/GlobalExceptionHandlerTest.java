@@ -161,12 +161,12 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("ConstraintViolationException: 400 with the exception message")
+    @DisplayName("ConstraintViolationException: 400 without internal details")
     void constraintViolation() {
         var response = handler.handleConstraintViolation(
                 new ConstraintViolationException("size must be positive", Set.of()));
 
-        assertResponse(response, HttpStatus.BAD_REQUEST, AppResponse.error("size must be positive"));
+        assertResponse(response, HttpStatus.BAD_REQUEST, AppResponse.error("Validation failed"));
     }
 
     @Test
@@ -262,14 +262,14 @@ class GlobalExceptionHandlerTest {
     // ---------------------------------------------------------------------
 
     @Test
-    @DisplayName("WompiException: always 400 (ignores the exception status) with provider and code")
+    @DisplayName("WompiException: keeps the exception status, with provider and code")
     void wompi() {
         WompiException ex = WompiException.of(
                 "INPUT_VALIDATION_ERROR", "Transaction rejected", HttpStatus.INTERNAL_SERVER_ERROR);
 
         var response = handler.handleWompiException(ex);
 
-        assertResponse(response, HttpStatus.BAD_REQUEST, new AppResponse<>(
+        assertResponse(response, HttpStatus.INTERNAL_SERVER_ERROR, new AppResponse<>(
                 false, "Transaction rejected",
                 Map.of("provider", "WOMPI", "code", "INPUT_VALIDATION_ERROR")));
     }

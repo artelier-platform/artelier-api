@@ -1,5 +1,6 @@
 package com.artelier.api.banner.service.impl;
 
+import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.banner.dto.request.BannerRequest;
 import com.artelier.api.banner.dto.request.ItemBannerRequest;
 import com.artelier.api.banner.dto.request.ItemBannerUpdateRequest;
@@ -73,6 +74,8 @@ public class BannerServiceImpl implements BannerService {
     private final BannerMapper bannerMapper;
     private final ItemBannerMapper itemBannerMapper;
     private final CloudinaryService cloudinaryService;
+
+    private static final int MAX_ITEMS = 20;
 
     /**
      * Value object pairing a Cloudinary {@code publicId} with its resource type
@@ -205,6 +208,7 @@ public class BannerServiceImpl implements BannerService {
         Banner banner = findBannerForUpdate(bannerId);
         List<ItemBanner> items = getOrderedItems(banner);
 
+        validateItemLimit(items.size());
         ItemBanner item = itemBannerMapper.toEntity(request);
         item.setSortOrder(items.size() + 1);
 
@@ -228,6 +232,7 @@ public class BannerServiceImpl implements BannerService {
         Banner banner = findBannerForUpdate(bannerId);
         List<ItemBanner> items = getOrderedItems(banner);
 
+        validateItemLimit(items.size());
         validateInsertionOrder(order, items.size());
 
         ItemBanner item = itemBannerMapper.toEntity(request);
@@ -387,6 +392,12 @@ public class BannerServiceImpl implements BannerService {
     private void normalizeOrder(List<ItemBanner> items) {
         for (int i = 0; i < items.size(); i++) {
             items.get(i).setSortOrder(i + 1);
+        }
+    }
+
+    private void validateItemLimit(int currentItems) {
+        if (currentItems >= MAX_ITEMS) {
+            throw ArtelierException.badRequest("A banner cannot have more than " + MAX_ITEMS + " items");
         }
     }
 

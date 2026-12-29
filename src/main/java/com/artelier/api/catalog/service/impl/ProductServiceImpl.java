@@ -1,5 +1,6 @@
 package com.artelier.api.catalog.service.impl;
 
+import java.util.regex.Pattern;
 import com.artelier.api.catalog.dto.request.ProductRequest;
 import com.artelier.api.catalog.dto.response.ProductResponse;
 import com.artelier.api.catalog.entity.Category;
@@ -122,10 +123,10 @@ public class ProductServiceImpl implements ProductService {
     public ProductResponse createProduct(ProductRequest request, List<MultipartFile> images) {
         validateStock(request.stockType(), request.stockQuantity());
 
-        String slug = baseSlug(request.name());
         Category category = categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> CategoryNotFoundException.byId(request.categoryId()));
 
+        String slug = uniqueSlug(baseSlug(request.name()), null);
         Product product = productMapper.toEntity(request, category, slug);
 
         productImageService.attachImages(product, images, request.images());
@@ -164,7 +165,7 @@ public class ProductServiceImpl implements ProductService {
 
         validateStock(request.stockType(), request.stockQuantity());
 
-        String slug = baseSlug(request.name());
+        String slug = slugForUpdate(product, baseSlug(request.name()));
 
         if (images != null && !images.isEmpty()) {
             productImageService.replaceImages(product, images, request.images());
@@ -218,6 +219,28 @@ public class ProductServiceImpl implements ProductService {
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
+
+    private String slugForUpdate(Product product, String base) {
+        String current = product.getSlug();
+        if (current != null && current.matches(Pattern.quote(base) + "(-\\d+)?")) {
+            return current;
+        }
+        return uniqueSlug(base, product.getId());
+    }
+
+    private String uniqueSlug(String base, UUID ownId) {
+        String candidate = base;
+        for (int suffix = 2; isSlugTaken(candidate, ownId); suffix++) {
+            candidate = base + "-" + suffix;
+        }
+        return candidate;
+    }
+
+    private boolean isSlugTaken(String slug, UUID ownId) {
+        return ownId == null
+                ? productRepository.existsBySlug(slug)
+                : productRepository.existsBySlugAndIdNot(slug, ownId);
+    }
 
     /** Mirror of the DB constraint chk_stock_quantity. */
     private static void validateStock(StockType type, Integer quantity) {

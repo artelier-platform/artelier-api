@@ -66,8 +66,6 @@ class OrderServiceTest {
         orderService = new OrderServiceImpl(
                 orderRepository, orderItemMapper, orderMapper, userRepository, productRepository,
                 orderCancellationService);
-        // The service now delegates entity construction to the mappers, so the
-        // mocks forward toEntity to the real generated implementations.
         lenient().when(orderMapper.toEntity(any(), any(), any(), any(), any(), any()))
                 .thenAnswer(invocation -> realOrderMapper.toEntity(
                         invocation.getArgument(0), invocation.getArgument(1),
@@ -153,7 +151,7 @@ class OrderServiceTest {
                     List.of(item(mug, 2, "Gift wrap")), "Cra 123 #45-67", "After 5 PM");
             OrderResponse expected = OrderResponse.builder().id(UUID.randomUUID()).build();
             givenUser(buyer);
-            when(productRepository.findById(mug.getId())).thenReturn(Optional.of(mug));
+            when(productRepository.findByIdForUpdate(mug.getId())).thenReturn(Optional.of(mug));
             when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
             when(orderMapper.toResponse(any(Order.class))).thenReturn(expected);
             OrderResponse result = orderService.createOrder(request, buyer.getId());
@@ -187,8 +185,8 @@ class OrderServiceTest {
             OrderRequest request = new OrderRequest(
                     List.of(item(mug, 3, null), item(plate, 2, null)), "Address", null);
             givenUser(buyer);
-            when(productRepository.findById(mug.getId())).thenReturn(Optional.of(mug));
-            when(productRepository.findById(plate.getId())).thenReturn(Optional.of(plate));
+            when(productRepository.findByIdForUpdate(mug.getId())).thenReturn(Optional.of(mug));
+            when(productRepository.findByIdForUpdate(plate.getId())).thenReturn(Optional.of(plate));
             when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
             when(orderMapper.toResponse(any(Order.class))).thenReturn(OrderResponse.builder().build());
             orderService.createOrder(request, buyer.getId());
@@ -209,7 +207,7 @@ class OrderServiceTest {
             Product scarf = product("Scarf", "20.00", StockType.UNLIMITED, null, true);
             OrderRequest request = new OrderRequest(List.of(item(scarf, 100, null)), "Address", null);
             givenUser(buyer);
-            when(productRepository.findById(scarf.getId())).thenReturn(Optional.of(scarf));
+            when(productRepository.findByIdForUpdate(scarf.getId())).thenReturn(Optional.of(scarf));
             when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
             when(orderMapper.toResponse(any(Order.class))).thenReturn(OrderResponse.builder().build());
             orderService.createOrder(request, buyer.getId());
@@ -219,13 +217,26 @@ class OrderServiceTest {
             assertNull(scarf.getStockQuantity());
         }
         @Test
+        @DisplayName("MADE_TO_ORDER products can be ordered without stock")
+        void madeToOrderHasNoStock() {
+            User buyer = user(Role.BUYER);
+            Product quilt = product("Quilt", "50.00", StockType.MADE_TO_ORDER, null, true);
+            OrderRequest request = new OrderRequest(List.of(item(quilt, 3, null)), "Address", null);
+            givenUser(buyer);
+            when(productRepository.findByIdForUpdate(quilt.getId())).thenReturn(Optional.of(quilt));
+            when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+            when(orderMapper.toResponse(any(Order.class))).thenReturn(OrderResponse.builder().build());
+            orderService.createOrder(request, buyer.getId());
+            assertNull(quilt.getStockQuantity());
+        }
+        @Test
         @DisplayName("ordering exactly the available stock is allowed and leaves zero")
         void exactStockIsAllowed() {
             User buyer = user(Role.BUYER);
             Product vase = product("Vase", "40.00", StockType.AVAILABLE, 2, true);
             OrderRequest request = new OrderRequest(List.of(item(vase, 2, null)), "Address", null);
             givenUser(buyer);
-            when(productRepository.findById(vase.getId())).thenReturn(Optional.of(vase));
+            when(productRepository.findByIdForUpdate(vase.getId())).thenReturn(Optional.of(vase));
             when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
             when(orderMapper.toResponse(any(Order.class))).thenReturn(OrderResponse.builder().build());
             orderService.createOrder(request, buyer.getId());
@@ -250,7 +261,7 @@ class OrderServiceTest {
             OrderRequest.OrderItemRequest line = new OrderRequest.OrderItemRequest(missingId, 1, null);
             OrderRequest request = new OrderRequest(List.of(line), "Address", null);
             givenUser(buyer);
-            when(productRepository.findById(missingId)).thenReturn(Optional.empty());
+            when(productRepository.findByIdForUpdate(missingId)).thenReturn(Optional.empty());
             assertNotFound("Product not found",
                     () -> orderService.createOrder(request, buyer.getId()));
             verify(orderRepository, never()).save(any(Order.class));
@@ -263,7 +274,7 @@ class OrderServiceTest {
             Product retired = product("Retired Bowl", "15.00", StockType.AVAILABLE, 5, false);
             OrderRequest request = new OrderRequest(List.of(item(retired, 1, null)), "Address", null);
             givenUser(buyer);
-            when(productRepository.findById(retired.getId())).thenReturn(Optional.of(retired));
+            when(productRepository.findByIdForUpdate(retired.getId())).thenReturn(Optional.of(retired));
             assertArtelierOn(() -> orderService.createOrder(request, buyer.getId()),
                     HttpStatus.BAD_REQUEST, "Product is not available");
             verify(orderRepository, never()).save(any(Order.class));
@@ -276,7 +287,7 @@ class OrderServiceTest {
             Product mug = product("Ceramic Mug", "29.99", StockType.AVAILABLE, 1, true);
             OrderRequest request = new OrderRequest(List.of(item(mug, 2, null)), "Address", null);
             givenUser(buyer);
-            when(productRepository.findById(mug.getId())).thenReturn(Optional.of(mug));
+            when(productRepository.findByIdForUpdate(mug.getId())).thenReturn(Optional.of(mug));
             assertArtelierOn(() -> orderService.createOrder(request, buyer.getId()),
                     HttpStatus.BAD_REQUEST,
                     "Insufficient stock for product: Ceramic Mug (available: 1)");
@@ -291,7 +302,7 @@ class OrderServiceTest {
             Product mug = product("Ceramic Mug", "29.99", StockType.AVAILABLE, null, true);
             OrderRequest request = new OrderRequest(List.of(item(mug, 1, null)), "Address", null);
             givenUser(buyer);
-            when(productRepository.findById(mug.getId())).thenReturn(Optional.of(mug));
+            when(productRepository.findByIdForUpdate(mug.getId())).thenReturn(Optional.of(mug));
             assertArtelierOn(() -> orderService.createOrder(request, buyer.getId()),
                     HttpStatus.BAD_REQUEST,
                     "Insufficient stock for product: Ceramic Mug (available: 0)");
