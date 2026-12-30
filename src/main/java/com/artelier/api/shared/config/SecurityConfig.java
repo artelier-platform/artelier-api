@@ -8,12 +8,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfigurationSource;
 
@@ -48,7 +50,8 @@ import org.springframework.web.cors.CorsConfigurationSource;
  *       method (e.g. {@code /api/v1/auth/**}).</li>
  *   <li>{@link SecurityRoutes#PUBLIC_GET_ROUTES} — matched only for {@code GET}
  *       (e.g. public catalog reads).</li>
- *   <li>{@link SecurityRoutes#ADMIN_ROUTES} — requires the {@code ADMIN} role.</li>
+ *   <li>{@link SecurityRoutes#ADMIN_ROUTES} — requires the {@code ADMIN} role
+ *       (expanded via {@link RoleHierarchyConfig}).</li>
  *   <li>anything else — requires authentication.</li>
  * </ol>
  * <p>Any new rule must be inserted with this ordering in mind: a broad
@@ -76,6 +79,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
  * @see JwtFilter
  * @see SecurityRoutes
  * @see CorsConfig
+ * @see RoleHierarchyConfig
  * @see CustomAuthenticationEntryPoint
  * @see CustomAccessDeniedHandler
  */
@@ -102,6 +106,12 @@ public class SecurityConfig {
      * {@code AppResponse} envelope.
      */
     private final CustomAccessDeniedHandler accessDeniedHandler;
+
+    /**
+     * Authorization manager enforcing {@code ROLE_ADMIN} while respecting the
+     * configured role hierarchy (such as {@code ROLE_OWNER > ROLE_ADMIN}).
+     */
+    private final AuthorizationManager<RequestAuthorizationContext> adminAuthorizationManager;
 
     /**
      * Configures the security filter chain for HTTP security requests.
@@ -185,7 +195,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers(SecurityRoutes.PUBLIC_ROUTES.toArray(String[]::new)).permitAll()
                 .requestMatchers(HttpMethod.GET, SecurityRoutes.PUBLIC_GET_ROUTES.toArray(String[]::new)).permitAll()
-                .requestMatchers(SecurityRoutes.ADMIN_ROUTES.toArray(String[]::new)).hasRole("ADMIN")
+                .requestMatchers(SecurityRoutes.ADMIN_ROUTES.toArray(String[]::new))
+                .access(adminAuthorizationManager)
                 .anyRequest().authenticated()
         );
     }

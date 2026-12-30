@@ -1,6 +1,7 @@
 package com.artelier.api.shared.config.properties;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import lombok.Getter;
@@ -38,6 +39,11 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "app")
 public class AppProperties {
+
+    @NotBlank
+    @Email
+    private String ownerEmail;
+
     /**
      * Mail-related application properties.
      */

@@ -1,6 +1,7 @@
 package com.artelier.api.user.repository;
 
 import com.artelier.api.user.entity.User;
+import com.artelier.api.user.enums.Role;
 import org.jspecify.annotations.NonNull;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,7 +13,7 @@ import java.util.UUID;
  * Spring Data JPA repository for managing {@link User} persistent entities.
  *
  * <p>Provides database query operations for user accounts, supporting lookups and
- * existence checks by username and by unique UUID identifier.</p>
+ * existence checks by username, role, and unique UUID identifier.</p>
  *
  * <p><strong>Case sensitivity.</strong> The {@code IgnoreCase} suffix on the
  * username queries translates to {@code LOWER(username) = LOWER(?)}, which
@@ -96,4 +97,17 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @EntityGraph(attributePaths = {"emails"})
     @NonNull
     Optional<User> findById(@NonNull UUID id);
+
+    /**
+     * Retrieves a user account assigned to the specified {@link Role}.
+     *
+     * <p>Intended for single-holder role lookups (such as checking whether an
+     * {@link Role#OWNER} already exists). If multiple users share the role,
+     * Spring Data JPA will throw {@code IncorrectResultSizeDataAccessException}.</p>
+     *
+     * @param role the role to search for; must not be {@code null}
+     * @return an {@link Optional} containing the matching {@link User}, or
+     *         {@link Optional#empty()} if none exists
+     */
+    Optional<User> findByRole(Role role);
 }
