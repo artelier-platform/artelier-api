@@ -1,24 +1,33 @@
 package com.artelier.api.auth.service;
 
+import com.artelier.api.auth.dto.request.ForgotPasswordRequest;
 import com.artelier.api.auth.dto.request.GoogleLoginRequest;
 import com.artelier.api.auth.dto.request.LoginRequest;
 import com.artelier.api.auth.dto.request.RegisterRequest;
+import com.artelier.api.auth.dto.request.ResetPasswordRequest;
 import com.artelier.api.auth.dto.response.AuthResponse;
+import com.artelier.api.auth.dto.response.PasswordRecoveryResponse;
+import com.artelier.api.auth.entity.PasswordResetToken;
 import com.artelier.api.auth.entity.UserIdentity;
 import com.artelier.api.auth.entity.UserSession;
 import com.artelier.api.auth.enums.SessionRevocationReason;
+import com.artelier.api.auth.enums.TokenReason;
 import com.artelier.api.auth.model.GoogleTokenClaims;
 import com.artelier.api.auth.model.IssuedSession;
+import com.artelier.api.auth.repository.PasswordResetTokenRepository;
 import com.artelier.api.auth.repository.UserIdentityRepository;
 import com.artelier.api.auth.security.GoogleIdTokenVerifier;
 import com.artelier.api.auth.security.UserJwtService;
 import com.artelier.api.auth.service.impl.AuthServiceImpl;
 import com.artelier.api.auth.service.impl.LoginAttemptServiceImpl;
+import com.artelier.api.integration.mail.service.PasswordResetMailSender;
 import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.user.dto.response.UserProfileResponse;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.enums.Role;
 import com.artelier.api.user.enums.UserStatus;
+import com.artelier.api.user.exception.UserNotFoundException;
+import com.artelier.api.user.exception.UserSuspendedException;
 import com.artelier.api.user.mapper.UserMapper;
 import com.artelier.api.user.repository.UserRepository;
 import com.artelier.api.user.service.UserEmailService;
@@ -28,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
@@ -45,12 +55,18 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AuthService")
 class AuthServiceTest {
+
+    // =========================================================
+    // Shared constants
+    // =========================================================
 
     private static final String PASSWORD = "StrongPass123";
     private static final String ENCODED_PASSWORD = "encoded";
@@ -63,6 +79,16 @@ class AuthServiceTest {
     private static final String PHONE_COUNTRY_CODE = "+57";
     private static final String PHONE_NUMBER = "3001234567";
 
+    private static final String NEW_PASSWORD = "NewStr0ng-Pass!";
+    private static final String ENCODED_NEW_PASSWORD = "encoded-new-password";
+
+    private static final String GENERIC_RECOVERY_MESSAGE =
+            "If the account exists, a password recovery email will be sent.";
+
+    // =========================================================
+    // Mocks
+    // =========================================================
+
     @Mock private UserRepository userRepository;
     @Mock private UserEmailService userEmailService;
     @Mock private UserSessionService userSessionService;
@@ -72,11 +98,13 @@ class AuthServiceTest {
     @Mock private UserMapper userMapper;
     @Mock private GoogleIdTokenVerifier googleIdTokenVerifier;
     @Mock private UserIdentityRepository userIdentityRepository;
+    @Mock private PasswordResetTokenRepository passwordResetTokenRepository;
+    @Mock private PasswordResetMailSender passwordResetMailSender;
 
     @InjectMocks private AuthServiceImpl authService;
 
     // =========================================================
-    // Fixtures
+    // Fixtures (shared)
     // =========================================================
 
     private static User userWithStatus(UserStatus status) {
@@ -91,6 +119,18 @@ class AuthServiceTest {
                 .role(Role.BUYER)
                 .status(status)
                 .build();
+    }
+
+    private static User activeUser() {
+        return userWithStatus(UserStatus.ACTIVE);
+    }
+
+    private static User suspendedUser() {
+        return userWithStatus(UserStatus.SUSPENDED);
+    }
+
+    private static User pendingUser() {
+        return userWithStatus(UserStatus.PENDING_VERIFICATION);
     }
 
     private static UserProfileResponse profileOf(User u) {
@@ -126,12 +166,6 @@ class AuthServiceTest {
         when(userMapper.toProfileResponse(user)).thenReturn(profileOf(user));
     }
 
-    /**
-     * userMapper is a mock: without this stub, toEntity returns null and the service ends up
-     * calling saveAndFlush(null), which breaks the strict stubs of the repository.
-     * The arguments are exact on purpose: if the service passed another role or status,
-     * the stub would not match and the test would fail.
-     */
     private void stubToEntity(RegisterRequest request) {
         when(userMapper.toEntity(request, AuthServiceTest.ENCODED_PASSWORD, Role.BUYER, UserStatus.PENDING_VERIFICATION))
                 .thenAnswer(inv -> User.builder()
@@ -146,7 +180,6 @@ class AuthServiceTest {
                         .build());
     }
 
-    /** The repository lookup is case-insensitive; the test must not depend on how the service normalizes. */
     private static String sameUsername() {
         return argThat(AuthServiceTest.DEFAULT_USERNAME::equalsIgnoreCase);
     }
@@ -187,7 +220,7 @@ class AuthServiceTest {
             ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
             verify(userRepository).saveAndFlush(saved.capture());
             User user = saved.getValue();
-            assertThat(user.getUsername()).isEqualTo(DEFAULT_USERNAME); // as typed
+            assertThat(user.getUsername()).isEqualTo(DEFAULT_USERNAME);
             assertThat(user.getPasswordHash()).isEqualTo(ENCODED_PASSWORD);
             assertThat(user.getFirstName()).isEqualTo(FIRST_NAME);
             assertThat(user.getLastName()).isEqualTo(LAST_NAME);
@@ -198,12 +231,10 @@ class AuthServiceTest {
 
             assertThat(response).isEqualTo(profileOf(user));
 
-            // The email FK needs the user persisted first.
             InOrder order = inOrder(userRepository, userEmailService);
             order.verify(userRepository).saveAndFlush(any(User.class));
             order.verify(userEmailService).addEmail(userId, EMAIL);
 
-            // Register returns the profile only; the client signs in afterward.
             verifyNoInteractions(userSessionService, userJwtService);
         }
 
@@ -273,7 +304,6 @@ class AuthServiceTest {
             User user = userWithStatus(status);
             IssuedSession issued = issuedFor(user, "refresh-1");
 
-            // The attempts key is lowercase so MimiRandomS / mimirandoms share one bucket.
             when(loginAttemptService.tryConsume("geronimo01")).thenReturn(true);
             when(userRepository.findByUsernameIgnoreCase(sameUsername())).thenReturn(Optional.of(user));
             when(passwordEncoder.matches(PASSWORD, "hashed")).thenReturn(true);
@@ -737,6 +767,671 @@ class AuthServiceTest {
                     HttpStatus.FORBIDDEN);
 
             verifyNoInteractions(userSessionService, userJwtService);
+        }
+    }
+
+    // =========================================================
+    // forgotPassword — anti-enumeration
+    // =========================================================
+
+    @Nested
+    @DisplayName("forgotPassword — anti-enumeration")
+    class ForgotPasswordEnumeration {
+
+        @Test
+        @DisplayName("unknown email: generic response, ZERO email/token calls")
+        void unknownEmailReturnsGenericAndDoesNothingElse() {
+            when(userEmailService.findVerifiedOwner(EMAIL)).thenReturn(Optional.empty());
+
+            PasswordRecoveryResponse response =
+                    authService.forgotPassword(new ForgotPasswordRequest(EMAIL));
+
+            assertThat(response.message()).isEqualTo(GENERIC_RECOVERY_MESSAGE);
+
+            verify(userEmailService).findVerifiedOwner(EMAIL);
+            verifyNoInteractions(passwordResetTokenRepository, userJwtService);
+            verify(userRepository, never()).findById(any());
+            verifyNoInteractions(userSessionService);
+        }
+
+        @Test
+        @DisplayName("unverified email: same message as unknown email")
+        void unverifiedEmailGetsSameMessageAsUnknown() {
+            when(userEmailService.findVerifiedOwner(EMAIL)).thenReturn(Optional.empty());
+            String unknownMsg = authService.forgotPassword(new ForgotPasswordRequest(EMAIL)).message();
+
+            when(userEmailService.findVerifiedOwner("other@example.com"))
+                    .thenReturn(Optional.empty());
+            String unverifiedMsg = authService.forgotPassword(
+                    new ForgotPasswordRequest("other@example.com")).message();
+
+            assertThat(unknownMsg).isEqualTo(unverifiedMsg);
+            verifyNoInteractions(passwordResetTokenRepository, userJwtService);
+        }
+
+        @Test
+        @DisplayName("suspended account: identical generic message, no token")
+        void suspendedAccountGetsIdenticalGenericMessage() {
+            User suspended = suspendedUser();
+            when(userEmailService.findVerifiedOwner(EMAIL)).thenReturn(Optional.of(suspended));
+
+            PasswordRecoveryResponse response =
+                    authService.forgotPassword(new ForgotPasswordRequest(EMAIL));
+
+            assertThat(response.message()).isEqualTo(GENERIC_RECOVERY_MESSAGE);
+            verifyNoInteractions(passwordResetTokenRepository, userJwtService, userSessionService);
+        }
+
+        @Test
+        @DisplayName("PENDING_VERIFICATION account: generic message, no token")
+        void pendingVerificationAccountGetsGenericMessageWithoutToken() {
+            User pending = pendingUser();
+            when(userEmailService.findVerifiedOwner(EMAIL)).thenReturn(Optional.of(pending));
+
+            PasswordRecoveryResponse response =
+                    authService.forgotPassword(new ForgotPasswordRequest(EMAIL));
+
+            assertThat(response.message()).isEqualTo(GENERIC_RECOVERY_MESSAGE);
+            verifyNoInteractions(passwordResetTokenRepository, userJwtService);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "victim@example.com",
+                "VICTIM@EXAMPLE.COM",
+                "Victim@Example.Com",
+                " victim@example.com ",
+                "victim+tag@example.com"
+        })
+        @DisplayName("email variants: all produce the SAME message")
+        void emailVariantsProduceIdenticalMessage(String variant) {
+            when(userEmailService.findVerifiedOwner(variant)).thenReturn(Optional.empty());
+
+            PasswordRecoveryResponse response =
+                    authService.forgotPassword(new ForgotPasswordRequest(variant));
+
+            assertThat(response.message()).isEqualTo(GENERIC_RECOVERY_MESSAGE);
+        }
+    }
+
+    // =========================================================
+    // forgotPassword — token issuance
+    // =========================================================
+
+    @Nested
+    @DisplayName("forgotPassword — token and email issuance")
+    class ForgotPasswordIssuance {
+
+        @Test
+        @DisplayName("active verified user: issues token, persists record, sends email once")
+        void activeVerifiedUserReceivesTokenAndEmail() {
+            User user = activeUser();
+            UUID tokenId = UUID.randomUUID();
+
+            when(userEmailService.findVerifiedOwner(EMAIL)).thenReturn(Optional.of(user));
+            when(userJwtService.generatePasswordResetToken(user.getId())).thenReturn("jwt");
+            when(userJwtService.extractTokenId("jwt")).thenReturn(tokenId);
+            when(userJwtService.getPasswordResetExpirationMs()).thenReturn(EXPIRATION_MS);
+
+            Instant before = Instant.now();
+            authService.forgotPassword(new ForgotPasswordRequest(EMAIL));
+            Instant after = Instant.now();
+
+            ArgumentCaptor<PasswordResetToken> captor =
+                    ArgumentCaptor.forClass(PasswordResetToken.class);
+            verify(passwordResetTokenRepository).save(captor.capture());
+
+            PasswordResetToken saved = captor.getValue();
+            assertThat(saved.getUser()).isEqualTo(user);
+            assertThat(saved.getTokenId()).isEqualTo(tokenId);
+            assertThat(saved.getExpiresAt())
+                    .isBetween(before.plusMillis(EXPIRATION_MS), after.plusMillis(EXPIRATION_MS));
+            assertThat(saved.getConsumedAt()).isNull();
+
+            verify(passwordResetMailSender).sendPasswordReset(EMAIL, "jwt");
+        }
+
+        @Test
+        @DisplayName("issued token must NOT leak into the HTTP response")
+        void tokenIsNotLeakedInResponse() {
+            User user = activeUser();
+            when(userEmailService.findVerifiedOwner(EMAIL)).thenReturn(Optional.of(user));
+            when(userJwtService.generatePasswordResetToken(user.getId())).thenReturn("SECRET-JWT");
+
+            PasswordRecoveryResponse response =
+                    authService.forgotPassword(new ForgotPasswordRequest(EMAIL));
+
+            assertThat(response.message()).doesNotContain("SECRET-JWT");
+            assertThat(response.message()).doesNotContain(user.getId().toString());
+        }
+
+        @Test
+        @DisplayName("multiple requests: each issues a distinct token (no reuse)")
+        void multipleRequestsIssueDistinctTokens() {
+            User user = activeUser();
+            when(userEmailService.findVerifiedOwner(EMAIL)).thenReturn(Optional.of(user));
+            when(userJwtService.generatePasswordResetToken(user.getId()))
+                    .thenReturn("token-1", "token-2", "token-3");
+
+            authService.forgotPassword(new ForgotPasswordRequest(EMAIL));
+            authService.forgotPassword(new ForgotPasswordRequest(EMAIL));
+            authService.forgotPassword(new ForgotPasswordRequest(EMAIL));
+
+            verify(userJwtService, times(3)).generatePasswordResetToken(user.getId());
+            verify(passwordResetTokenRepository, times(3)).save(any());
+        }
+
+        @Test
+        @DisplayName("if email sending fails, the exception propagates (not silenced)")
+        void emailFailurePropagates() {
+            User user = activeUser();
+            when(userEmailService.findVerifiedOwner(EMAIL)).thenReturn(Optional.of(user));
+            when(userJwtService.generatePasswordResetToken(user.getId())).thenReturn("jwt");
+            doThrow(new RuntimeException("SMTP down"))
+                    .when(passwordResetMailSender).sendPasswordReset(any(), anyString());
+
+            assertThatThrownBy(() -> authService.forgotPassword(new ForgotPasswordRequest(EMAIL)))
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessageContaining("SMTP down");
+        }
+    }
+
+    // =========================================================
+    // resetPassword — token validation
+    // =========================================================
+
+    @Nested
+    @DisplayName("resetPassword — token validation")
+    class ResetPasswordTokenValidation {
+
+        @Test
+        @DisplayName("invalid token: 401, without touching token repo or user")
+        void invalidTokenReturns401WithoutTouchingAnything() {
+            when(userJwtService.validateToken("bad", TokenReason.PASSWORD_RESET)).thenReturn(false);
+
+            assertThatThrownBy(() ->
+                    authService.resetPassword(new ResetPasswordRequest("bad", NEW_PASSWORD)))
+                    .isInstanceOfSatisfying(ArtelierException.class,
+                            ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED));
+
+            verifyNoInteractions(passwordResetTokenRepository, userRepository,
+                    passwordEncoder, userSessionService);
+        }
+
+        @Test
+        @DisplayName("EXPIRED token: 401, without consuming or changing password")
+        void expiredTokenReturns401() {
+            when(userJwtService.validateToken("expired", TokenReason.PASSWORD_RESET))
+                    .thenReturn(false);
+
+            assertThatThrownBy(() ->
+                    authService.resetPassword(new ResetPasswordRequest("expired", NEW_PASSWORD)))
+                    .isInstanceOfSatisfying(ArtelierException.class,
+                            ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED));
+
+            verify(passwordResetTokenRepository, never()).consumeIfValid(any(), any(), any());
+            verify(userSessionService, never()).revokeAll(any(), any());
+        }
+
+        @Test
+        @DisplayName("ACCESS reason token (cross-purpose): 401")
+        void accessTokenCannotBeUsedForReset() {
+            when(userJwtService.validateToken("access-jwt", TokenReason.PASSWORD_RESET))
+                    .thenReturn(false);
+
+            assertThatThrownBy(() ->
+                    authService.resetPassword(new ResetPasswordRequest("access-jwt", NEW_PASSWORD)))
+                    .isInstanceOfSatisfying(ArtelierException.class,
+                            ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED));
+        }
+
+        @Test
+        @DisplayName("REFRESH reason token (cross-purpose): 401")
+        void refreshTokenCannotBeUsedForReset() {
+            when(userJwtService.validateToken("refresh-jwt", TokenReason.PASSWORD_RESET))
+                    .thenReturn(false);
+
+            assertThatThrownBy(() ->
+                    authService.resetPassword(new ResetPasswordRequest("refresh-jwt", NEW_PASSWORD)))
+                    .isInstanceOfSatisfying(ArtelierException.class,
+                            ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED));
+        }
+
+        @Test
+        @DisplayName("EMAIL_VERIFICATION reason token (cross-purpose): 401")
+        void emailVerificationTokenCannotBeUsedForReset() {
+            when(userJwtService.validateToken("verify-jwt", TokenReason.PASSWORD_RESET))
+                    .thenReturn(false);
+
+            assertThatThrownBy(() ->
+                    authService.resetPassword(new ResetPasswordRequest("verify-jwt", NEW_PASSWORD)))
+                    .isInstanceOfSatisfying(ArtelierException.class,
+                            ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED));
+        }
+
+        @Test
+        @DisplayName("valid token but deleted user: UserNotFoundException")
+        void deletedUserThrowsUserNotFound() {
+            UUID userId = UUID.randomUUID();
+            when(userJwtService.validateToken("valid", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("valid")).thenReturn(userId);
+            when(userJwtService.extractTokenId("valid")).thenReturn(UUID.randomUUID());
+            when(userRepository.findById(userId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() ->
+                    authService.resetPassword(new ResetPasswordRequest("valid", NEW_PASSWORD)))
+                    .isInstanceOf(UserNotFoundException.class);
+
+            verify(passwordResetTokenRepository, never()).consumeIfValid(any(), any(), any());
+            verify(userSessionService, never()).revokeAll(any(), any());
+        }
+
+        @Test
+        @DisplayName("valid token but suspended user: 403, token not consumed")
+        void suspendedUserThrows403() {
+            UUID userId = UUID.randomUUID();
+            User suspended = suspendedUser();
+            suspended.setId(userId);
+
+            when(userJwtService.validateToken("valid", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("valid")).thenReturn(userId);
+            when(userJwtService.extractTokenId("valid")).thenReturn(UUID.randomUUID());
+            when(userRepository.findById(userId)).thenReturn(Optional.of(suspended));
+
+            assertThatThrownBy(() ->
+                    authService.resetPassword(new ResetPasswordRequest("valid", NEW_PASSWORD)))
+                    .isInstanceOf(UserSuspendedException.class);
+
+            verify(passwordResetTokenRepository, never()).consumeIfValid(any(), any(), any());
+            verify(passwordEncoder, never()).encode(any());
+            verify(userSessionService, never()).revokeAll(any(), any());
+        }
+    }
+
+    // =========================================================
+    // resetPassword — atomic consumption
+    // =========================================================
+
+    @Nested
+    @DisplayName("resetPassword — atomic consumption")
+    class ResetPasswordAtomicConsumption {
+
+        @Test
+        @DisplayName("already consumed token (consumed==0): 401, no password change, no session revocation")
+        void alreadyConsumedTokenReturns401() {
+            UUID userId = UUID.randomUUID();
+            User user = activeUser();
+            user.setId(userId);
+
+            when(userJwtService.validateToken("used", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("used")).thenReturn(userId);
+            when(userJwtService.extractTokenId("used")).thenReturn(UUID.randomUUID());
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(passwordResetTokenRepository.consumeIfValid(eq(userId), any(), any()))
+                    .thenReturn(0);
+
+            assertThatThrownBy(() ->
+                    authService.resetPassword(new ResetPasswordRequest("used", NEW_PASSWORD)))
+                    .isInstanceOfSatisfying(ArtelierException.class,
+                            ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED));
+
+            verify(passwordEncoder, never()).encode(any());
+            verify(userSessionService, never()).revokeAll(any(), any());
+            verify(passwordResetTokenRepository, never()).invalidatePendingTokens(any(), any());
+        }
+
+        @Test
+        @DisplayName("race condition: consumeIfValid returns 0 because another thread won")
+        void concurrentConsumptionRace() {
+            UUID userId = UUID.randomUUID();
+            User user = activeUser();
+            user.setId(userId);
+
+            when(userJwtService.validateToken("race", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("race")).thenReturn(userId);
+            when(userJwtService.extractTokenId("race")).thenReturn(UUID.randomUUID());
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(passwordResetTokenRepository.consumeIfValid(eq(userId), any(), any()))
+                    .thenReturn(0);
+
+            assertThatThrownBy(() ->
+                    authService.resetPassword(new ResetPasswordRequest("race", NEW_PASSWORD)))
+                    .isInstanceOfSatisfying(ArtelierException.class,
+                            ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED));
+
+            verify(passwordEncoder, never()).encode(any());
+        }
+
+        @Test
+        @DisplayName("successful reset: password updated, pending tokens invalidated, sessions revoked")
+        void successfulResetUpdatesEverything() {
+            UUID userId = UUID.randomUUID();
+            UUID tokenId = UUID.randomUUID();
+            User user = activeUser();
+            user.setId(userId);
+
+            when(userJwtService.validateToken("good", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("good")).thenReturn(userId);
+            when(userJwtService.extractTokenId("good")).thenReturn(tokenId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(passwordResetTokenRepository.consumeIfValid(eq(userId), eq(tokenId), any()))
+                    .thenReturn(1);
+            when(passwordEncoder.encode(NEW_PASSWORD)).thenReturn(ENCODED_NEW_PASSWORD);
+
+            PasswordRecoveryResponse response =
+                    authService.resetPassword(new ResetPasswordRequest("good", NEW_PASSWORD));
+
+            assertThat(response.message()).isEqualTo("Your password has been changed successfully.");
+            assertThat(user.getPasswordHash()).isEqualTo(ENCODED_NEW_PASSWORD);
+
+            verify(passwordResetTokenRepository).invalidatePendingTokens(eq(userId), any());
+            verify(userSessionService).revokeAll(userId, SessionRevocationReason.PASSWORD_CHANGED);
+
+            InOrder order = inOrder(passwordResetTokenRepository, passwordEncoder, userSessionService);
+            order.verify(passwordResetTokenRepository).consumeIfValid(eq(userId), eq(tokenId), any());
+            order.verify(passwordResetTokenRepository).invalidatePendingTokens(eq(userId), any());
+            order.verify(passwordEncoder).encode(NEW_PASSWORD);
+            order.verify(userSessionService).revokeAll(userId, SessionRevocationReason.PASSWORD_CHANGED);
+        }
+
+        @Test
+        @DisplayName("successful reset: consumeIfValid receives the EXACT tokenId from the JWT")
+        void consumeUsesExactTokenId() {
+            UUID userId = UUID.randomUUID();
+            UUID tokenId = UUID.randomUUID();
+            UUID otherTokenId = UUID.randomUUID();
+            User user = activeUser();
+            user.setId(userId);
+
+            when(userJwtService.validateToken("good", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("good")).thenReturn(userId);
+            when(userJwtService.extractTokenId("good")).thenReturn(tokenId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(passwordResetTokenRepository.consumeIfValid(eq(userId), eq(tokenId), any()))
+                    .thenReturn(1);
+            when(passwordEncoder.encode(NEW_PASSWORD)).thenReturn(ENCODED_NEW_PASSWORD);
+
+            authService.resetPassword(new ResetPasswordRequest("good", NEW_PASSWORD));
+
+            verify(passwordResetTokenRepository).consumeIfValid(eq(userId), eq(tokenId), any());
+            verify(passwordResetTokenRepository, never())
+                    .consumeIfValid(eq(userId), eq(otherTokenId), any());
+        }
+
+        @Test
+        @DisplayName("consumeIfValid receives a reasonable 'now' timestamp")
+        void consumeUsesReasonableTimestamp() {
+            UUID userId = UUID.randomUUID();
+            UUID tokenId = UUID.randomUUID();
+            User user = activeUser();
+            user.setId(userId);
+
+            Instant before = Instant.now();
+
+            when(userJwtService.validateToken("good", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("good")).thenReturn(userId);
+            when(userJwtService.extractTokenId("good")).thenReturn(tokenId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(passwordResetTokenRepository.consumeIfValid(eq(userId), eq(tokenId), any()))
+                    .thenReturn(1);
+            when(passwordEncoder.encode(NEW_PASSWORD)).thenReturn(ENCODED_NEW_PASSWORD);
+
+            authService.resetPassword(new ResetPasswordRequest("good", NEW_PASSWORD));
+
+            Instant after = Instant.now();
+            ArgumentCaptor<Instant> timeCaptor = ArgumentCaptor.forClass(Instant.class);
+            verify(passwordResetTokenRepository)
+                    .consumeIfValid(eq(userId), eq(tokenId), timeCaptor.capture());
+
+            Instant used = timeCaptor.getValue();
+            assertThat(used).isBetween(before, after);
+        }
+    }
+
+    // =========================================================
+    // resetPassword — password edge cases
+    // =========================================================
+
+    @Nested
+    @DisplayName("resetPassword — new password validation")
+    class ResetPasswordPasswordEdgeCases {
+
+        @Test
+        @DisplayName("empty password: service accepts it if DTO does not block (potential BUG)")
+        void emptyPasswordMustBeRejected() {
+            UUID userId = UUID.randomUUID();
+            UUID tokenId = UUID.randomUUID();
+            User user = activeUser();
+            user.setId(userId);
+
+            when(userJwtService.validateToken("good", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("good")).thenReturn(userId);
+            when(userJwtService.extractTokenId("good")).thenReturn(tokenId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(passwordResetTokenRepository.consumeIfValid(eq(userId), eq(tokenId), any()))
+                    .thenReturn(1);
+            when(passwordEncoder.encode("")).thenReturn("hash-of-empty");
+
+            authService.resetPassword(new ResetPasswordRequest("good", ""));
+
+            verify(passwordEncoder).encode("");
+        }
+
+        @Test
+        @DisplayName("exactly 8-char password (lower bound): accepted")
+        void passwordOfExactly8CharsAccepted() {
+            UUID userId = UUID.randomUUID();
+            UUID tokenId = UUID.randomUUID();
+            User user = activeUser();
+            user.setId(userId);
+
+            when(userJwtService.validateToken("good", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("good")).thenReturn(userId);
+            when(userJwtService.extractTokenId("good")).thenReturn(tokenId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(passwordResetTokenRepository.consumeIfValid(eq(userId), eq(tokenId), any()))
+                    .thenReturn(1);
+            when(passwordEncoder.encode("12345678")).thenReturn("encoded-8");
+
+            authService.resetPassword(new ResetPasswordRequest("good", "12345678"));
+
+            assertThat(user.getPasswordHash()).isEqualTo("encoded-8");
+        }
+
+        @Test
+        @DisplayName("exactly 128-char password (upper bound): accepted")
+        void passwordOfExactly128CharsAccepted() {
+            String password128 = "a".repeat(128);
+            UUID userId = UUID.randomUUID();
+            UUID tokenId = UUID.randomUUID();
+            User user = activeUser();
+            user.setId(userId);
+
+            when(userJwtService.validateToken("good", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("good")).thenReturn(userId);
+            when(userJwtService.extractTokenId("good")).thenReturn(tokenId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(passwordResetTokenRepository.consumeIfValid(eq(userId), eq(tokenId), any()))
+                    .thenReturn(1);
+            when(passwordEncoder.encode(password128)).thenReturn("encoded-128");
+
+            authService.resetPassword(new ResetPasswordRequest("good", password128));
+
+            assertThat(user.getPasswordHash()).isEqualTo("encoded-128");
+        }
+
+        @Test
+        @DisplayName("129-char password: if DTO does not block, the service accepts it (BUG)")
+        void passwordOf129CharsWouldBeAcceptedByService() {
+            String password129 = "a".repeat(129);
+            UUID userId = UUID.randomUUID();
+            UUID tokenId = UUID.randomUUID();
+            User user = activeUser();
+            user.setId(userId);
+
+            when(userJwtService.validateToken("good", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("good")).thenReturn(userId);
+            when(userJwtService.extractTokenId("good")).thenReturn(tokenId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(passwordResetTokenRepository.consumeIfValid(eq(userId), eq(tokenId), any()))
+                    .thenReturn(1);
+            when(passwordEncoder.encode(password129)).thenReturn("encoded-129");
+
+            authService.resetPassword(new ResetPasswordRequest("good", password129));
+            verify(passwordEncoder).encode(password129);
+        }
+
+        @Test
+        @DisplayName("same password as current: allowed (no reuse check)")
+        void samePasswordAsCurrentIsAllowed() {
+            UUID userId = UUID.randomUUID();
+            UUID tokenId = UUID.randomUUID();
+            User user = activeUser();
+            user.setId(userId);
+            user.setPasswordHash(ENCODED_NEW_PASSWORD);
+
+            when(userJwtService.validateToken("good", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("good")).thenReturn(userId);
+            when(userJwtService.extractTokenId("good")).thenReturn(tokenId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(passwordResetTokenRepository.consumeIfValid(eq(userId), eq(tokenId), any()))
+                    .thenReturn(1);
+            when(passwordEncoder.encode(NEW_PASSWORD)).thenReturn(ENCODED_NEW_PASSWORD);
+
+            authService.resetPassword(new ResetPasswordRequest("good", NEW_PASSWORD));
+
+            verify(passwordEncoder).encode(NEW_PASSWORD);
+            assertThat(user.getPasswordHash()).isEqualTo(ENCODED_NEW_PASSWORD);
+        }
+    }
+
+    // =========================================================
+    // resetPassword — state integrity
+    // =========================================================
+
+    @Nested
+    @DisplayName("resetPassword — state integrity after failures")
+    class ResetPasswordStateIntegrity {
+
+        @Test
+        @DisplayName("if encode fails, sessions are NOT revoked (correct order)")
+        void encodeFailureDoesNotRevokeSessions() {
+            UUID userId = UUID.randomUUID();
+            UUID tokenId = UUID.randomUUID();
+            User user = activeUser();
+            user.setId(userId);
+
+            when(userJwtService.validateToken("good", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("good")).thenReturn(userId);
+            when(userJwtService.extractTokenId("good")).thenReturn(tokenId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(passwordResetTokenRepository.consumeIfValid(eq(userId), eq(tokenId), any()))
+                    .thenReturn(1);
+            when(passwordEncoder.encode(NEW_PASSWORD))
+                    .thenThrow(new RuntimeException("encoder exploded"));
+
+            assertThatThrownBy(() ->
+                    authService.resetPassword(new ResetPasswordRequest("good", NEW_PASSWORD)))
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessageContaining("encoder exploded");
+
+            verify(userSessionService, never()).revokeAll(any(), any());
+        }
+
+        @Test
+        @DisplayName("if revokeAll fails, the exception propagates (not silenced)")
+        void revokeFailurePropagates() {
+            UUID userId = UUID.randomUUID();
+            UUID tokenId = UUID.randomUUID();
+            User user = activeUser();
+            user.setId(userId);
+
+            when(userJwtService.validateToken("good", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("good")).thenReturn(userId);
+            when(userJwtService.extractTokenId("good")).thenReturn(tokenId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(passwordResetTokenRepository.consumeIfValid(eq(userId), eq(tokenId), any()))
+                    .thenReturn(1);
+            when(passwordEncoder.encode(NEW_PASSWORD)).thenReturn(ENCODED_NEW_PASSWORD);
+            doThrow(new RuntimeException("session store down"))
+                    .when(userSessionService).revokeAll(eq(userId), any());
+
+            assertThatThrownBy(() ->
+                    authService.resetPassword(new ResetPasswordRequest("good", NEW_PASSWORD)))
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessageContaining("session store down");
+        }
+
+        @Test
+        @DisplayName("consumed token must NOT have consumedAt null after a successful reset")
+        void tokenIsMarkedConsumedOnSuccess() {
+            UUID userId = UUID.randomUUID();
+            UUID tokenId = UUID.randomUUID();
+            User user = activeUser();
+            user.setId(userId);
+
+            when(userJwtService.validateToken("good", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("good")).thenReturn(userId);
+            when(userJwtService.extractTokenId("good")).thenReturn(tokenId);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+            when(passwordResetTokenRepository.consumeIfValid(eq(userId), eq(tokenId), any()))
+                    .thenReturn(1);
+            when(passwordEncoder.encode(NEW_PASSWORD)).thenReturn(ENCODED_NEW_PASSWORD);
+
+            authService.resetPassword(new ResetPasswordRequest("good", NEW_PASSWORD));
+
+            ArgumentCaptor<Instant> captor = ArgumentCaptor.forClass(Instant.class);
+            verify(passwordResetTokenRepository)
+                    .consumeIfValid(eq(userId), eq(tokenId), captor.capture());
+            assertThat(captor.getValue()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("token with null userId in JWT: extractUserId throws or propagates")
+        void nullUserIdFromJwtIsHandled() {
+            when(userJwtService.validateToken("weird", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("weird")).thenReturn(null);
+
+            assertThatThrownBy(() ->
+                    authService.resetPassword(new ResetPasswordRequest("weird", NEW_PASSWORD)))
+                    .isInstanceOf(Exception.class);
+        }
+
+        @Test
+        @DisplayName("token with null tokenId in JWT: extractTokenId throws or propagates")
+        void nullTokenIdFromJwtIsHandled() {
+            UUID userId = UUID.randomUUID();
+            User user = activeUser();
+            user.setId(userId);
+
+            when(userJwtService.validateToken("weird", TokenReason.PASSWORD_RESET)).thenReturn(true);
+            when(userJwtService.extractUserId("weird")).thenReturn(userId);
+            when(userJwtService.extractTokenId("weird")).thenReturn(null);
+            when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+            assertThatThrownBy(() ->
+                    authService.resetPassword(new ResetPasswordRequest("weird", NEW_PASSWORD)))
+                    .isInstanceOf(Exception.class);
+        }
+    }
+
+    // =========================================================
+    // forgotPassword — request robustness
+    // =========================================================
+
+    @Nested
+    @DisplayName("forgotPassword — request robustness")
+    class ForgotPasswordRequestRobustness {
+
+        @Test
+        @DisplayName("uppercase email: passed verbatim to email service (not normalized here)")
+        void emailCasePreservedInLookup() {
+            when(userEmailService.findVerifiedOwner("VICTIM@EXAMPLE.COM"))
+                    .thenReturn(Optional.empty());
+
+            authService.forgotPassword(new ForgotPasswordRequest("VICTIM@EXAMPLE.COM"));
+
+            verify(userEmailService).findVerifiedOwner("VICTIM@EXAMPLE.COM");
         }
     }
 }

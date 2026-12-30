@@ -214,7 +214,7 @@ public class JwtFilter extends OncePerRequestFilter {
 
         try {
             userId = userJwtService.extractUserId(token);
-            sessionId = userJwtService.extractSessionId(token);
+            sessionId = userJwtService.extractTokenId(token);
         } catch (JwtException | IllegalArgumentException e) {
             SecurityContextHolder.clearContext();
             filterChain.doFilter(request, response);

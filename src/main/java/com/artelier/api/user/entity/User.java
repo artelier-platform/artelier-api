@@ -98,7 +98,6 @@ public class User {
      * are the responsibility of the authentication layer; this field only stores
      * the resulting digest string.
      */
-    @NotBlank
     @Column(nullable = false)
     private String passwordHash;
 
@@ -125,7 +124,6 @@ public class User {
      * separately from {@link #phoneNumber} so that numbers can be normalized and
      * validated per country without losing the original prefix.
      */
-    @NotBlank
     @Size(max = 4)
     @Column(nullable = false, length = 4)
     private String phoneCountryCode;
@@ -134,7 +132,6 @@ public class User {
      * Phone number without the country code. Stored as-is (digits, possibly with
      * separators); normalization is the responsibility of the verification flow.
      */
-    @NotBlank
     @Size(max = 15)
     @Column(nullable = false, length = 15)
     private String phoneNumber;

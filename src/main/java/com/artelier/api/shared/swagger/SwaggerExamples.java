@@ -116,6 +116,26 @@ public final class SwaggerExamples {
     // Auth examples
     // =========================================================
 
+    public static final String PASSWORD_RECOVERY_REQUESTED = """
+            {
+              "success": true,
+              "message": "Password recovery request processed",
+              "data": {
+                "message": "If the account exists, a password recovery email will be sent."
+              }
+            }
+            """;
+
+    public static final String PASSWORD_RESET_SUCCESSFUL = """
+            {
+              "success": true,
+              "message": "Password changed successfully",
+              "data": {
+                "message": "Your password has been changed successfully."
+              }
+            }
+            """;
+
     public static final String USER_REGISTERED = """
             {
               "success": true,

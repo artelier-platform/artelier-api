@@ -12,9 +12,9 @@ package com.artelier.api.auth.enums;
  *     <li>{@link #ACCESS} — token used to authorize access to protected resources.</li>
  *     <li>{@link #REFRESH} — token used to obtain a new access token.</li>
  *     <li>{@link #EMAIL_VERIFICATION} — token used to verify a user's email address.</li>
+ *     <li>{@link #PASSWORD_RESET} — token used to authorize a password reset flow.</li>
  * </ul>
  *
- * @author Your Name
  * @since 1.0
  */
 public enum TokenReason {
@@ -41,5 +41,13 @@ public enum TokenReason {
      * <p>Sent to the user (usually via email) to confirm ownership of the
      * email address and activate the account or verify the contact detail.</p>
      */
-    EMAIL_VERIFICATION
+    EMAIL_VERIFICATION,
+
+    /**
+     * Token issued for resetting a user's password.
+     *
+     * <p>Typically a single-use, short-lived token sent out-of-band (such as via
+     * email) to verify password recovery requests before applying a new credential.</p>
+     */
+    PASSWORD_RESET
 }

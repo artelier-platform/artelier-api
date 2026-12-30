@@ -1,27 +1,35 @@
 package com.artelier.api.auth.service.impl;
 
+import com.artelier.api.auth.dto.request.ForgotPasswordRequest;
 import com.artelier.api.auth.dto.request.GoogleLoginRequest;
 import com.artelier.api.auth.dto.request.LoginRequest;
 import com.artelier.api.auth.dto.request.RegisterRequest;
+import com.artelier.api.auth.dto.request.ResetPasswordRequest;
 import com.artelier.api.auth.dto.response.AuthResponse;
+import com.artelier.api.auth.dto.response.PasswordRecoveryResponse;
+import com.artelier.api.auth.entity.PasswordResetToken;
 import com.artelier.api.auth.entity.UserIdentity;
 import com.artelier.api.auth.enums.SessionRevocationReason;
+import com.artelier.api.auth.enums.TokenReason;
 import com.artelier.api.auth.exception.InvalidCredentialsException;
 import com.artelier.api.auth.exception.RateLimitExceededException;
 import com.artelier.api.auth.model.GoogleTokenClaims;
 import com.artelier.api.auth.model.IssuedSession;
+import com.artelier.api.auth.repository.PasswordResetTokenRepository;
 import com.artelier.api.auth.repository.UserIdentityRepository;
 import com.artelier.api.auth.security.GoogleIdTokenVerifier;
 import com.artelier.api.auth.security.UserJwtService;
 import com.artelier.api.auth.service.AuthService;
 import com.artelier.api.auth.service.LoginAttemptService;
 import com.artelier.api.auth.service.UserSessionService;
+import com.artelier.api.integration.mail.service.PasswordResetMailSender;
 import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.shared.util.StringNormalizer;
 import com.artelier.api.user.dto.response.UserProfileResponse;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.enums.Role;
 import com.artelier.api.user.enums.UserStatus;
+import com.artelier.api.user.exception.UserNotFoundException;
 import com.artelier.api.user.exception.UserSuspendedException;
 import com.artelier.api.user.exception.UsernameAlreadyTakenException;
 import com.artelier.api.user.mapper.UserMapper;
@@ -34,13 +42,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 import static com.artelier.api.shared.util.Arguments.requireNonNull;
 
 /**
  * {@link AuthService} implementation handling user authentication, registration, Google
- * sign-in, token refresh, and logout.
+ * sign-in, token refresh, logout, and password recovery flows.
  */
 @RequiredArgsConstructor
 @Service
@@ -100,6 +110,20 @@ public class AuthServiceImpl implements AuthService {
     private final UserIdentityRepository userIdentityRepository;
 
     /**
+     * Repository for persisting, consuming, and invalidating password reset tokens.
+     */
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
+
+    /**
+     * Mail sender used to dispatch password recovery emails.
+     */
+    private final PasswordResetMailSender passwordResetMailSender;
+
+    // =========================
+    // AUTH & SESSIONS
+    // =========================
+
+    /**
      * Authenticates a user by normalized email or username identifier and password, enforces
      * login attempt limits, issues a new session and access token, and returns authentication
      * details.
@@ -107,9 +131,9 @@ public class AuthServiceImpl implements AuthService {
      * @param loginRequest login payload containing the user identifier and raw password
      * @return {@link AuthResponse} containing the access token, refresh token, expiration time,
      *         and user profile
-     * @throws RateLimitExceededException   if login attempts for {@code identifier} are exceeded
-     * @throws InvalidCredentialsException  if no matching user is found or the password does not match
-     * @throws UserSuspendedException       if the resolved user account is suspended
+     * @throws RateLimitExceededException  if login attempts for {@code identifier} are exceeded
+     * @throws InvalidCredentialsException if no matching user is found or the password does not match
+     * @throws UserSuspendedException      if the resolved user account is suspended
      */
     @Transactional
     @Override
@@ -236,6 +260,136 @@ public class AuthServiceImpl implements AuthService {
         userSessionService.revoke(refreshToken, SessionRevocationReason.USER_LOGOUT);
     }
 
+    // =========================
+    // PASSWORD RECOVERY
+    // =========================
+
+    /**
+     * Initiates a password recovery flow using a generic response to avoid disclosing
+     * whether an account exists.
+     *
+     * <p>If a verified, non-suspended owner exists for the requested email, a single-use
+     * reset token is issued and emailed.
+     *
+     * @param request payload containing the target email address
+     * @return generic {@link PasswordRecoveryResponse}
+     */
+    @Override
+    @Transactional
+    public PasswordRecoveryResponse forgotPassword(ForgotPasswordRequest request) {
+        PasswordRecoveryResponse response = new PasswordRecoveryResponse(
+                "If the account exists, a password recovery email will be sent."
+        );
+
+        String email = request.email();
+
+        Optional<User> userOpt = userEmailService.findVerifiedOwner(email);
+
+        if (userOpt.isEmpty()) {
+            return response;
+        }
+
+        User user = userOpt.get();
+
+        if (user.isSuspended() || user.getStatus() == UserStatus.PENDING_VERIFICATION) {
+            return response;
+        }
+
+        issuePasswordReset(user, email);
+        return response;
+    }
+
+    /**
+     * Validates a password-reset token, consumes it atomically, updates the user's password
+     * hash, invalidates pending reset tokens, and revokes all active sessions.
+     *
+     * @param request payload containing the reset token and new password
+     * @return confirmation {@link PasswordRecoveryResponse}
+     * @throws ArtelierException     if the token is invalid, expired, or already consumed
+     * @throws UserNotFoundException if the token's subject user no longer exists
+     * @throws UserSuspendedException if the user account is suspended
+     */
+    @Override
+    @Transactional
+    public PasswordRecoveryResponse resetPassword(ResetPasswordRequest request) {
+        String token = request.token();
+
+        if (!userJwtService.validateToken(token, TokenReason.PASSWORD_RESET)) {
+            throw ArtelierException.unauthorized("Invalid or expired password-reset token.");
+        }
+
+        UUID userId = userJwtService.extractUserId(token);
+        UUID tokenId = userJwtService.extractTokenId(token);
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> UserNotFoundException.of(userId));
+
+        if (user.isSuspended()) throw UserSuspendedException.of(userId);
+
+        Instant now = Instant.now();
+
+        int consumed = passwordResetTokenRepository.consumeIfValid(
+                userId,
+                tokenId,
+                now
+        );
+
+        if (consumed != 1) throw ArtelierException.unauthorized("Invalid or expired password-reset token.");
+
+        // Invalidate any other pending password-reset tokens.
+        passwordResetTokenRepository.invalidatePendingTokens(userId, now);
+
+        // Update the user's password.
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+
+        // Revoke all active sessions after the password has changed.
+        userSessionService.revokeAll(
+                userId,
+                SessionRevocationReason.PASSWORD_CHANGED
+        );
+
+        return new PasswordRecoveryResponse(
+                "Your password has been changed successfully."
+        );
+    }
+
+    // =========================
+    // HELPERS
+    // =========================
+
+    /**
+     * Generates and persists a password reset token for {@code user} and emails it to {@code email}.
+     *
+     * @param user  target user account
+     * @param email verified email address where the token is sent
+     */
+    private void issuePasswordReset(User user, String email) {
+        UUID userId = user.getId();
+        Instant now = Instant.now();
+
+        String token = userJwtService.generatePasswordResetToken(userId);
+        UUID tokenId = userJwtService.extractTokenId(token);
+
+        passwordResetTokenRepository.invalidatePendingTokens(userId, now);
+
+        PasswordResetToken resetToken = PasswordResetToken.builder()
+                .user(user)
+                .tokenId(tokenId)
+                .expiresAt(now.plusMillis(userJwtService.getPasswordResetExpirationMs()))
+                .build();
+
+        passwordResetTokenRepository.save(resetToken);
+
+        passwordResetMailSender.sendPasswordReset(email, token);
+    }
+
+    /**
+     * Links a verified Google identity to an existing account or provisions a new buyer user.
+     *
+     * @param claims          verified claims extracted from the Google ID token
+     * @param normalizedEmail normalized email address from {@code claims}
+     * @return existing or newly provisioned {@link User}
+     */
     private User linkOrCreateGoogleUser(GoogleTokenClaims claims, String normalizedEmail) {
         if (!claims.emailVerified()) {
             throw ArtelierException.unauthorized("Google email is not verified");
@@ -259,6 +413,12 @@ public class AuthServiceImpl implements AuthService {
         return newUser;
     }
 
+    /**
+     * Creates a new {@link User} from Google claims, retrying candidate usernames on collisions.
+     *
+     * @param claims verified claims extracted from the Google ID token
+     * @return persisted {@link User}
+     */
     private User createGoogleUser(GoogleTokenClaims claims) {
         String firstName = resolveNamePart(claims.givenName(), claims.fullName(), "User", FIRST_NAME_MAX_LENGTH);
         String lastName = resolveNamePart(claims.familyName(), null, "Google", LAST_NAME_MAX_LENGTH);
@@ -293,6 +453,14 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
+    /**
+     * Builds an active {@link Role#BUYER} entity for Google-provisioned accounts.
+     *
+     * @param username  chosen username
+     * @param firstName resolved given name
+     * @param lastName  resolved family name
+     * @return unsaved {@link User} instance
+     */
     private User buildGoogleUserEntity(String username, String firstName, String lastName) {
         return User.builder()
                 .username(username)
@@ -306,6 +474,12 @@ public class AuthServiceImpl implements AuthService {
                 .build();
     }
 
+    /**
+     * Persists an external {@link UserIdentity} link for the given user and provider subject.
+     *
+     * @param user            target user account
+     * @param providerSubject unique subject identifier from the identity provider
+     */
     private void linkIdentity(User user, String providerSubject) {
         UserIdentity identity = UserIdentity.builder()
                 .user(user)
@@ -320,6 +494,13 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
+    /**
+     * Builds a candidate username from Google claims for the specified retry attempt.
+     *
+     * @param claims  Google token claims
+     * @param attempt zero-based retry index
+     * @return candidate username truncated to {@link #USERNAME_MAX_LENGTH}
+     */
     private String buildCandidateUsername(GoogleTokenClaims claims, int attempt) {
         String nameLastName = sanitizeUsernameBase(
                 joinNonBlank(claims.givenName(), claims.familyName())
@@ -351,6 +532,13 @@ public class AuthServiceImpl implements AuthService {
         return truncate(candidate, USERNAME_MAX_LENGTH);
     }
 
+    /**
+     * Concatenates two optional strings if both are non-blank, or returns whichever is non-blank.
+     *
+     * @param first  first string
+     * @param second second string
+     * @return joined string, or empty string if both are blank
+     */
     private String joinNonBlank(String first, String second) {
         String a = first == null ? "" : first.trim();
         String b = second == null ? "" : second.trim();
@@ -363,6 +551,12 @@ public class AuthServiceImpl implements AuthService {
         return a + b;
     }
 
+    /**
+     * Generates a deterministic-prefix fallback username from the provider subject.
+     *
+     * @param subject provider subject identifier
+     * @return sanitized fallback username
+     */
     private String fallbackUsername(String subject) {
         String cleanSub = subject == null ? "" : subject.replaceAll("[^A-Za-z0-9]", "");
         String prefix = "u_";
@@ -370,6 +564,12 @@ public class AuthServiceImpl implements AuthService {
         return subPart.isBlank() ? "google_user" : prefix + subPart;
     }
 
+    /**
+     * Strips whitespace and disallows characters outside the permitted username ASCII ranges.
+     *
+     * @param raw raw candidate string
+     * @return sanitized username base
+     */
     private String sanitizeUsernameBase(String raw) {
         if (raw == null) {
             return "";
@@ -379,6 +579,15 @@ public class AuthServiceImpl implements AuthService {
                 .replaceAll("[^\\x21-\\x3F\\x41-\\x7E]", "");
     }
 
+    /**
+     * Resolves a name segment using a primary value, secondary fallback, and default fallback.
+     *
+     * @param primary   preferred name candidate
+     * @param secondary secondary candidate (first token of full name if used)
+     * @param fallback  default value when no candidate is usable
+     * @param maxLength maximum allowed length
+     * @return resolved and truncated name segment
+     */
     private String resolveNamePart(String primary, String secondary, String fallback, int maxLength) {
         String value = (primary != null && !primary.isBlank()) ? primary.trim() : "";
         if (value.isBlank() && secondary != null && !secondary.isBlank()) {
@@ -390,6 +599,13 @@ public class AuthServiceImpl implements AuthService {
         return truncate(value, maxLength);
     }
 
+    /**
+     * Truncates {@code value} to {@code maxLength} characters when necessary.
+     *
+     * @param value     source string
+     * @param maxLength maximum character count
+     * @return truncated string, or {@code null} if {@code value} is {@code null}
+     */
     private String truncate(String value, int maxLength) {
         if (value == null || value.length() <= maxLength) {
             return value;
@@ -397,6 +613,12 @@ public class AuthServiceImpl implements AuthService {
         return value.substring(0, maxLength);
     }
 
+    /**
+     * Validates and normalizes an email claim from Google.
+     *
+     * @param email raw email string
+     * @return normalized lowercase trimmed email
+     */
     private String normalizeEmail(String email) {
         if (email == null || email.isBlank()) {
             throw ArtelierException.unauthorized("Google ID token missing email claim");
@@ -404,11 +626,24 @@ public class AuthServiceImpl implements AuthService {
         return requireNonNull(StringNormalizer.normalizeLowerTrim(email), "email");
     }
 
+    /**
+     * Creates a new session for {@code user} and builds the corresponding {@link AuthResponse}.
+     *
+     * @param user authenticated user
+     * @return {@link AuthResponse} with access and refresh tokens
+     */
     private AuthResponse issueSessionResponse(User user) {
         IssuedSession session = userSessionService.create(user);
         return issueSessionResponseFromSession(user, session);
     }
 
+    /**
+     * Builds an {@link AuthResponse} from an already created or rotated {@link IssuedSession}.
+     *
+     * @param user    authenticated user
+     * @param session issued session containing the rotated refresh token
+     * @return {@link AuthResponse} with access and refresh tokens
+     */
     private AuthResponse issueSessionResponseFromSession(User user, IssuedSession session) {
         UserProfileResponse profile = userMapper.toProfileResponse(user);
         return AuthResponse.of(

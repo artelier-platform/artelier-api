@@ -91,7 +91,7 @@ class JwtFilterTest {
     private void givenValidToken(boolean sessionActive) {
         when(userJwtService.validateToken("good", TokenReason.ACCESS)).thenReturn(true);
         when(userJwtService.extractUserId("good")).thenReturn(userId);
-        when(userJwtService.extractSessionId("good")).thenReturn(sessionId);
+        when(userJwtService.extractTokenId("good")).thenReturn(sessionId);
         when(userSessionService.isActive(sessionId, userId)).thenReturn(sessionActive);
     }
 
@@ -99,7 +99,7 @@ class JwtFilterTest {
     private void givenCachedSession() {
         when(userJwtService.validateToken("good", TokenReason.ACCESS)).thenReturn(true);
         when(userJwtService.extractUserId("good")).thenReturn(userId);
-        when(userJwtService.extractSessionId("good")).thenReturn(sessionId);
+        when(userJwtService.extractTokenId("good")).thenReturn(sessionId);
         when(sessionCacheService.isValid(sessionId, userId)).thenReturn(true);
     }
 
@@ -178,7 +178,7 @@ class JwtFilterTest {
             MockHttpServletRequest req = requestWithBearer("/user/profile", "good");
             when(userJwtService.validateToken("good", TokenReason.ACCESS)).thenReturn(true);
             when(userJwtService.extractUserId("good")).thenReturn(userId);
-            when(userJwtService.extractSessionId("good"))
+            when(userJwtService.extractTokenId("good"))
                     .thenThrow(new JwtException("bad sid"));
 
             filter.doFilterInternal(req, response, filterChain);

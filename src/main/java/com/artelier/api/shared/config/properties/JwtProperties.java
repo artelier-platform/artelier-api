@@ -108,6 +108,18 @@ public class JwtProperties {
     private int verificationExpirationHours = 24;
 
     /**
+     * Password-reset-token lifetime expressed in minutes.
+     *
+     * <p>Password-reset tokens should have a short lifetime
+     * (typically 10–30 minutes) to limit the window in which
+     * a leaked recovery link can be used.</p>
+     *
+     * <p>Defaults to 15 minutes.</p>
+     */
+    @Positive
+    private int passwordResetExpirationMinutes = 15;
+
+    /**
      * Returns the access-token lifetime in milliseconds.
      *
      * <p>Converts {@link #accessExpirationMinutes} to milliseconds so that all
@@ -141,5 +153,14 @@ public class JwtProperties {
      */
     public long getVerificationExpirationMs() {
         return verificationExpirationHours * 60L * 60L * 1_000L;
+    }
+
+    /**
+     * Returns the password-reset-token lifetime in milliseconds.
+     *
+     * @return the password-reset-token lifetime in milliseconds
+     */
+    public long getPasswordResetExpirationMs() {
+        return passwordResetExpirationMinutes * 60_000L;
     }
 }

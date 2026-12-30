@@ -39,5 +39,14 @@ public enum Role {
      * user's own profile and email addresses). This is the role assigned to
      * self-registered accounts.</p>
      */
-    BUYER
+    BUYER,
+
+    /**
+     * Store or business owner.
+     *
+     * <p>Grants access to owner-scoped management capabilities within the Artelier
+     * platform. Like {@link #ADMIN}, this role is assigned out-of-band rather than
+     * via standard self-service buyer registration.</p>
+     */
+    OWNER
 }
