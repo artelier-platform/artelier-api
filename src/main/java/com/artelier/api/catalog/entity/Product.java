@@ -105,7 +105,7 @@ public class Product {
      */
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(name = "stock_type", nullable = false, columnDefinition = "stock_type_enum")
+    @Column(name = "stock_type", nullable = false)
     private StockType stockType;
 
     /**

@@ -5,10 +5,7 @@ import com.artelier.api.catalog.enums.StockType;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -26,7 +23,8 @@ import java.util.UUID;
  */
 @SuppressWarnings("unused")
 @Repository
-public interface ProductRepository extends JpaRepository<Product, UUID> {
+public interface ProductRepository
+        extends JpaRepository<Product, UUID>, JpaSpecificationExecutor<Product> {
 
     /**
      * Returns a page of products filtered by category.
@@ -123,9 +121,7 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     }
 
     /**
-     * Adds stock back unless the product has the excluded stock type. The type
-     * is bound as a parameter because an enum literal makes Hibernate cast to
-     * the Java class name, which is not the PostgreSQL type name.
+     * Adds stock back unless the product has the excluded stock type.
      *
      * @param id       identifier of the product to update
      * @param quantity amount to add back to {@code stockQuantity}
@@ -135,7 +131,7 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     @Modifying
     @Query("""
         update Product p set p.stockQuantity = p.stockQuantity + :quantity
-        where p.id = :id and p.stockType = com.artelier.api.catalog.enums.StockType.AVAILABLE
+        where p.id = :id and p.stockType <> :excluded
         """)
     int restoreStockExcluding(@Param("id") UUID id,
                               @Param("quantity") int quantity,
