@@ -9,8 +9,9 @@
 -- Application-level authorization roles for users.
 CREATE TYPE user_role_enum AS ENUM (
     'ADMIN',
-    'BUYER'
-);
+    'BUYER',
+    'OWNER'
+    );
 
 -- Lifecycle states for user accounts.
 CREATE TYPE user_status_enum AS ENUM (
@@ -90,6 +91,10 @@ CREATE INDEX idx_users_created_at
 -- Case-insensitive uniqueness guard for usernames.
 CREATE UNIQUE INDEX uk_users_username_lower
     ON users (lower(username));
+
+CREATE UNIQUE INDEX uk_users_single_owner
+    ON users (role)
+    WHERE role = 'OWNER';
 
 -- ============================================================
 -- USER EMAILS

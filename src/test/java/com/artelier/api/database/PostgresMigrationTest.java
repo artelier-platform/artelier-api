@@ -1,3 +1,5 @@
+package com.artelier.api.database;
+
 import com.artelier.api.catalog.entity.Category;
 import com.artelier.api.catalog.entity.Product;
 import com.artelier.api.catalog.enums.StockType;

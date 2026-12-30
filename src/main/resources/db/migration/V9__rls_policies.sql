@@ -23,7 +23,7 @@ $$ SELECT NULLIF(current_setting('app.user_id', true), '')::uuid $$;
 
 -- Returns true when the session role GUC is an elevated role (ADMIN or SYSTEM).
 CREATE FUNCTION app_is_privileged() RETURNS boolean LANGUAGE sql STABLE AS
-$$ SELECT COALESCE(current_setting('app.role', true) IN ('ADMIN', 'SYSTEM'), false) $$;
+$$ SELECT COALESCE(current_setting('app.role', true) IN ('OWNER', 'ADMIN', 'SYSTEM'), false) $$;
 
 -- Auth flows (login, registration, verification) and public catalog require
 -- unauthenticated access; authorization remains enforced in Spring Security.

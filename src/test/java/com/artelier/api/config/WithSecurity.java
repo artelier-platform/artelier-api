@@ -1,6 +1,7 @@
 package com.artelier.api.config;
 
 import com.artelier.api.auth.service.SessionCacheService;
+import com.artelier.api.shared.config.RoleHierarchyConfig;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.artelier.api.auth.security.CustomAccessDeniedHandler;
@@ -17,6 +18,7 @@ import java.lang.annotation.*;
 @Documented
 @Import({
         SecurityConfig.class,
+        RoleHierarchyConfig.class,
         JacksonTestConfig.class,
         SecurityMocksTestConfig.class,
         JwtFilter.class,
