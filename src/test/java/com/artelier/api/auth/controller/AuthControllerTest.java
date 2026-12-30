@@ -1,15 +1,17 @@
 package com.artelier.api.auth.controller;
 
-import com.artelier.api.auth.service.SessionCacheService;
-
+import com.artelier.api.auth.dto.request.ForgotPasswordRequest;
 import com.artelier.api.auth.dto.request.GoogleLoginRequest;
 import com.artelier.api.auth.dto.request.LoginRequest;
 import com.artelier.api.auth.dto.request.RefreshTokenRequest;
 import com.artelier.api.auth.dto.request.RegisterRequest;
+import com.artelier.api.auth.dto.request.ResetPasswordRequest;
 import com.artelier.api.auth.dto.response.AuthResponse;
+import com.artelier.api.auth.dto.response.PasswordRecoveryResponse;
 import com.artelier.api.auth.security.CustomAccessDeniedHandler;
 import com.artelier.api.auth.security.CustomAuthenticationEntryPoint;
 import com.artelier.api.auth.service.AuthService;
+import com.artelier.api.auth.service.SessionCacheService;
 import com.artelier.api.config.WithSecurity;
 import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.shared.exception.GlobalExceptionHandler;
@@ -23,6 +25,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -34,12 +38,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -52,16 +57,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("AuthController")
 class AuthControllerTest {
 
-    @MockitoBean
-    private SessionCacheService sessionCacheService;
-
+    @MockitoBean private SessionCacheService sessionCacheService;
+    @MockitoBean private AuthService authService;
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
 
-    @MockitoBean private AuthService authService;
-
     private static final UUID USER_ID = UUID.fromString("550e8400-e29b-41d4-a716-446655440000");
     private static final Instant T = Instant.parse("2026-11-05T18:00:00Z");
+    private static final String GENERIC_RECOVERY_MESSAGE =
+            "If the account exists, a password recovery email will be sent.";
+
+    // =========================================================
+    // Fixtures (shared)
+    // =========================================================
 
     private static UserProfileResponse profile() {
         UserEmailResponse email = new UserEmailResponse(
@@ -484,6 +492,407 @@ class AuthControllerTest {
                             .content(objectMapper.writeValueAsString(new GoogleLoginRequest(VALID_ID_TOKEN))))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.success").value(false));
+        }
+    }
+
+    // =========================================================
+    // POST /auth/forgot-password
+    // =========================================================
+
+    @Nested
+    @DisplayName("POST /auth/forgot-password")
+    class ForgotPassword {
+
+        @Test
+        @DisplayName("200 — respuesta genérica SIEMPRE, sin filtrar si la cuenta existe")
+        void genericResponseAlwaysReturned() throws Exception {
+            given(authService.forgotPassword(any(ForgotPasswordRequest.class)))
+                    .willReturn(new PasswordRecoveryResponse(GENERIC_RECOVERY_MESSAGE));
+
+            mockMvc.perform(post("/auth/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ForgotPasswordRequest("victim@example.com"))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.data.message").value(GENERIC_RECOVERY_MESSAGE));
+        }
+
+        @Test
+        @DisplayName("400 — email null es rechazado antes de llegar al servicio")
+        void nullEmailRejected() throws Exception {
+            mockMvc.perform(post("/auth/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":null}"))
+                    .andExpect(status().isBadRequest());
+
+            verifyNoInteractions(authService);
+        }
+
+        @Test
+        @DisplayName("200 — email inexistente y existente producen EXACTAMENTE la misma respuesta")
+        void existingAndNonExistingProduceIdenticalResponse() throws Exception {
+            given(authService.forgotPassword(any(ForgotPasswordRequest.class)))
+                    .willReturn(new PasswordRecoveryResponse(GENERIC_RECOVERY_MESSAGE));
+
+            String body1 = mockMvc.perform(post("/auth/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ForgotPasswordRequest("exists@example.com"))))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            String body2 = mockMvc.perform(post("/auth/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ForgotPasswordRequest("does-not-exist@example.com"))))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(body1).isEqualTo(body2);
+        }
+
+        @Test
+        @DisplayName("400 — email vacío es rechazado por @NotBlank")
+        void emptyEmailRejected() throws Exception {
+            mockMvc.perform(post("/auth/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.success").value(false));
+
+            verify(authService, never()).forgotPassword(any());
+        }
+
+        @Test
+        @DisplayName("400 — email con formato inválido es rechazado por @Email")
+        void invalidEmailFormatRejected() throws Exception {
+            mockMvc.perform(post("/auth/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"not-an-email\"}"))
+                    .andExpect(status().isBadRequest());
+
+            verify(authService, never()).forgotPassword(any());
+        }
+
+        @Test
+        @DisplayName("400 — email de 255 chars excede @Size(max=254)")
+        void emailTooLongRejected() throws Exception {
+            String longEmail = "a".repeat(250) + "@example.com";
+            mockMvc.perform(post("/auth/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ForgotPasswordRequest(longEmail))))
+                    .andExpect(status().isBadRequest());
+
+            verify(authService, never()).forgotPassword(any());
+        }
+
+        @Test
+        @DisplayName("200 — email válido de 254 chars exactos es aceptado")
+        void emailExactly254Accepted() throws Exception {
+            String local = "a".repeat(64);
+            String domain = "b".repeat(63) + "." + "c".repeat(63) + "." + "d".repeat(57) + ".com";
+            String email254 = local + "@" + domain;
+            assertThat(email254).hasSize(254);
+
+            given(authService.forgotPassword(any(ForgotPasswordRequest.class)))
+                    .willReturn(new PasswordRecoveryResponse("generic"));
+
+            mockMvc.perform(post("/auth/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ForgotPasswordRequest(email254))))
+                    .andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("400 — JSON malformado")
+        void malformedJson() throws Exception {
+            mockMvc.perform(post("/auth/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{broken"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message")
+                            .value("Invalid request body. Please check JSON format."));
+
+            verify(authService, never()).forgotPassword(any());
+        }
+
+        @Test
+        @DisplayName("400 — body vacío {}")
+        void emptyBody() throws Exception {
+            mockMvc.perform(post("/auth/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}"))
+                    .andExpect(status().isBadRequest());
+
+            verify(authService, never()).forgotPassword(any());
+        }
+
+        @Test
+        @DisplayName("415 — content-type incorrecto (text/plain)")
+        void wrongContentType() throws Exception {
+            mockMvc.perform(post("/auth/forgot-password")
+                            .contentType(MediaType.TEXT_PLAIN)
+                            .content("victim@example.com"))
+                    .andExpect(status().isUnsupportedMediaType());
+
+            verify(authService, never()).forgotPassword(any());
+        }
+
+        @Test
+        @DisplayName("405 — GET no está permitido")
+        void getMethodNotAllowed() throws Exception {
+            mockMvc.perform(get("/auth/forgot-password"))
+                    .andExpect(status().isMethodNotAllowed());
+
+            verify(authService, never()).forgotPassword(any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "a@b.co",
+                "user.name+tag@example.co.uk",
+                "user@subdomain.example.com",
+                "user@[127.0.0.1]"
+        })
+        @DisplayName("200 — emails válidos según @Email")
+        void validEmailsAccepted(String email) throws Exception {
+            given(authService.forgotPassword(any(ForgotPasswordRequest.class)))
+                    .willReturn(new PasswordRecoveryResponse("generic"));
+
+            mockMvc.perform(post("/auth/forgot-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ForgotPasswordRequest(email))))
+                    .andExpect(status().isOk());
+        }
+    }
+
+    // =========================================================
+    // POST /auth/reset-password
+    // =========================================================
+
+    @Nested
+    @DisplayName("POST /auth/reset-password")
+    class ResetPassword {
+
+        @Test
+        @DisplayName("200 — reset exitoso devuelve confirmación")
+        void successfulReset() throws Exception {
+            given(authService.resetPassword(any(ResetPasswordRequest.class)))
+                    .willReturn(new PasswordRecoveryResponse(
+                            "Your password has been changed successfully."));
+
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ResetPasswordRequest("valid-token", "NewStr0ng-Pass!"))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.data.message")
+                            .value("Your password has been changed successfully."));
+        }
+
+        @Test
+        @DisplayName("401 — token inválido/expirado/consumido")
+        void invalidTokenReturns401() throws Exception {
+            given(authService.resetPassword(any(ResetPasswordRequest.class)))
+                    .willThrow(ArtelierException.unauthorized(
+                            "Invalid or expired password-reset token."));
+
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ResetPasswordRequest("bad-token", "NewStr0ng-Pass!"))))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.success").value(false));
+        }
+
+        @Test
+        @DisplayName("403 — cuenta suspendida")
+        void suspendedAccountReturns403() throws Exception {
+            given(authService.resetPassword(any(ResetPasswordRequest.class)))
+                    .willThrow(UserSuspendedException.of(USER_ID));
+
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ResetPasswordRequest("valid-token", "NewStr0ng-Pass!"))))
+                    .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("400 — token vacío rechazado por @NotBlank")
+        void emptyTokenRejected() throws Exception {
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"token\":\"\",\"newPassword\":\"NewStr0ng-Pass!\"}"))
+                    .andExpect(status().isBadRequest());
+
+            verify(authService, never()).resetPassword(any());
+        }
+
+        @Test
+        @DisplayName("400 — token null rechazado")
+        void nullTokenRejected() throws Exception {
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"token\":null,\"newPassword\":\"NewStr0ng-Pass!\"}"))
+                    .andExpect(status().isBadRequest());
+
+            verify(authService, never()).resetPassword(any());
+        }
+
+        @Test
+        @DisplayName("400 — password vacío rechazado por @NotBlank")
+        void emptyPasswordRejected() throws Exception {
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ResetPasswordRequest("valid-token", ""))))
+                    .andExpect(status().isBadRequest());
+
+            verify(authService, never()).resetPassword(any());
+        }
+
+        @Test
+        @DisplayName("400 — password de 7 chars rechazado por @Size(min=8)")
+        void passwordTooShortRejected() throws Exception {
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ResetPasswordRequest("valid-token", "1234567"))))
+                    .andExpect(status().isBadRequest());
+
+            verify(authService, never()).resetPassword(any());
+        }
+
+        @Test
+        @DisplayName("400 — password de 129 chars rechazado por @Size(max=128)")
+        void passwordTooLongRejected() throws Exception {
+            String password129 = "a".repeat(129);
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ResetPasswordRequest("valid-token", password129))))
+                    .andExpect(status().isBadRequest());
+
+            verify(authService, never()).resetPassword(any());
+        }
+
+        @Test
+        @DisplayName("200 — password de 8 chars exactos es aceptado")
+        void passwordExactly8Accepted() throws Exception {
+            given(authService.resetPassword(any(ResetPasswordRequest.class)))
+                    .willReturn(new PasswordRecoveryResponse("ok"));
+
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ResetPasswordRequest("valid-token", "12345678"))))
+                    .andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("200 — password de 128 chars exactos es aceptado")
+        void passwordExactly128Accepted() throws Exception {
+            given(authService.resetPassword(any(ResetPasswordRequest.class)))
+                    .willReturn(new PasswordRecoveryResponse("ok"));
+
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ResetPasswordRequest("valid-token", "a".repeat(128)))))
+                    .andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("400 — JSON malformado")
+        void malformedJson() throws Exception {
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{broken"))
+                    .andExpect(status().isBadRequest());
+
+            verify(authService, never()).resetPassword(any());
+        }
+
+        @Test
+        @DisplayName("400 — body vacío {}")
+        void emptyBody() throws Exception {
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}"))
+                    .andExpect(status().isBadRequest());
+
+            verify(authService, never()).resetPassword(any());
+        }
+
+        @Test
+        @DisplayName("415 — content-type incorrecto")
+        void wrongContentType() throws Exception {
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.TEXT_PLAIN)
+                            .content("token=valid&newPassword=abc"))
+                    .andExpect(status().isUnsupportedMediaType());
+
+            verify(authService, never()).resetPassword(any());
+        }
+
+        @Test
+        @DisplayName("405 — GET no está permitido")
+        void getMethodNotAllowed() throws Exception {
+            mockMvc.perform(get("/auth/reset-password"))
+                    .andExpect(status().isMethodNotAllowed());
+
+            verify(authService, never()).resetPassword(any());
+        }
+
+        @Test
+        @DisplayName("401 — token con formato JWT manipulado (firma inválida)")
+        void manipulatedJwtReturns401() throws Exception {
+            given(authService.resetPassword(any(ResetPasswordRequest.class)))
+                    .willThrow(ArtelierException.unauthorized(
+                            "Invalid or expired password-reset token."));
+
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ResetPasswordRequest(
+                                            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbiJ9.firma-falsa",
+                                            "NewStr0ng-Pass!"))))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        @DisplayName("200 — token con espacios alrededor: el servicio recibe el string tal cual (no trimming en controller)")
+        void tokenWithWhitespacePassedThrough() throws Exception {
+            String spacedToken = "  valid-token  ";
+            given(authService.resetPassword(any(ResetPasswordRequest.class)))
+                    .willReturn(new PasswordRecoveryResponse("ok"));
+
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ResetPasswordRequest(spacedToken, "NewStr0ng-Pass!"))))
+                    .andExpect(status().isOk());
+
+            verify(authService).resetPassword(new ResetPasswordRequest(spacedToken, "NewStr0ng-Pass!"));
+        }
+
+        @Test
+        @DisplayName("401 — token válido pero userId no existe (UserNotFoundException se mapea a 404 o 401)")
+        void userNotFoundHandling() throws Exception {
+            given(authService.resetPassword(any(ResetPasswordRequest.class)))
+                    .willThrow(ArtelierException.unauthorized("User not found"));
+
+            mockMvc.perform(post("/auth/reset-password")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new ResetPasswordRequest("valid-token", "NewStr0ng-Pass!"))))
+                    .andExpect(status().isUnauthorized());
         }
     }
 }

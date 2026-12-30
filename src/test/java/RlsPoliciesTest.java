@@ -1,5 +1,3 @@
-package com.artelier.api.database;
-
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Container;

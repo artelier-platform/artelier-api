@@ -66,7 +66,7 @@ CREATE TABLE users (
 
     -- Restricts usernames to 1-12 printable ASCII characters without spaces.
                        CONSTRAINT chk_users_username_format
-                           CHECK (username IS NULL OR username ~ '^[!-~]{1,12}$'),
+                           CHECK (username IS NULL OR username ~ '^[!-~]{1,40}$'),
 
                        CONSTRAINT chk_users_first_name
                            CHECK (LENGTH(BTRIM(first_name)) BETWEEN 1 AND 58),
@@ -222,6 +222,56 @@ CREATE TABLE user_identities (
 
 CREATE INDEX idx_user_identities_user_id
     ON user_identities(user_id);
+
+
+-- ============================================================
+-- PASSWORD RESET TOKENS
+-- ============================================================
+
+-- Tracks password-reset tokens, expiration, and consumption
+-- to enforce single-use password-reset operations.
+CREATE TABLE password_reset_tokens (
+                                       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+                                       user_id UUID NOT NULL,
+
+    -- Unique JWT identifier (jti) associated with the reset token.
+                                       token_id UUID NOT NULL,
+
+    -- Timestamp after which the reset token can no longer be used.
+                                       expires_at TIMESTAMPTZ NOT NULL,
+
+    -- Timestamp indicating successful token consumption.
+    -- NULL while the token remains unused.
+                                       consumed_at TIMESTAMPTZ,
+
+                                       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+                                       CONSTRAINT fk_password_reset_tokens_user
+                                           FOREIGN KEY (user_id)
+                                               REFERENCES users(id)
+                                               ON DELETE CASCADE,
+
+                                       CONSTRAINT uk_password_reset_tokens_token_id
+                                           UNIQUE (token_id)
+);
+
+-- Supports lookups of password-reset tokens by user.
+CREATE INDEX idx_password_reset_tokens_user_id
+    ON password_reset_tokens(user_id);
+
+-- Supports expiration-based cleanup of old token records.
+CREATE INDEX idx_password_reset_tokens_expires_at
+    ON password_reset_tokens(expires_at);
+
+-- Optimizes lookups of unused tokens by user and expiration.
+CREATE INDEX idx_password_reset_tokens_pending
+    ON password_reset_tokens(user_id, expires_at)
+    WHERE consumed_at IS NULL;
+
+-- ============================================================
+-- END PASSWORD RESET TOKENS
+-- ============================================================
 
 -- ============================================================
 -- END V1

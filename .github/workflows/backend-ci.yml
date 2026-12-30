@@ -49,12 +49,12 @@ jobs:
       - name: Run tests and package
         run: mvn clean verify
 
-      # A skipped test does not fail the build, so check the migration test explicitly.
-      - name: Ensure migration test ran
+      # A skipped test does not fail the build, so check the database test explicitly.
+      - name: Ensure database test ran
         run: |
-          report=$(find . -name 'TEST-com.artelier.api.database.PostgresMigrationTest.xml' | head -n 1)
+          report=$(find . -name 'TEST-com.artelier.api.database.PostgresDatabaseTest.xml' | head -n 1)
           if [ -z "$report" ] || ! grep -q 'skipped="0"' "$report"; then
-            echo "::error::PostgresMigrationTest did not run or has skipped tests"
+            echo "::error::PostgresDatabaseTest did not run or has skipped tests"
             exit 1
           fi
 

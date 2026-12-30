@@ -14,7 +14,7 @@ GRANT USAGE ON SCHEMA public TO artelier_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON
     users, user_emails, user_sessions, user_identities,
     categories, products, product_images, banners, banner_items,
-    orders, order_items, payments, reviews
+    orders, order_items, payments, reviews, password_reset_tokens
     TO artelier_app;
 
 -- Reads the current application user UUID from the session GUC (empty string -> NULL).
@@ -36,6 +36,7 @@ CREATE POLICY app_all ON products        TO artelier_app USING (true) WITH CHECK
 CREATE POLICY app_all ON product_images  TO artelier_app USING (true) WITH CHECK (true);
 CREATE POLICY app_all ON banners         TO artelier_app USING (true) WITH CHECK (true);
 CREATE POLICY app_all ON banner_items    TO artelier_app USING (true) WITH CHECK (true);
+CREATE POLICY app_all ON password_reset_tokens TO artelier_app USING (true) WITH CHECK (true);
 
 -- Private data: restricted to the owning user, an admin, or a system process.
 CREATE POLICY owner_access ON orders TO artelier_app

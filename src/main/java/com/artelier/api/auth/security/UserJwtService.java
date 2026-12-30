@@ -101,6 +101,11 @@ public class UserJwtService {
     @Getter private final long verificationExpirationMs;
 
     /**
+     * Password-reset-token lifetime in milliseconds.
+     */
+    @Getter private final long passwordResetExpirationMs;
+
+    /**
      * Shared parser/validator for all token purposes. Stateless after construction.
      */
     private final JwtTokenParser tokenParser;
@@ -119,6 +124,7 @@ public class UserJwtService {
         this.accessExpirationMs = jwt.getAccessExpirationMs();
         this.refreshExpirationMs = jwt.getRefreshExpirationMs();
         this.verificationExpirationMs = jwt.getVerificationExpirationMs();
+        this.passwordResetExpirationMs = jwt.getPasswordResetExpirationMs();
 
         this.tokenParser = new JwtTokenParser(secret, accessExpirationMs, issuer);
     }
@@ -206,11 +212,41 @@ public class UserJwtService {
                 spec);
     }
 
+    /**
+     * Generates a signed password-reset token JWT for the given user.
+     *
+     * <p>The token carries the user identifier and the
+     * {@link TokenReason#PASSWORD_RESET} purpose. It does not contain
+     * session information and cannot be used as an access or refresh token.</p>
+     *
+     * @param userId the identifier of the user requesting password recovery;
+     *               must not be {@code null}
+     * @return the compact signed JWT password-reset token
+     */
+    public String generatePasswordResetToken(UUID userId) {
+        requireNonNull(userId, USER_ID_REQUIRED);
+
+        TokenSpec spec = new TokenSpec(
+                userId.toString(),
+                UUID.randomUUID().toString(),
+                TokenReason.PASSWORD_RESET,
+                null
+        );
+
+        return JwtTokenBuilder.generateToken(
+                secret,
+                passwordResetExpirationMs,
+                issuer,
+                keyId,
+                spec
+        );
+    }
+
     public UUID extractUserId(String token) {
         return tokenParser.extractSubjectAsUuid(token);
     }
 
-    public UUID extractSessionId(String token) {
+    public UUID extractTokenId(String token) {
         return tokenParser.extractIdAsUuid(token);
     }
 

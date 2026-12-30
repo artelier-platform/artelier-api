@@ -1,5 +1,6 @@
 package com.artelier.api.shared.dto.swagger;
 import com.artelier.api.auth.dto.response.AuthResponse;
+import com.artelier.api.auth.dto.response.PasswordRecoveryResponse;
 import com.artelier.api.banner.dto.response.BannerResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
 import com.artelier.api.catalog.dto.response.CategoryResponse;
@@ -227,6 +228,19 @@ public final class SwaggerResponses {
     public static class UserProfilePageResponseBody
             extends AppResponse<Page<UserProfileResponse>> {
         public UserProfilePageResponseBody() {
+            super(true, "", null);
+        }
+    }
+
+    /**
+     * Schema wrapper for {@code AppResponse<PasswordRecoveryResponse>}.
+     *
+     * <p>Used by the forgot-password and reset-password endpoints.</p>
+     */
+    public static class PasswordRecoveryResponseBody
+            extends AppResponse<PasswordRecoveryResponse> {
+
+        public PasswordRecoveryResponseBody() {
             super(true, "", null);
         }
     }

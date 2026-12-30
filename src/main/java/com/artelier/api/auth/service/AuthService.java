@@ -1,9 +1,8 @@
 package com.artelier.api.auth.service;
 
-import com.artelier.api.auth.dto.request.GoogleLoginRequest;
-import com.artelier.api.auth.dto.request.LoginRequest;
-import com.artelier.api.auth.dto.request.RegisterRequest;
+import com.artelier.api.auth.dto.request.*;
 import com.artelier.api.auth.dto.response.AuthResponse;
+import com.artelier.api.auth.dto.response.PasswordRecoveryResponse;
 import com.artelier.api.user.dto.response.UserProfileResponse;
 
 /**
@@ -57,4 +56,20 @@ public interface AuthService {
      */
     void logout(String refreshToken);
 
+    /**
+     * Initiates a password recovery process by sending a recovery email
+     * when an account associated with the provided email exists.
+     *
+     * @param request the DTO containing the account email
+     * @return a generic response that does not disclose account existence
+     */
+    PasswordRecoveryResponse forgotPassword(ForgotPasswordRequest request);
+
+    /**
+     * Resets a user's password after validating the recovery token.
+     *
+     * @param request the DTO containing the recovery token and new password
+     * @return a response confirming the password reset
+     */
+    PasswordRecoveryResponse resetPassword(ResetPasswordRequest request);
 }

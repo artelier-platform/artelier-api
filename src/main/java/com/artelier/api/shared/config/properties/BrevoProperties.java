@@ -84,5 +84,11 @@ public class BrevoProperties {
          */
         @NotNull
         private Long authVerification;
+
+        /**
+         * Template used for password-reset emails.
+         */
+        @NotNull
+        private Long authPasswordReset;
     }
 }

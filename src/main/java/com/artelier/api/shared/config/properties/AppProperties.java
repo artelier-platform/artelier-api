@@ -83,6 +83,15 @@ public class AppProperties {
         private String verificationPath = "/user/emails/verify";
 
         /**
+         * Path appended to the frontend URL to build the password-reset link.
+         *
+         * <p>The token is appended as a query parameter by
+         * {@code PasswordResetMailSenderImpl}.</p>
+         */
+        @NotBlank
+        private String passwordResetPath = "/auth/reset-password";
+
+        /**
          * Lifetime, in milliseconds, of the email verification token embedded
          * in the verification link. Independent of the access-token lifetime
          * so that delayed or retried deliveries still produce a usable link.
