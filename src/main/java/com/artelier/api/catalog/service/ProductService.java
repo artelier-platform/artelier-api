@@ -84,4 +84,14 @@ public interface ProductService {
      *         {@code 404 Not Found} if the product does not exist
      */
     ProductResponse toggleActive(UUID productId);
+
+    /**
+     * Searches active products by name or slug, optionally filtered by category.
+     *
+     * @param term       search term; must not be {@code null} or blank
+     * @param categoryId optional category identifier; may be {@code null}
+     * @param pageable   pagination and sorting; must not be {@code null}
+     * @return a page of matching products ordered by relevance
+     */
+    Page<ProductResponse> searchProducts(String term, UUID categoryId, Pageable pageable);
 }

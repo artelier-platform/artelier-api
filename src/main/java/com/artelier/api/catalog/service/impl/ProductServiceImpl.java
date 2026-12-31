@@ -1,6 +1,5 @@
 package com.artelier.api.catalog.service.impl;
 
-import java.util.regex.Pattern;
 import com.artelier.api.catalog.dto.request.ProductRequest;
 import com.artelier.api.catalog.dto.response.ProductResponse;
 import com.artelier.api.catalog.entity.Category;
@@ -11,6 +10,7 @@ import com.artelier.api.catalog.exception.ProductNotFoundException;
 import com.artelier.api.catalog.mapper.ProductMapper;
 import com.artelier.api.catalog.repository.CategoryRepository;
 import com.artelier.api.catalog.repository.ProductRepository;
+import com.artelier.api.catalog.repository.ProductSpecs;
 import com.artelier.api.catalog.service.ProductImageService;
 import com.artelier.api.catalog.service.ProductService;
 import com.artelier.api.shared.exception.ArtelierException;
@@ -20,8 +20,10 @@ import lombok.AllArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -30,9 +32,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
-import static com.artelier.api.shared.web.PageUtils.sanitize;
 import static com.artelier.api.shared.util.SlugUtils.baseSlug;
+import static com.artelier.api.shared.web.PageUtils.sanitize;
 
 /**
  * Default {@link ProductService} implementation.
@@ -53,10 +56,13 @@ public class ProductServiceImpl implements ProductService {
             Sort.by(Sort.Direction.DESC, "createdAt"),
             100
     );
+
     private final ProductImageService productImageService;
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
     private final ProductMapper productMapper;
+
+    // ─── Queries ──────────────────────────────────────────────────────────────
 
     /**
      * Sanitizes pagination/sorting against {@link #PAGE_POLICY}, queries active
@@ -106,6 +112,48 @@ public class ProductServiceImpl implements ProductService {
     }
 
     /**
+     * Searches active products by name using case- and accent-insensitive matching,
+     * optionally filtered by category.
+     *
+     * <p>When {@code pageable} does not request a supported sort property from
+     * {@link #PAGE_POLICY}, applies relevance ordering from
+     * {@link ProductSpecs#orderByRelevance(String)} and strips sort metadata from
+     * the page request so JPA does not conflict with the specification ordering.</p>
+     *
+     * @param term       non-null, non-blank search term
+     * @param categoryId optional category identifier to filter results
+     * @param pageable   requested pagination and sorting parameters; must not be {@code null}
+     * @return page of matching active products mapped to {@link ProductResponse}
+     */
+    @Transactional(readOnly = true)
+    @Override
+    public Page<ProductResponse> searchProducts(String term, UUID categoryId, Pageable pageable) {
+        Arguments.requireNonNull(term, "search term");
+        Arguments.requireNonBlank(term, "search term");
+        Arguments.requireNonNull(pageable, "pageable");
+
+        Pageable safe = sanitize(pageable, PAGE_POLICY);
+
+        boolean clientSorted = pageable.getSort().stream()
+                .anyMatch(order -> PAGE_POLICY.sortable().contains(order.getProperty()));
+
+        Specification<Product> spec = Specification
+                .where(ProductSpecs.isActive())
+                .and(ProductSpecs.hasCategory(categoryId))
+                .and(ProductSpecs.nameContains(term));
+
+        if (!clientSorted) {
+            spec = spec.and(ProductSpecs.orderByRelevance(term));
+            safe = PageRequest.of(safe.getPageNumber(), safe.getPageSize());
+        }
+
+        return productRepository.findAll(spec, safe)
+                .map(productMapper::toResponse);
+    }
+
+    // ─── Commands ─────────────────────────────────────────────────────────────
+
+    /**
      * Validates stock rules, resolves the target category, attaches uploaded
      * images, persists the product, and evicts the {@code products} cache.
      *
@@ -115,7 +163,7 @@ public class ProductServiceImpl implements ProductService {
      * @param request product payload and optional per-image metadata
      * @param images  uploaded image files coordinated by index with metadata
      * @return created product mapped to {@link ProductResponse}
-     * @throws ArtelierException       if stock type and quantity are inconsistent
+     * @throws ArtelierException           if stock type and quantity are inconsistent
      * @throws CategoryNotFoundException if the referenced category does not exist
      */
     @CacheEvict(value = "products", allEntries = true)
@@ -218,8 +266,16 @@ public class ProductServiceImpl implements ProductService {
         return productMapper.toResponse(productRepository.save(product));
     }
 
-    // ─── Helpers ──────────────────────────────────────────────────────────────
+    // ─── Slug & Stock Helpers ─────────────────────────────────────────────────
 
+    /**
+     * Reuses the current slug when the product name still matches it (with or
+     * without a numeric suffix); otherwise generates a new unique slug.
+     *
+     * @param product existing product being updated
+     * @param base    base slug derived from the requested name
+     * @return slug to assign to the updated product
+     */
     private String slugForUpdate(Product product, String base) {
         String current = product.getSlug();
         if (current != null && current.matches(Pattern.quote(base) + "(-\\d+)?")) {
@@ -228,6 +284,14 @@ public class ProductServiceImpl implements ProductService {
         return uniqueSlug(base, product.getId());
     }
 
+    /**
+     * Generates a unique slug by appending an incrementing numeric suffix when
+     * {@code base} is already taken.
+     *
+     * @param base  base slug candidate
+     * @param ownId optional product identifier to ignore during collision checks
+     * @return unique slug not currently used by another product
+     */
     private String uniqueSlug(String base, UUID ownId) {
         String candidate = base;
         for (int suffix = 2; isSlugTaken(candidate, ownId); suffix++) {
@@ -236,13 +300,27 @@ public class ProductServiceImpl implements ProductService {
         return candidate;
     }
 
+    /**
+     * Checks whether a slug is already in use, optionally excluding {@code ownId}.
+     *
+     * @param slug  slug to verify
+     * @param ownId optional product identifier excluded from the check
+     * @return {@code true} if another product uses {@code slug}
+     */
     private boolean isSlugTaken(String slug, UUID ownId) {
         return ownId == null
                 ? productRepository.existsBySlug(slug)
                 : productRepository.existsBySlugAndIdNot(slug, ownId);
     }
 
-    /** Mirror of the DB constraint chk_stock_quantity. */
+    /**
+     * Validates consistency between stock tracking mode and quantity.
+     * Mirrors the DB constraint {@code chk_stock_quantity}.
+     *
+     * @param type     stock tracking mode
+     * @param quantity stock quantity associated with {@code type}
+     * @throws ArtelierException if the combination is invalid
+     */
     private static void validateStock(StockType type, Integer quantity) {
         boolean valid = type == StockType.AVAILABLE
                 ? quantity != null && quantity >= 0
@@ -252,5 +330,4 @@ public class ProductServiceImpl implements ProductService {
                     "Invalid stock: " + type + " with quantity " + quantity);
         }
     }
-
 }

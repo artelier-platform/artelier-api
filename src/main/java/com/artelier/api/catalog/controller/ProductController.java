@@ -19,7 +19,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
@@ -34,6 +38,7 @@ import java.util.UUID;
                 | Endpoint | Access |
                 |----------|--------|
                 | `GET /products` | Public |
+                | `GET /products/search` | Public |
                 | `GET /products/{slug}/p/{id}` | Public |
                 ## Stock types
                 | Type | Behavior |
@@ -49,6 +54,8 @@ import java.util.UUID;
 public class ProductController {
 
     private final ProductService productService;
+
+    // ─── Listing & Search ─────────────────────────────────────────────────────
 
     @GetMapping
     @Operation(
@@ -75,6 +82,36 @@ public class ProductController {
                 productService.getAllProducts(categoryId, pageable)
         ));
     }
+
+    @GetMapping("/search")
+    @Operation(
+            operationId = "searchProducts",
+            summary = "Search products",
+            description = """
+                    Searches active products by name or slug.
+                    Supports optional category filtering and pagination.
+                    Results are ordered by relevance.
+                    Standard Spring Data params: `page`, `size`, `sort`.
+                    """
+    )
+    @ApiResponse(responseCode = "200", description = "Products retrieved",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = SwaggerResponses.ProductPageResponseBody.class),
+                    examples = @ExampleObject(value = SwaggerExamples.PRODUCT_PAGE)))
+    @ApiResponse(responseCode = "400", description = "Invalid search parameters")
+    public ResponseEntity<AppResponse<Page<ProductResponse>>> searchProducts(
+            @RequestParam String term,
+            @RequestParam(required = false) UUID categoryId,
+            @ParameterObject Pageable pageable
+    ) {
+        return ResponseEntity.ok(AppResponse.success(
+                "Products retrieved",
+                productService.searchProducts(term, categoryId, pageable)
+        ));
+    }
+
+    // ─── Detail ───────────────────────────────────────────────────────────────
 
     @GetMapping("/{slug}/p/{id}")
     @Operation(
