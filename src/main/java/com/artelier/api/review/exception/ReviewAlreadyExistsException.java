@@ -35,16 +35,28 @@ public class ReviewAlreadyExistsException extends ArtelierException {
      * @return a new {@code ReviewAlreadyExistsException} with HTTP 409
      */
     public static ReviewAlreadyExistsException forOrderItem(UUID orderItemId) {
-        return new ReviewAlreadyExistsException(orderItemId);
+        return new ReviewAlreadyExistsException(orderItemId, null);
+    }
+
+    /**
+     * Creates a {@code ReviewAlreadyExistsException} preserving the underlying failure.
+     *
+     * @param orderItemId the already-reviewed order item; must not be {@code null}
+     * @param cause       the persistence error that revealed the duplicate
+     * @return a new {@code ReviewAlreadyExistsException} with HTTP 409
+     */
+    public static ReviewAlreadyExistsException forOrderItem(UUID orderItemId, Throwable cause) {
+        return new ReviewAlreadyExistsException(orderItemId, cause);
     }
 
     /**
      * Creates a new {@code ReviewAlreadyExistsException}.
      *
      * @param orderItemId the already-reviewed order item
+     * @param cause       the underlying cause; may be {@code null}
      */
-    private ReviewAlreadyExistsException(UUID orderItemId) {
-        super("A review already exists for order item " + orderItemId, HttpStatus.CONFLICT, null);
+    private ReviewAlreadyExistsException(UUID orderItemId, Throwable cause) {
+        super("A review already exists for order item " + orderItemId, HttpStatus.CONFLICT, cause);
         this.orderItemId = orderItemId;
     }
 }
