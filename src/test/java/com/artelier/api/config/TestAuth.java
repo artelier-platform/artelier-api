@@ -50,7 +50,9 @@ public final class TestAuth {
         return authenticatedAs(user(id, "pending", Role.BUYER, UserStatus.PENDING_VERIFICATION));
     }
 
-    public static RequestPostProcessor admin() {
-        return authenticatedAs(user(UUID.randomUUID(), "admin", Role.ADMIN, UserStatus.ACTIVE));
+    public static RequestPostProcessor admin(UUID userId) {
+        return authenticatedAs(
+                user(userId, "admin", Role.ADMIN, UserStatus.ACTIVE)
+        );
     }
 }

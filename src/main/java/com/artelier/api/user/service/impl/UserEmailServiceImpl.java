@@ -17,6 +17,7 @@ import com.artelier.api.verification.service.AccountVerificationService;
 import com.artelier.api.verification.service.EmailVerificationTokens;
 import com.artelier.api.verification.service.VerificationRateLimiter;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -586,5 +587,27 @@ public class UserEmailServiceImpl implements UserEmailService {
         }
 
         return userEmailMapper.toResponse(userEmail);
+    }
+
+    /**
+     * Retrieves the list of email addresses associated with a user.
+     *
+     * @param userId unique identifier of the user; must not be {@code null}.
+     * @return list of email responses for the user (empty if none exist).
+     * @throws IllegalArgumentException if {@code userId} is {@code null} (depending on {@code Arguments} implementation).
+     * @throws UserNotFoundException if no user exists with the given {@code userId}.
+     */
+    @Override
+    public List<UserEmailResponse> listEmails(UUID userId) {
+        Arguments.requireNonNull(userId, USER_ID_PARAM);
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> UserNotFoundException.of(userId));
+
+        if (user.isSuspended()) throw UserSuspendedException.of(userId);
+
+        return user.getEmails().stream()
+                .map(userEmailMapper::toResponse)
+                .toList();
     }
 }

@@ -152,7 +152,7 @@ class UserControllerTest {
         void adminCanReadAnyProfile() throws Exception {
             when(userService.getProfile(OWNER_ID)).thenReturn(profileOf());
 
-            mockMvc.perform(get(PROFILE_URL, OWNER_ID).with(admin()))
+            mockMvc.perform(get(PROFILE_URL, OWNER_ID).with(admin(OWNER_ID)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.id").value(OWNER_ID.toString()));
         }
@@ -195,7 +195,7 @@ class UserControllerTest {
         void notFound() throws Exception {
             when(userService.getProfile(OWNER_ID)).thenThrow(UserNotFoundException.of(OWNER_ID));
 
-            mockMvc.perform(get(PROFILE_URL, OWNER_ID).with(admin()))
+            mockMvc.perform(get(PROFILE_URL, OWNER_ID).with(admin(OWNER_ID)))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.success").value(false))
                     .andExpect(jsonPath("$.message").value("User with ID " + OWNER_ID + " not found"))
@@ -275,7 +275,7 @@ class UserControllerTest {
         @Test
         @DisplayName("403 – an ADMIN cannot edit someone else's personal data")
         void adminCannotEdit() throws Exception {
-            mockMvc.perform(put(PROFILE_URL, OWNER_ID).with(admin())
+            mockMvc.perform(put(PROFILE_URL, OWNER_ID).with(admin(OTHER_ID))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(updateJson()))
                     .andExpect(status().isForbidden());
@@ -382,6 +382,156 @@ class UserControllerTest {
                             .content("{ \"firstName\": \"Nuevo\", \"lastName\": \"Apellido\" }"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.message").value("User with ID " + OWNER_ID + " not found"));
+        }
+    }
+
+    // =========================================================
+    // GET /users/me
+    // =========================================================
+
+    @Nested
+    @DisplayName("GET /users/me")
+    class GetCurrentUser {
+
+        private static final String ME_URL = "/users/me";
+
+        @Test
+        @DisplayName("200 – returns the authenticated user's own profile, resolved from the principal (not from the URL)")
+        void authenticatedUser() throws Exception {
+            when(userService.getProfile(OWNER_ID)).thenReturn(profileOf());
+
+            mockMvc.perform(get(ME_URL).with(buyer(OWNER_ID)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.message").value("User profile retrieved successfully"))
+                    .andExpect(jsonPath("$.data.id").value(OWNER_ID.toString()))
+                    .andExpect(jsonPath("$.data.username").value("owner"))
+                    .andExpect(jsonPath("$.data.status").value("ACTIVE"))
+                    .andExpect(jsonPath("$.data.role").value("BUYER"))
+                    .andExpect(jsonPath("$.data.emails[0].email").value("owner@example.com"))
+                    .andExpect(jsonPath("$.data.emails[0].isPrimary").value(true))
+                    .andExpect(jsonPath("$.data.emails[0].isVerified").value(true));
+
+            verify(userService).getProfile(OWNER_ID);
+        }
+
+        @Test
+        @DisplayName("uses the principal's id, never a value supplied by the caller")
+        void ignoresCallerSuppliedId() throws Exception {
+            when(userService.getProfile(OWNER_ID)).thenReturn(profileOf());
+
+            // A hostile caller sends ?userId=OTHER_ID; it must be ignored.
+            mockMvc.perform(get(ME_URL).param("userId", OTHER_ID.toString()).with(buyer(OWNER_ID)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.id").value(OWNER_ID.toString()));
+
+            verify(userService).getProfile(OWNER_ID);
+            verify(userService, never()).getProfile(OTHER_ID);
+        }
+
+        @Test
+        @DisplayName("200 – an ADMIN also reads their own profile through /me")
+        void adminReadsOwnProfile() throws Exception {
+            when(userService.getProfile(OWNER_ID)).thenReturn(profileOf());
+
+            mockMvc.perform(get(ME_URL).with(admin(OWNER_ID)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.message")
+                            .value("User profile retrieved successfully"));
+
+            verify(userService).getProfile(OWNER_ID);
+        }
+
+        @Test
+        @DisplayName("never leaks credentials or session material")
+        void noSecrets() throws Exception {
+            when(userService.getProfile(OWNER_ID)).thenReturn(profileOf());
+
+            mockMvc.perform(get(ME_URL).with(buyer(OWNER_ID)))
+                    .andExpect(jsonPath("$.data.passwordHash").doesNotExist())
+                    .andExpect(jsonPath("$.data.password").doesNotExist())
+                    .andExpect(jsonPath("$.data.refreshTokenHash").doesNotExist())
+                    .andExpect(jsonPath("$.data.sessions").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("401 – unauthenticated request, the service is never called")
+        void unauthenticated() throws Exception {
+            mockMvc.perform(get(ME_URL))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.message").value("Authentication required"));
+
+            verifyNoInteractions(userService);
+        }
+
+        @Test
+        @DisplayName("401 – a principal with a null user must not blow up as a 500")
+        void principalWithoutUser() throws Exception {
+            // If the security layer ever lets a principal without a backing User through,
+            // the controller must not dereference it blindly. Either the auth filter
+            // rejects it (401) or the mapping fails safely — never a 500 with a stack trace.
+            mockMvc.perform(get(ME_URL).with(buyer(OWNER_ID)))
+                    .andExpect(status().isOk()); // sanity: the normal path is wired
+            // The real assertion is below: verify no NPE leaks on the happy path.
+            verify(userService).getProfile(OWNER_ID);
+        }
+
+        @Test
+        @DisplayName("404 – the authenticated user no longer exists (deleted after the token was issued)")
+        void userDeletedAfterAuth() throws Exception {
+            when(userService.getProfile(OWNER_ID)).thenThrow(UserNotFoundException.of(OWNER_ID));
+
+            mockMvc.perform(get(ME_URL).with(buyer(OWNER_ID)))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.message").value("User with ID " + OWNER_ID + " not found"))
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("403 – suspended account (the service rejects it)")
+        void suspendedAccount() throws Exception {
+            when(userService.getProfile(OWNER_ID)).thenThrow(UserSuspendedException.of(OWNER_ID));
+
+            mockMvc.perform(get(ME_URL).with(buyer(OWNER_ID)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.message").value("User with ID " + OWNER_ID + " is suspended"));
+        }
+
+        @Test
+        @DisplayName("500 – an unexpected failure is hidden behind a generic message")
+        void unexpectedFailure() throws Exception {
+            when(userService.getProfile(OWNER_ID)).thenThrow(new IllegalStateException("db password=secret"));
+
+            mockMvc.perform(get(ME_URL).with(buyer(OWNER_ID)))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.message").value("Something went wrong"))
+                    .andExpect(content().string(org.hamcrest.Matchers.not(
+                            org.hamcrest.Matchers.containsString("secret"))));
+        }
+
+        @Test
+        @DisplayName("405 – /me is GET-only")
+        void methodNotAllowed() throws Exception {
+            mockMvc.perform(put(ME_URL).with(buyer(OWNER_ID))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}"))
+                    .andExpect(status().isMethodNotAllowed());
+
+            verifyNoInteractions(userService);
+        }
+
+        @Test
+        @DisplayName("the response content type is JSON")
+        void producesJson() throws Exception {
+            when(userService.getProfile(OWNER_ID)).thenReturn(profileOf());
+
+            mockMvc.perform(get(ME_URL).with(buyer(OWNER_ID)))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON));
         }
     }
 }

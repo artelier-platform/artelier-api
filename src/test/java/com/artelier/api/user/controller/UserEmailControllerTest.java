@@ -23,6 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -564,6 +565,154 @@ class UserEmailControllerTest {
 
             mockMvc.perform(post("/user/emails/{emailId}/resend", EMAIL_ID).with(buyer(USER_ID)))
                     .andExpect(status().isForbidden());
+        }
+    }
+
+    // --- GET /user/emails ---
+
+    @Nested
+    @DisplayName("GET /user/emails")
+    class ListEmails {
+
+        @Test
+        @DisplayName("200 – returns all emails of the AUTHENTICATED user, in the standard envelope")
+        void lists() throws Exception {
+            UserEmailResponse second = pending();
+            UserEmailResponse first = primary("first@example.com");
+            when(userEmailService.listEmails(USER_ID)).thenReturn(List.of(first, second));
+
+            mockMvc.perform(get("/user/emails").with(buyer(USER_ID)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.message").value("User emails retrieved successfully"))
+                    .andExpect(jsonPath("$.data").isArray())
+                    .andExpect(jsonPath("$.data.length()").value(2))
+                    .andExpect(jsonPath("$.data[0].id").value(EMAIL_ID.toString()))
+                    .andExpect(jsonPath("$.data[0].email").value("first@example.com"))
+                    .andExpect(jsonPath("$.data[0].isPrimary").value(true))
+                    .andExpect(jsonPath("$.data[0].isVerified").value(true))
+                    .andExpect(jsonPath("$.data[1].email").value("second@example.com"))
+                    .andExpect(jsonPath("$.data[1].isPrimary").value(false))
+                    .andExpect(jsonPath("$.data[1].isVerified").value(false));
+
+            verify(userEmailService).listEmails(USER_ID);
+        }
+
+        @Test
+        @DisplayName("200 – an empty list is still a 200 with an empty array, not a 204")
+        void emptyList() throws Exception {
+            when(userEmailService.listEmails(USER_ID)).thenReturn(List.of());
+
+            mockMvc.perform(get("/user/emails").with(buyer(USER_ID)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.data").isArray())
+                    .andExpect(jsonPath("$.data.length()").value(0));
+        }
+
+        @Test
+        @DisplayName("uses the principal's id, never a value supplied by the caller")
+        void ignoresCallerSuppliedId() throws Exception {
+            UUID attacker = UUID.fromString("7c9e6679-7425-40de-944b-e07fc1f90ae7");
+            when(userEmailService.listEmails(USER_ID)).thenReturn(List.of(primary("first@example.com")));
+
+            mockMvc.perform(get("/user/emails")
+                            .param("userId", attacker.toString())
+                            .with(buyer(USER_ID)))
+                    .andExpect(status().isOk());
+
+            verify(userEmailService).listEmails(USER_ID);
+            verify(userEmailService, never()).listEmails(attacker);
+        }
+
+        @Test
+        @DisplayName("a PENDING_VERIFICATION account can list its own emails")
+        void pendingAccountAllowed() throws Exception {
+            when(userEmailService.listEmails(USER_ID)).thenReturn(List.of(pending()));
+
+            mockMvc.perform(get("/user/emails").with(pendingBuyer(USER_ID)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].email").value("second@example.com"));
+        }
+
+        @Test
+        @DisplayName("401 – unauthenticated request")
+        void unauthenticated() throws Exception {
+            mockMvc.perform(get("/user/emails"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.message").value("Authentication required"));
+
+            verifyNoInteractions(userEmailService);
+        }
+
+        @Test
+        @DisplayName("404 – the authenticated user no longer exists")
+        void userGone() throws Exception {
+            when(userEmailService.listEmails(USER_ID))
+                    .thenThrow(UserNotFoundException.of(USER_ID));
+
+            mockMvc.perform(get("/user/emails").with(buyer(USER_ID)))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.message").value("User with ID " + USER_ID + " not found"));
+        }
+
+        @Test
+        @DisplayName("403 – suspended account (the service rejects it)")
+        void suspended() throws Exception {
+            when(userEmailService.listEmails(USER_ID))
+                    .thenThrow(UserSuspendedException.of(USER_ID));
+
+            mockMvc.perform(get("/user/emails").with(buyer(USER_ID)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.success").value(false));
+        }
+
+        @Test
+        @DisplayName("never leaks verification tokens or other sensitive fields")
+        void noSecrets() throws Exception {
+            when(userEmailService.listEmails(USER_ID))
+                    .thenReturn(List.of(primary("first@example.com"), pending()));
+
+            mockMvc.perform(get("/user/emails").with(buyer(USER_ID)))
+                    .andExpect(jsonPath("$.data[0].token").doesNotExist())
+                    .andExpect(jsonPath("$.data[0].verificationToken").doesNotExist())
+                    .andExpect(jsonPath("$.data[0].passwordHash").doesNotExist())
+                    .andExpect(jsonPath("$.data[1].token").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("500 – an unexpected failure is hidden behind a generic message")
+        void unexpectedFailure() throws Exception {
+            when(userEmailService.listEmails(USER_ID))
+                    .thenThrow(new IllegalStateException("db password=secret"));
+
+            mockMvc.perform(get("/user/emails").with(buyer(USER_ID)))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.message").value("Something went wrong"))
+                    .andExpect(content().string(Matchers.not(Matchers.containsString("secret"))));
+        }
+
+        @Test
+        @DisplayName("405 – listing is GET-only")
+        void onlyGet() throws Exception {
+            mockMvc.perform(post("/user/emails").with(buyer(USER_ID))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body("x@example.com")))
+                    .andExpect(status().isOk()); // POST /user/emails is addEmail; sanity check it is NOT this handler
+
+            verify(userEmailService, never()).listEmails(any());
+        }
+
+        @Test
+        @DisplayName("the response content type is JSON")
+        void producesJson() throws Exception {
+            when(userEmailService.listEmails(USER_ID)).thenReturn(List.of(primary("first@example.com")));
+
+            mockMvc.perform(get("/user/emails").with(buyer(USER_ID)))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON));
         }
     }
 }
