@@ -1,5 +1,7 @@
 package com.artelier.api.catalog.service;
 
+import com.artelier.api.auth.bootstrap.OwnerBootstrap;
+import com.artelier.api.config.PostgresTestConfig;
 import com.artelier.api.catalog.dto.response.ProductResponse;
 import com.artelier.api.catalog.entity.Category;
 import com.artelier.api.catalog.entity.Product;
@@ -13,13 +15,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -34,15 +34,18 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Every name carries the "qzx" marker to stay isolated from seeded data.
  */
 @SuppressWarnings("SpellCheckingInspection")
-@SpringBootTest(properties = {"spring.flyway.enabled=true", "spring.jpa.hibernate.ddl-auto=validate"})
-@Testcontainers
+@SpringBootTest(properties = {
+        "spring.kafka.admin.auto-create=false",
+        "spring.kafka.listener.auto-startup=false"
+})
+@Import(PostgresTestConfig.class)
 @Transactional
 @DisplayName("Product search (PostgreSQL)")
 class ProductSearchIntegrationTest {
 
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
+    /** Replaced by a mock so that starting the context never sends the OWNER email. */
+    @MockitoBean
+    private OwnerBootstrap ownerBootstrap;
 
     @Autowired
     private ProductService service;
