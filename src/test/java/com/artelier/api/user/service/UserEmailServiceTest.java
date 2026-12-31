@@ -132,16 +132,23 @@ class UserEmailServiceTest {
                 e.isVerified(), e.getVerifiedAt(), null);
     }
 
+
     private void givenEmails(UserEmail... owned) {
         List<UserEmail> all = List.of(owned);
+
+        user.getEmails().clear();
+        user.getEmails().addAll(all);
+
         when(emailRepository.findByUserId(userId)).thenReturn(all);
         when(emailRepository.countByUserId(userId)).thenReturn((long) all.size());
+
         for (UserEmail e : all) {
             registerLookups(e);
             when(emailRepository.findByIdAndUserId(e.getId(), userId)).thenReturn(Optional.of(e));
             when(emailRepository.findByIdAndUserIdWithUser(e.getId(), userId)).thenReturn(Optional.of(e));
         }
     }
+
 
     private void givenForeignEmail(UserEmail foreign) {
         registerLookups(foreign);
@@ -1062,6 +1069,142 @@ class UserEmailServiceTest {
                     () -> service.addVerifiedPrimaryEmail(userId, "google@example.com"));
 
             verifyNoInteractions(tokens, verificationProducer);
+        }
+    }
+
+    @Nested
+    @DisplayName("listEmails")
+    class ListEmails {
+
+        @Test
+        @DisplayName("returns all emails of the user mapped to responses")
+        void returnsAllEmails() {
+            UserEmail primary = email("primary@example.com", true, true);
+            UserEmail secondary = email("second@example.com", false, false);
+            givenEmails(primary, secondary);
+
+            List<UserEmailResponse> result = service.listEmails(userId);
+
+            assertThat(result).hasSize(2);
+            assertThat(result).extracting(UserEmailResponse::email)
+                    .containsExactlyInAnyOrder("primary@example.com", "second@example.com");
+            assertThat(result).extracting(UserEmailResponse::id)
+                    .containsExactlyInAnyOrder(primary.getId(), secondary.getId());
+            verify(userEmailMapper, times(2)).toResponse(any(UserEmail.class));
+        }
+
+        @Test
+        @DisplayName("returns an empty list when the user has no emails")
+        void emptyList() {
+            givenEmails();
+
+            List<UserEmailResponse> result = service.listEmails(userId);
+
+            assertThat(result).isEmpty();
+            verifyNoInteractions(userEmailMapper);
+        }
+
+        @Test
+        @DisplayName("404 – unknown user")
+        void unknownUser() {
+            when(userRepository.findById(userId)).thenReturn(Optional.empty());
+
+            UserNotFoundException ex = thrown(UserNotFoundException.class, HttpStatus.NOT_FOUND,
+                    () -> service.listEmails(userId));
+
+            assertThat(ex.getUserId()).isEqualTo(userId);
+            verifyNoInteractions(userEmailMapper);
+        }
+
+        @Test
+        @DisplayName("null userId is a caller error")
+        void nullUserId() {
+            assertThatThrownBy(() -> service.listEmails(null))
+                    .isInstanceOf(NullArgumentException.class);
+
+            verifyNoInteractions(userRepository, userEmailMapper);
+        }
+
+        @Test
+        @DisplayName("preserves the primary and verification state of each email")
+        void preservesState() {
+            UserEmail verifiedPrimary = email("primary@example.com", true, true);
+            UserEmail pending = email("pending@example.com", false, false);
+            givenEmails(verifiedPrimary, pending);
+
+            List<UserEmailResponse> result = service.listEmails(userId);
+
+            UserEmailResponse primaryResponse = result.stream()
+                    .filter(r -> r.id().equals(verifiedPrimary.getId()))
+                    .findFirst().orElseThrow();
+            assertThat(primaryResponse.isPrimary()).isTrue();
+            assertThat(primaryResponse.isVerified()).isTrue();
+            assertThat(primaryResponse.verifiedAt()).isNotNull();
+
+            UserEmailResponse pendingResponse = result.stream()
+                    .filter(r -> r.id().equals(pending.getId()))
+                    .findFirst().orElseThrow();
+            assertThat(pendingResponse.isPrimary()).isFalse();
+            assertThat(pendingResponse.isVerified()).isFalse();
+            assertThat(pendingResponse.verifiedAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("does not write anything and does not touch tokens or the producer")
+        void readOnly() {
+            givenEmails(email("a@example.com", true, true));
+
+            service.listEmails(userId);
+
+            assertNothingChanged();
+        }
+
+        @Test
+        @DisplayName("throws UserSuspendedException for a SUSPENDED account")
+        void suspendedAccountCannotList() {
+            UserEmail primary = email("primary@example.com", true, true);
+            givenEmails(primary);
+            user.setStatus(UserStatus.SUSPENDED);
+
+            assertThatThrownBy(() -> service.listEmails(userId))
+                    .isInstanceOf(UserSuspendedException.class);
+        }
+
+        @Test
+        @DisplayName("works for a PENDING_VERIFICATION account")
+        void pendingAccountCanList() {
+            UserEmail pending = email("pending@example.com", false, false);
+            givenEmails(pending);
+            user.setStatus(UserStatus.PENDING_VERIFICATION);
+
+            List<UserEmailResponse> result = service.listEmails(userId);
+
+            assertThat(result).hasSize(1);
+            assertThat(result.getFirst().isVerified()).isFalse();
+        }
+
+        @Test
+        @DisplayName("does not call findByUserId; it reads the user's email collection")
+        void doesNotQueryRepositoryByUserId() {
+            givenEmails(email("a@example.com", true, true));
+
+            service.listEmails(userId);
+
+            verify(emailRepository, never()).findByUserId(any());
+            verify(emailRepository, never()).countByUserId(any());
+            verify(emailRepository, never()).findById(any());
+            verify(emailRepository, never()).existsByEmail(anyString());
+        }
+
+        @Test
+        @DisplayName("the returned list is an unmodifiable projection")
+        void returnedListIsUnmodifiable() {
+            givenEmails(email("a@example.com", true, true));
+
+            List<UserEmailResponse> result = service.listEmails(userId);
+
+            assertThatThrownBy(result::clear)
+                    .isInstanceOf(UnsupportedOperationException.class);
         }
     }
 }

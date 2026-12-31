@@ -80,4 +80,29 @@ public class UserController {
         return ResponseEntity.ok(AppResponse.success(
                 "User profile updated successfully", userService.updateProfile(userId, request)));
     }
+
+    @GetMapping(value = "/me", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(
+            summary = "Get authenticated user's profile",
+            description = "Returns the profile of the currently authenticated user."
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "Authenticated user's profile retrieved",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(
+                            implementation = SwaggerResponses.UserProfileResponseBody.class
+                    ),
+                    examples = @ExampleObject(value = SwaggerExamples.USER_PROFILE)
+            )
+    )
+    public ResponseEntity<AppResponse<UserProfileResponse>> getCurrentUser(
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.ok(AppResponse.success(
+                "User profile retrieved successfully",
+                userService.getProfile(principal.getUser().getId())
+        ));
+    }
 }

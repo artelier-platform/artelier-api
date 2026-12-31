@@ -8,6 +8,7 @@ import com.artelier.api.user.dto.request.AddUserEmailRequest;
 import com.artelier.api.user.dto.response.UserEmailResponse;
 import com.artelier.api.user.service.UserEmailService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -21,6 +22,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 import java.util.UUID;
 @RestController
 @RequestMapping("/user")
@@ -155,5 +158,29 @@ public class UserEmailController {
         UUID userId = PrincipalUtils.requireUserId(principal);
         userEmailService.removeEmail(userId, emailId);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping(value = "/emails", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(
+            summary = "Get authenticated user's emails",
+            description = "Returns all email addresses associated with the currently authenticated user."
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "User emails retrieved successfully",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    array = @ArraySchema(
+                            schema = @Schema(implementation = UserEmailResponse.class)
+                    )
+            )
+    )
+    public ResponseEntity<AppResponse<List<UserEmailResponse>>> getCurrentUserEmails(
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.ok(AppResponse.success(
+                "User emails retrieved successfully",
+                userEmailService.listEmails(principal.getUser().getId())
+        ));
     }
 }

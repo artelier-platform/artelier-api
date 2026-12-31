@@ -5,6 +5,7 @@ import com.artelier.api.user.entity.User;
 import com.artelier.api.user.entity.UserEmail;
 import com.artelier.api.user.exception.*;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -246,4 +247,20 @@ public interface UserEmailService {
     UserEmailResponse addVerifiedPrimaryEmail(UUID userId, String email);
 
 
+    /**
+     * Returns all email addresses associated with the specified user.
+     *
+     * <p>The returned list is a read-only projection containing the email
+     * identifier, address, primary designation and verification state.
+     * The operation does not expose verification tokens or other
+     * sensitive information.</p>
+     *
+     * @param userId the identifier of the user whose emails are requested;
+     *               must not be null
+     * @return a non-null list of email addresses, possibly empty
+     * @throws com.artelier.api.user.exception.UserNotFoundException
+     *         if no user exists with the given userId
+     * @throws IllegalArgumentException if userId is null
+     */
+    List<UserEmailResponse> listEmails(UUID userId);
 }
