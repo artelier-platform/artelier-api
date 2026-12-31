@@ -418,7 +418,6 @@
 						<exclude>**/mapper/**</exclude>
 						<exclude>**/dto/**</exclude>
 						<exclude>**/entity/**</exclude>
-						<exclude>**/repository/**</exclude>
 						<exclude>**/ArtelierApiApplication*</exclude>
 					</excludes>
 				</configuration>
