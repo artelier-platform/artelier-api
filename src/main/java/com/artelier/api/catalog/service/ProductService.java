@@ -32,6 +32,18 @@ public interface ProductService {
     Page<ProductResponse> getAllProducts(UUID categoryId, Pageable pageable);
 
     /**
+     * Returns a page of products for administration, including inactive ones.
+     * Soft-deleted products are never returned.
+     *
+     * @param search     text matched against name or slug; {@code null} or blank disables it
+     * @param categoryId optional category filter; may be {@code null}
+     * @param active     optional visibility filter; {@code null} returns both states
+     * @param pageable   pagination and sorting; must not be {@code null}
+     * @return the page of matching products, possibly empty
+     */
+    Page<ProductResponse> listForAdmin(String search, UUID categoryId, Boolean active, Pageable pageable);
+
+    /**
      * Returns a product by id.
      *
      * @param id the id to look up; must not be {@code null}

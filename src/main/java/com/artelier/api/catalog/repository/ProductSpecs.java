@@ -83,6 +83,19 @@ public final class ProductSpecs {
     }
 
     /**
+     * Filters products by visibility.
+     *
+     * @param active {@code true} for active products, {@code false} for inactive
+     *               ones; may be {@code null}
+     * @return a specification matching the state, or a conjunction if {@code active} is {@code null}
+     */
+    public static Specification<Product> hasActive(Boolean active) {
+        return (root, cq, cb) -> active == null
+                ? cb.conjunction()
+                : cb.equal(root.get("isActive"), active);
+    }
+
+    /**
      * Filters products belonging to the given category identifier.
      *
      * @param categoryId identifier of the target category; may be {@code null}

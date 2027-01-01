@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -46,6 +47,7 @@ import java.util.stream.Stream;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -141,6 +143,7 @@ class AdminControllerTest {
                         () -> delete("/admin/products/{productId}/images/{imageId}", a, b)),
                 ep("PUT /admin/products/{id}", () -> put("/admin/products/{id}", a)),
                 ep("POST /admin/products", () -> post("/admin/products")),
+                ep("GET /admin/products", () -> get("/admin/products")),
                 ep("GET /admin/custom-orders", () -> get("/admin/custom-orders")),
                 ep("GET /admin/custom-orders/{id}", () -> get("/admin/custom-orders/{id}", a)),
                 ep("PATCH /admin/custom-orders/{id}/status",
@@ -847,6 +850,57 @@ class AdminControllerTest {
         return new CustomOrderResponse(id, "A walnut bowl", orderStatus, Instant.now(), Instant.now(),
                 List.of(), new CustomOrderResponse.Customer(
                         UUID.randomUUID(), "Ana", "Perez", "ana@example.com", null, null));
+    }
+
+    @Nested
+    @DisplayName("GET /admin/products")
+    class ListProducts {
+
+        @Test
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("200 - passes search, filters and pagination to the service")
+        void passesFilters() throws Exception {
+            UUID categoryId = UUID.randomUUID();
+            when(productService.listForAdmin(eq("taza"), eq(categoryId), eq(false), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of()));
+
+            mockMvc.perform(get("/admin/products")
+                            .param("search", "taza")
+                            .param("categoryId", categoryId.toString())
+                            .param("active", "false")
+                            .param("page", "2")
+                            .param("size", "5"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.content").isEmpty());
+
+            verify(productService).listForAdmin(eq("taza"), eq(categoryId), eq(false),
+                    argThat((Pageable page) -> page.getPageNumber() == 2 && page.getPageSize() == 5));
+        }
+
+        @Test
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("200 - without parameters applies no filters and a page size of 20")
+        void usesDefaults() throws Exception {
+            when(productService.listForAdmin(any(), any(), any(), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of()));
+
+            mockMvc.perform(get("/admin/products"))
+                    .andExpect(status().isOk());
+
+            verify(productService).listForAdmin(isNull(), isNull(), isNull(),
+                    argThat((Pageable page) -> page.getPageSize() == 20));
+        }
+
+        @ParameterizedTest(name = "{0}={1}")
+        @CsvSource({"categoryId, not-a-uuid", "active, maybe"})
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("400 - malformed filter")
+        void rejectsMalformedFilter(String name, String value) throws Exception {
+            mockMvc.perform(get("/admin/products").param(name, value))
+                    .andExpect(status().isBadRequest());
+
+            verifyNoInteractions(productService);
+        }
     }
 
     @Nested

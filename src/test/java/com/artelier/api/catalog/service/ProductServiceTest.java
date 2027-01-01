@@ -129,6 +129,38 @@ class ProductServiceTest {
     // -------------------------------------------------------------------------
 
     @Nested
+    @DisplayName("listForAdmin(search, categoryId, active, pageable)")
+    class ListForAdmin {
+
+        @Test
+        @DisplayName("maps the page and sanitizes size and sort")
+        void mapsAndSanitizes() {
+            Product inactive = product(RandomData.productName(), RandomData.token("x"), false);
+            ProductResponse mapped = response(inactive.getName());
+            when(productRepository.findAll(anySpec(), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of(inactive)));
+            when(productMapper.toResponse(inactive)).thenReturn(mapped);
+
+            Page<ProductResponse> result = service.listForAdmin(
+                    null, null, null, PageRequest.of(0, 500, Sort.by("password")));
+
+            assertEquals(List.of(mapped), result.getContent());
+            ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+            verify(productRepository).findAll(anySpec(), captor.capture());
+            assertEquals(100, captor.getValue().getPageSize());
+            assertEquals(Sort.by(Sort.Direction.DESC, "createdAt"), captor.getValue().getSort());
+        }
+
+        @Test
+        @DisplayName("rejects a null pageable without querying")
+        void rejectsNullPageable() {
+            assertThrows(NullArgumentException.class,
+                    () -> service.listForAdmin(null, null, null, null));
+            verifyNoInteractions(productRepository);
+        }
+    }
+
+    @Nested
     @DisplayName("getAllProducts(categoryId, pageable)")
     class GetAllProducts {
 
