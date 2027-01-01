@@ -199,7 +199,7 @@ class CategoryServiceTest {
 
         assertThatThrownBy(() -> service.delete(id))
                 .isInstanceOf(CategoryHasProductsException.class);
-        verify(categoryRepository, never()).delete(any());
+        verify(categoryRepository, never()).delete((Category) any());
     }
 
     @Test
