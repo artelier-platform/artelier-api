@@ -1,7 +1,9 @@
 package com.artelier.api.review.mapper;
 
+import com.artelier.api.review.dto.projection.ReviewSummaryProjection;
 import com.artelier.api.review.dto.request.ReviewRequest;
 import com.artelier.api.review.dto.response.ReviewResponse;
+import com.artelier.api.review.dto.response.ReviewSummaryResponse;
 import com.artelier.api.review.entity.Review;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -39,4 +41,24 @@ public interface ReviewMapper {
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     Review toEntity(ReviewRequest request);
+
+    /**
+     * Converts a repository summary projection into a {@link ReviewSummaryResponse},
+     * normalizing missing aggregates to zero values.
+     *
+     * @param projection aggregated summary projection from the repository
+     * @return mapped {@link ReviewSummaryResponse}
+     */
+    default ReviewSummaryResponse toSummaryResponse(ReviewSummaryProjection projection) {
+        if (projection == null) {
+            return new ReviewSummaryResponse(0.0, 0L);
+        }
+        double average = projection.getAverageRating() != null
+                ? projection.getAverageRating()
+                : 0.0;
+        long total = projection.getTotalReviews() != null
+                ? projection.getTotalReviews()
+                : 0L;
+        return new ReviewSummaryResponse(average, total);
+    }
 }

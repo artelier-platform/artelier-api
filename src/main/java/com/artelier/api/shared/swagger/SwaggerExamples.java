@@ -951,6 +951,44 @@ public final class SwaggerExamples {
             }
             """;
 
+    public static final String REVIEW_PAGE = """
+        {
+          "success": true,
+          "message": "Reviews retrieved successfully",
+          "data": {
+            "content": [
+              {
+                "id": "dd0e8400-e29b-41d4-a716-446655440008",
+                "userId": "550e8400-e29b-41d4-a716-446655440000",
+                "username": "johndoe",
+                "productId": "550e8400-e29b-41d4-a716-446655440100",
+                "rating": 5,
+                "comment": "Excellent product and great quality.",
+                "createdAt": "2026-12-05T18:00:00Z",
+                "updatedAt": "2026-12-05T18:00:00Z"
+              }
+            ],
+            "totalElements": 1,
+            "totalPages": 1,
+            "first": true,
+            "last": true,
+            "numberOfElements": 1,
+            "empty": false
+          }
+        }
+        """;
+
+    public static final String REVIEW_SUMMARY = """
+        {
+          "success": true,
+          "message": "Review summary retrieved successfully",
+          "data": {
+            "averageRating": 4.5,
+            "reviewCount": 12
+          }
+        }
+        """;
+
     private SwaggerExamples() {
     }
 }

@@ -2,6 +2,8 @@ package com.artelier.api.catalog.controller;
 
 import com.artelier.api.catalog.dto.response.ProductResponse;
 import com.artelier.api.catalog.service.ProductService;
+import com.artelier.api.review.dto.response.ReviewResponse;
+import com.artelier.api.review.dto.response.ReviewSummaryResponse;
 import com.artelier.api.shared.dto.AppResponse;
 import com.artelier.api.shared.dto.swagger.SwaggerResponses;
 import com.artelier.api.shared.swagger.SwaggerExamples;
@@ -144,5 +146,66 @@ public class ProductController {
             @PathVariable UUID id
     ) {
         return ResponseEntity.ok(AppResponse.success("Product retrieved", productService.getById(id)));
+    }
+
+    @GetMapping("/{id}/reviews")
+    @Operation(
+            operationId = "getProductReviews",
+            summary = "List product reviews",
+            description = """
+                Returns a paginated list of reviews associated with a product.
+                Public endpoint. Supports standard Spring Data pagination:
+                page, size and sort.
+                """
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "Product reviews retrieved",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(
+                            implementation = SwaggerResponses.ReviewPageResponseBody.class
+                    )
+            )
+    )
+    @ApiResponse(
+            responseCode = "404",
+            description = "Product not found"
+    )
+    public ResponseEntity<AppResponse<Page<ReviewResponse>>> getProductReviews(
+            @PathVariable UUID id,
+            @ParameterObject Pageable pageable
+    ) {
+        return ResponseEntity.ok(AppResponse.success(
+                "Product reviews retrieved",
+                productService.getProductReviews(id, pageable)
+        ));
+    }
+
+    @GetMapping("/{id}/reviews/summary")
+    @Operation(
+            operationId = "getProductReviewSummary",
+            summary = "Get product review summary",
+            description = "Returns the average rating and total review count for a product."
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "Product review summary retrieved",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ReviewSummaryResponse.class)
+            )
+    )
+    @ApiResponse(
+            responseCode = "404",
+            description = "Product not found"
+    )
+    public ResponseEntity<AppResponse<ReviewSummaryResponse>> getProductReviewSummary(
+            @PathVariable UUID id
+    ) {
+        return ResponseEntity.ok(AppResponse.success(
+                "Product review summary retrieved",
+                productService.getProductReviewSummary(id)
+        ));
     }
 }

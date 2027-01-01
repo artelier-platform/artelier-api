@@ -2,6 +2,9 @@ package com.artelier.api.review.service;
 
 import com.artelier.api.review.dto.request.ReviewRequest;
 import com.artelier.api.review.dto.response.ReviewResponse;
+import com.artelier.api.review.dto.response.ReviewSummaryResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.util.UUID;
 
@@ -39,4 +42,22 @@ public interface ReviewService {
      * @param ignoredReviewId identifier of the review to delete
      */
     void delete(UUID ignoredUserId, UUID ignoredReviewId);
+
+    /**
+     * Retrieves a paginated list of reviews for the specified product.
+     *
+     * @param productId identifier of the product whose reviews are requested
+     * @param pageable  pagination and sorting information
+     * @return a {@link Page} of {@link ReviewResponse} entries for the product
+     */
+    Page<ReviewResponse> getProductReviews(UUID productId, Pageable pageable);
+
+    /**
+     * Retrieves aggregated review metrics (such as average rating and total count)
+     * for the specified product.
+     *
+     * @param productId identifier of the product to summarize
+     * @return the {@link ReviewSummaryResponse} containing the product's review summary
+     */
+    ReviewSummaryResponse getProductSummary(UUID productId);
 }
