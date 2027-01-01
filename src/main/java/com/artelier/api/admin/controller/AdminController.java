@@ -555,7 +555,7 @@ public class AdminController {
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_CATEGORIES)
     @Operation(operationId = "createCategory", summary = "Create a category",
-            description = "`name` and `slug` required; `slug` unique across categories.")
+            description = "Only `name` is required. The slug is generated from it and must be unique.")
     @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = CategoryRequest.class),
@@ -581,7 +581,7 @@ public class AdminController {
     @Tag(name = TAG_CATEGORIES)
     @Operation(operationId = "updateCategory", summary = "Update a category",
             description = """
-                    Updates a category. If `slug` changes, the new value must be unique
+                    Updates a category. If renaming changes the slug, it must be unique
                     across the catalog; conflict → `409`. Same validation as create.
                     """,
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
