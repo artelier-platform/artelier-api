@@ -1,5 +1,9 @@
 package com.artelier.api.order.service;
 
+import java.time.LocalDate;
+import org.springframework.data.jpa.domain.Specification;
+import org.mockito.ArgumentMatchers;
+import com.artelier.api.order.dto.response.AdminOrderResponse;
 import com.artelier.api.catalog.entity.Product;
 import com.artelier.api.catalog.enums.StockType;
 import com.artelier.api.catalog.repository.ProductRepository;
@@ -877,6 +881,71 @@ class OrderServiceTest {
     private static void assertAmount(String expected, BigDecimal actual) {
         assertEquals(0, new BigDecimal(expected).compareTo(actual),
                 "expected " + expected + " but was " + actual);
+    }
+
+    @Nested
+    @DisplayName("administration")
+    class Administration {
+
+        @Test
+        @DisplayName("listForAdmin loads the items of the page once and maps each order")
+        void listsAndFetchesItems() {
+            Order order = order(user(Role.BUYER), OrderStatus.PAID);
+            AdminOrderResponse mapped = mock(AdminOrderResponse.class);
+            when(orderRepository.findAll(ArgumentMatchers.<Specification<Order>>any(), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of(order)));
+            when(orderMapper.toAdminResponse(order)).thenReturn(mapped);
+
+            Page<AdminOrderResponse> result = orderService.listForAdmin(
+                    null, null, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 1), PageRequest.of(0, 20));
+
+            assertEquals(List.of(mapped), result.getContent());
+            verify(orderRepository).findWithItemsByIdIn(List.of(order.getId()));
+        }
+
+        @Test
+        @DisplayName("listForAdmin rejects an inverted date range")
+        void rejectsInvertedRange() {
+            LocalDate from = LocalDate.of(2026, 2, 1);
+            LocalDate to = LocalDate.of(2026, 1, 1);
+            Pageable pageable = PageRequest.of(0, 20);
+
+            assertThrows(ArtelierException.class,
+                    () -> orderService.listForAdmin(null, null, from, to, pageable));
+            verifyNoInteractions(orderRepository);
+        }
+
+        @Test
+        @DisplayName("getForAdmin maps the order")
+        void getsOne() {
+            Order order = givenOrder(order(user(Role.BUYER), OrderStatus.PAID));
+            AdminOrderResponse mapped = mock(AdminOrderResponse.class);
+            when(orderMapper.toAdminResponse(order)).thenReturn(mapped);
+
+            assertEquals(mapped, orderService.getForAdmin(order.getId()));
+        }
+
+        @Test
+        @DisplayName("ship saves the trimmed guide and the SHIPPED status")
+        void ships() {
+            Order order = givenOrder(order(user(Role.BUYER), OrderStatus.PAID));
+            when(orderRepository.save(order)).thenReturn(order);
+
+            orderService.ship(order.getId(), " GU-1 ");
+
+            assertEquals(OrderStatus.SHIPPED, order.getStatus());
+            assertEquals("GU-1", order.getTrackingGuide());
+        }
+
+        @Test
+        @DisplayName("ship rejects an order that is not paid")
+        void rejectsUnpaid() {
+            Order order = givenOrder(order(user(Role.BUYER), OrderStatus.PENDING_PAYMENT));
+            UUID id = order.getId();
+
+            assertThrows(ArtelierException.class, () -> orderService.ship(id, "GU-1"));
+            verify(orderRepository, never()).save(any(Order.class));
+        }
     }
 
     /** Random values for fixtures whose exact content is irrelevant to the test. */

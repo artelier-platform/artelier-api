@@ -1,5 +1,9 @@
 package com.artelier.api.admin.controller;
 
+import java.time.LocalDate;
+import com.artelier.api.order.service.OrderService;
+import com.artelier.api.order.enums.OrderStatus;
+import com.artelier.api.order.dto.response.AdminOrderResponse;
 import com.artelier.api.auth.service.SessionCacheService;
 import com.artelier.api.banner.dto.request.ItemBannerRequest;
 import com.artelier.api.banner.dto.response.BannerResponse;
@@ -113,6 +117,9 @@ class AdminControllerTest {
     @MockitoBean
     private CustomOrderService customOrderService;
 
+    @MockitoBean
+    private OrderService orderService;
+
     // -------------------------------------------------------------------------
     // Security & authorization matrix
     // -------------------------------------------------------------------------
@@ -147,6 +154,9 @@ class AdminControllerTest {
                 ep("PUT /admin/products/{id}", () -> put("/admin/products/{id}", a)),
                 ep("POST /admin/products", () -> post("/admin/products")),
                 ep("GET /admin/products", () -> get("/admin/products")),
+                ep("GET /admin/orders", () -> get("/admin/orders")),
+                ep("GET /admin/orders/{id}", () -> get("/admin/orders/{id}", a)),
+                ep("PATCH /admin/orders/{id}/ship", () -> patch("/admin/orders/{id}/ship", a)),
                 ep("GET /admin/custom-orders", () -> get("/admin/custom-orders")),
                 ep("GET /admin/custom-orders/{id}", () -> get("/admin/custom-orders/{id}", a)),
                 ep("PATCH /admin/custom-orders/{id}/status",
@@ -166,7 +176,7 @@ class AdminControllerTest {
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(userService, bannerService, categoryService, productService,
-                customOrderService);
+                customOrderService, orderService);
     }
 
     @ParameterizedTest(name = "403 BUYER role – {0}")
@@ -178,7 +188,7 @@ class AdminControllerTest {
                 .andExpect(status().isForbidden());
 
         verifyNoInteractions(userService, bannerService, categoryService, productService,
-                customOrderService);
+                customOrderService, orderService);
     }
 
     // -------------------------------------------------------------------------
@@ -1060,6 +1070,83 @@ class AdminControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"status\": \"NEW\"}"))
                     .andExpect(status().isConflict());
+        }
+    }
+
+    @Nested
+    @DisplayName("/admin/orders")
+    class Orders {
+
+        private AdminOrderResponse order(UUID id) {
+            return new AdminOrderResponse(id, OrderStatus.SHIPPED, "Ana Pérez", "ana@example.com", null,
+                    BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.TEN, "Calle 1", null, "GU-1",
+                    Instant.now(), List.of());
+        }
+
+        @Test
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("200 - passes every filter to the service")
+        void passesFilters() throws Exception {
+            LocalDate from = LocalDate.of(2026, 12, 1);
+            LocalDate to = LocalDate.of(2026, 12, 31);
+            when(orderService.listForAdmin(eq("ana"), eq(OrderStatus.PAID), eq(from), eq(to), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of()));
+
+            mockMvc.perform(get("/admin/orders")
+                            .param("search", "ana")
+                            .param("status", "PAID")
+                            .param("from", "2026-12-01")
+                            .param("to", "2026-12-31"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.content").isEmpty());
+        }
+
+        @Test
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("400 - malformed date")
+        void rejectsMalformedDate() throws Exception {
+            mockMvc.perform(get("/admin/orders").param("from", "ayer"))
+                    .andExpect(status().isBadRequest());
+
+            verifyNoInteractions(orderService);
+        }
+
+        @Test
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("200 - detail")
+        void detail() throws Exception {
+            UUID id = UUID.randomUUID();
+            when(orderService.getForAdmin(id)).thenReturn(order(id));
+
+            mockMvc.perform(get("/admin/orders/{id}", id))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.customerName").value("Ana Pérez"));
+        }
+
+        @Test
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("200 - ships with a guide")
+        void ships() throws Exception {
+            UUID id = UUID.randomUUID();
+            when(orderService.ship(id, "GU-1")).thenReturn(order(id));
+
+            mockMvc.perform(patch("/admin/orders/{id}/ship", id)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"trackingGuide\": \"GU-1\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.trackingGuide").value("GU-1"));
+        }
+
+        @Test
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("400 - blank guide")
+        void rejectsBlankGuide() throws Exception {
+            mockMvc.perform(patch("/admin/orders/{id}/ship", UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"trackingGuide\": \" \"}"))
+                    .andExpect(status().isBadRequest());
+
+            verifyNoInteractions(orderService);
         }
     }
 }
