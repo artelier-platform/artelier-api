@@ -141,6 +141,17 @@ class ProductSpecsTest {
     }
 
     @Test
+    @DisplayName("hasActive: true, false or null (both states)")
+    void activeFilter() {
+        save("Qzx Visible", "qzx-visible");
+        save("Qzx Oculto", "qzx-oculto", "10.00", false);
+
+        assertThat(names(ProductSpecs.hasActive(true))).containsExactly("Qzx Visible");
+        assertThat(names(ProductSpecs.hasActive(false))).containsExactly("Qzx Oculto");
+        assertThat(names(ProductSpecs.hasActive(null))).hasSize(2);
+    }
+
+    @Test
     @DisplayName("orderByRelevance: exact, prefix, then substring, even against creation order")
     void relevanceOrder() {
         save("Qzxtaza", "a");

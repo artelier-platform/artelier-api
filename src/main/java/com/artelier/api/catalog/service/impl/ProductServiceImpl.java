@@ -113,6 +113,31 @@ public class ProductServiceImpl implements ProductService {
     }
 
     /**
+     * Lists active and inactive products for administration. Pagination and
+     * sorting follow {@link #PAGE_POLICY}; results are not cached so the panel
+     * always reflects the current state.
+     *
+     * @param search     optional text matched against name or slug
+     * @param categoryId optional category identifier
+     * @param active     optional visibility filter
+     * @param pageable   requested pagination and sorting; must not be {@code null}
+     * @return page of matching products mapped to {@link ProductResponse}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ProductResponse> listForAdmin(String search, UUID categoryId, Boolean active, Pageable pageable) {
+        Arguments.requireNonNull(pageable, "pageable");
+
+        Specification<Product> spec = Specification
+                .where(ProductSpecs.nameContains(search))
+                .and(ProductSpecs.hasCategory(categoryId))
+                .and(ProductSpecs.hasActive(active));
+
+        return productRepository.findAll(spec, sanitize(pageable, PAGE_POLICY))
+                .map(productMapper::toResponse);
+    }
+
+    /**
      * Retrieves a single active product by identifier.
      *
      * @param id product identifier; must not be {@code null}

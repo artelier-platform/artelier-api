@@ -36,6 +36,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -412,6 +413,32 @@ public class AdminController {
     // -------------------------------------------------------------------------
     // Products
     // -------------------------------------------------------------------------
+
+    /** Lists products, including inactive ones, with optional search and filters. */
+    @GetMapping("/products")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Tag(name = TAG_PRODUCTS)
+    @Operation(operationId = "listAdminProducts", summary = "List products for administration",
+            description = """
+                    Paginated products, active and inactive. `search` matches name or slug;
+                    `categoryId` and `active` filter. Sortable by `name`, `price` or
+                    `createdAt` (newest first by default); size up to 100.
+                    """)
+    @ApiResponse(responseCode = "200", description = "Products retrieved",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = SwaggerResponses.ProductPageResponseBody.class),
+                    examples = @ExampleObject(value = SwaggerExamples.PRODUCT_PAGE)))
+    @ApiResponse(responseCode = "400", description = "Invalid query parameter")
+    public ResponseEntity<AppResponse<Page<ProductResponse>>> listProducts(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) UUID categoryId,
+            @RequestParam(required = false) Boolean active,
+            @ParameterObject @PageableDefault(size = 20) Pageable pageable
+    ) {
+        return ResponseEntity.ok(AppResponse.success(
+                "Products retrieved",
+                productService.listForAdmin(search, categoryId, active, pageable)));
+    }
 
     /** Creates a new product with optional multipart images. */
     @PostMapping(value = "/products", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
