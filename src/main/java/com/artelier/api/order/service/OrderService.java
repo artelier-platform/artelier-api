@@ -1,5 +1,7 @@
 package com.artelier.api.order.service;
 
+import java.time.LocalDate;
+import com.artelier.api.order.dto.response.AdminOrderResponse;
 import com.artelier.api.order.dto.request.OrderRequest;
 import com.artelier.api.order.dto.response.OrderResponse;
 import com.artelier.api.order.enums.OrderStatus;
@@ -81,6 +83,42 @@ public interface OrderService {
      * @throws com.artelier.api.shared.exception.ArtelierException      with {@code 403} if a buyer tries to access another user's order
      */
     OrderResponse getOrderById(UUID orderId, User requester);
+
+    // --- Administration ---
+
+    /**
+     * Returns a page of all orders with customer data.
+     *
+     * @param search   customer name, email, phone or guide; {@code null} or blank disables it
+     * @param status   optional status filter; may be {@code null}
+     * @param from     first day included (America/Bogota); may be {@code null}
+     * @param to       last day included (America/Bogota); may be {@code null}
+     * @param pageable pagination and sorting; must not be {@code null}
+     * @return the page of matching orders
+     * @throws com.artelier.api.shared.exception.ArtelierException with {@code 400} if {@code from} is after {@code to}
+     */
+    Page<AdminOrderResponse> listForAdmin(String search, OrderStatus status, LocalDate from, LocalDate to,
+                                          Pageable pageable);
+
+    /**
+     * Returns one order with customer data.
+     *
+     * @param orderId the order identifier
+     * @return the order
+     * @throws com.artelier.api.order.exception.OrderNotFoundException if it does not exist
+     */
+    AdminOrderResponse getForAdmin(UUID orderId);
+
+    /**
+     * Marks a paid order as shipped and records its shipping guide.
+     *
+     * @param orderId       the order identifier
+     * @param trackingGuide shipping guide number; must not be {@code null}
+     * @return the shipped order
+     * @throws com.artelier.api.order.exception.OrderNotFoundException if it does not exist
+     * @throws com.artelier.api.shared.exception.ArtelierException     with {@code 400} if the order is not paid
+     */
+    AdminOrderResponse ship(UUID orderId, String trackingGuide);
 
     // --- Status & Lifecycle ---
 

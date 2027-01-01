@@ -1,5 +1,6 @@
 package com.artelier.api.order.mapper;
 
+import com.artelier.api.order.dto.response.AdminOrderResponse;
 import com.artelier.api.order.dto.response.OrderResponse;
 import com.artelier.api.order.entity.Order;
 import org.mapstruct.Mapper;
@@ -47,6 +48,37 @@ public interface OrderMapper {
     OrderResponse toResponse(Order order);
 
     /**
+     * Maps an order to its administrative view. The user must be loadable.
+     *
+     * @param order source order
+     * @return the order with customer data and shipping cost
+     */
+    @Mapping(target = "customerName",
+            expression = "java(order.getUser().getFirstName() + \" \" + order.getUser().getLastName())")
+    @Mapping(target = "contactPhone", expression = "java(resolvePhone(order))")
+    @Mapping(target = "shippingCost", expression = "java(order.getTotal().subtract(order.getSubtotal()))")
+    AdminOrderResponse toAdminResponse(Order order);
+
+    /**
+     * Returns the order contact phone, or the buyer's account phone when the
+     * order has none.
+     *
+     * @param order source order
+     * @return the phone, or {@code null} if neither exists
+     */
+    default String resolvePhone(Order order) {
+        if (order.getContactPhone() != null) {
+            return order.getContactPhone();
+        }
+        String number = order.getUser().getPhoneNumber();
+        if (number == null) {
+            return null;
+        }
+        String code = order.getUser().getPhoneCountryCode();
+        return code == null ? number : code + " " + number;
+    }
+
+    /**
      * Builds a new, not-yet-persisted {@link Order} from a request, the
      * resolved user, the initial status, the customer email snapshot, and the
      * computed totals.
@@ -68,6 +100,7 @@ public interface OrderMapper {
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "items", ignore = true)
+    @Mapping(target = "trackingGuide", ignore = true)
     @Mapping(target = "user", source = "user")
     @Mapping(target = "status", source = "status")
     @Mapping(target = "customerEmail", source = "customerEmail")

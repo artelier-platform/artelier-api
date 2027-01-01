@@ -1,5 +1,11 @@
 package com.artelier.api.admin.controller;
 
+import java.time.LocalDate;
+import org.springframework.format.annotation.DateTimeFormat;
+import com.artelier.api.order.service.OrderService;
+import com.artelier.api.order.enums.OrderStatus;
+import com.artelier.api.order.dto.response.AdminOrderResponse;
+import com.artelier.api.order.dto.request.ShipOrderRequest;
 import com.artelier.api.banner.dto.request.BannerRequest;
 import com.artelier.api.banner.dto.request.ItemBannerRequest;
 import com.artelier.api.banner.dto.request.ItemBannerUpdateRequest;
@@ -79,12 +85,14 @@ public class AdminController {
     private static final String TAG_CATEGORIES = "Admin - Categories";
     private static final String TAG_PRODUCTS = "Admin - Products";
     private static final String TAG_CUSTOM_ORDERS = "Admin - Custom orders";
+    private static final String TAG_ORDERS = "Admin - Orders";
 
     private final BannerService bannerService;
     private final UserService userService;
     private final CategoryService categoryService;
     private final ProductService productService;
     private final CustomOrderService customOrderService;
+    private final OrderService orderService;
 
     // -------------------------------------------------------------------------
     // Users
@@ -687,5 +695,50 @@ public class AdminController {
     ) {
         return ResponseEntity.ok(AppResponse.success(
                 "Custom order updated", customOrderService.updateStatus(id, request.status())));
+    }
+
+    // -------------------------------------------------------------------------
+    // Orders
+    // -------------------------------------------------------------------------
+
+    /** Lists all orders with customer data, optionally filtered. */
+    @GetMapping("/orders")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Tag(name = TAG_ORDERS)
+    @Operation(operationId = "listAdminOrders", summary = "List orders for administration",
+            description = "`search` matches customer name, email, phone or guide; `status`, `from` and `to` "
+                    + "(yyyy-MM-dd, both inclusive) filter. Newest first; size up to 100.")
+    public ResponseEntity<AppResponse<Page<AdminOrderResponse>>> listOrders(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) OrderStatus status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @PageableDefault(size = 20) Pageable pageable
+    ) {
+        return ResponseEntity.ok(AppResponse.success(
+                "Orders retrieved", orderService.listForAdmin(search, status, from, to, pageable)));
+    }
+
+    /** Returns one order with customer data and totals. */
+    @GetMapping("/orders/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Tag(name = TAG_ORDERS)
+    @Operation(operationId = "getAdminOrder", summary = "Order detail for administration")
+    public ResponseEntity<AppResponse<AdminOrderResponse>> getOrder(@PathVariable UUID id) {
+        return ResponseEntity.ok(AppResponse.success("Order retrieved", orderService.getForAdmin(id)));
+    }
+
+    /** Marks a paid order as shipped, saving its shipping guide. */
+    @PatchMapping("/orders/{id}/ship")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Tag(name = TAG_ORDERS)
+    @Operation(operationId = "shipOrder", summary = "Mark an order as shipped",
+            description = "Only `PAID` orders can be shipped. `trackingGuide` is required.")
+    public ResponseEntity<AppResponse<AdminOrderResponse>> shipOrder(
+            @PathVariable UUID id,
+            @Valid @RequestBody ShipOrderRequest request
+    ) {
+        return ResponseEntity.ok(AppResponse.success(
+                "Order shipped", orderService.ship(id, request.trackingGuide())));
     }
 }

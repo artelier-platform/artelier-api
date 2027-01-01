@@ -126,6 +126,12 @@ public class Order {
     private String notes;
 
     /**
+     * Shipping guide number, recorded when the order is marked as shipped.
+     */
+    @Column(name = "tracking_guide", length = 50)
+    private String trackingGuide;
+
+    /**
      * Creation timestamp, populated by {@link #prePersist()} on first persist
      * and never updated afterward ({@code updatable = false}).
      */

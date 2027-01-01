@@ -1,5 +1,15 @@
 package com.artelier.api.order.service.impl;
 
+import static com.artelier.api.shared.web.PageUtils.sanitize;
+import java.util.Set;
+import java.time.ZoneId;
+import java.time.LocalDate;
+import java.time.Instant;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.domain.Sort;
+import com.artelier.api.shared.web.PageUtils;
+import com.artelier.api.order.repository.OrderSpecs;
+import com.artelier.api.order.dto.response.AdminOrderResponse;
 import com.artelier.api.catalog.entity.Product;
 import com.artelier.api.catalog.enums.StockType;
 import com.artelier.api.catalog.repository.ProductRepository;
@@ -40,6 +50,16 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Transactional
 public class OrderServiceImpl implements OrderService {
+
+    /** Sortable by {@code createdAt}, {@code total} or {@code status}, newest first, up to 100 per page. */
+    private static final PageUtils.PagePolicy ADMIN_PAGE_POLICY = new PageUtils.PagePolicy(
+            Set.of("createdAt", "total", "status"),
+            Sort.by(Sort.Direction.DESC, "createdAt"),
+            100
+    );
+
+    /** Zone in which the administrator's date filters are interpreted. */
+    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Bogota");
 
     private final OrderRepository orderRepository;
     private final OrderItemMapper orderItemMapper;
@@ -143,6 +163,53 @@ public class OrderServiceImpl implements OrderService {
             throw ArtelierException.forbidden("Access denied to this order");
         }
         return orderMapper.toResponse(order);
+    }
+
+    // -------------------------------------------------------------------------
+    // Administration
+    // -------------------------------------------------------------------------
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<AdminOrderResponse> listForAdmin(String search, OrderStatus status, LocalDate from,
+                                                 LocalDate to, Pageable pageable) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw ArtelierException.badRequest("'from' must not be after 'to'");
+        }
+        Instant start = from == null ? null : from.atStartOfDay(BUSINESS_ZONE).toInstant();
+        Instant end = to == null ? null : to.plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant();
+
+        Specification<Order> spec = Specification
+                .where(OrderSpecs.matches(search))
+                .and(OrderSpecs.hasStatus(status))
+                .and(OrderSpecs.createdFrom(start))
+                .and(OrderSpecs.createdBefore(end));
+
+        Page<Order> orders = orderRepository.findAll(spec, sanitize(pageable, ADMIN_PAGE_POLICY));
+        if (orders.hasContent()) {
+            // Initializes the items of the orders already in the persistence context
+            orderRepository.findWithItemsByIdIn(orders.map(Order::getId).getContent());
+        }
+        return orders.map(orderMapper::toAdminResponse);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminOrderResponse getForAdmin(UUID orderId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> OrderNotFoundException.byId(orderId));
+        return orderMapper.toAdminResponse(order);
+    }
+
+    @Override
+    public AdminOrderResponse ship(UUID orderId, String trackingGuide) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> OrderNotFoundException.byId(orderId));
+        validateAdminTransition(order, OrderStatus.SHIPPED);
+
+        order.setStatus(OrderStatus.SHIPPED);
+        order.setTrackingGuide(trackingGuide.strip());
+        return orderMapper.toAdminResponse(orderRepository.save(order));
     }
 
     // -------------------------------------------------------------------------

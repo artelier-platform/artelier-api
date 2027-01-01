@@ -1,5 +1,9 @@
 package com.artelier.api.order.repository;
 
+import java.util.Collection;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import com.artelier.api.order.entity.Order;
 import com.artelier.api.order.enums.OrderStatus;
 import com.artelier.api.user.entity.User;
@@ -27,7 +31,35 @@ import java.util.UUID;
  */
 @SuppressWarnings("unused")
 @Repository
-public interface OrderRepository extends JpaRepository<Order, UUID> {
+public interface OrderRepository extends JpaRepository<Order, UUID>, JpaSpecificationExecutor<Order> {
+
+    /**
+     * Returns a filtered page of orders with their owners already loaded.
+     *
+     * @param spec     filters to apply
+     * @param pageable pagination and sorting
+     * @return the page of matching orders
+     */
+    @Override
+    @EntityGraph(attributePaths = "user")
+    Page<Order> findAll(Specification<Order> spec, Pageable pageable);
+
+    /**
+     * Loads items, products and reviews of the given orders in one query,
+     * avoiding one query per line item.
+     *
+     * @param ids order identifiers; must not be empty
+     * @return the orders with their items initialized
+     */
+    @Query("""
+            select distinct o from Order o
+            left join fetch o.items i
+            left join fetch i.product
+            left join fetch i.review
+            where o.id in :ids
+            """)
+    List<Order> findWithItemsByIdIn(@Param("ids") Collection<UUID> ids);
+
 
     /**
      * Returns a page of orders owned by the given user filtered by status.
