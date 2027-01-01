@@ -808,6 +808,20 @@ class AdminControllerTest {
     class CreateCategory {
 
         @Test
+        @DisplayName("201 – name alone is enough, no slug needed")
+        @WithMockUser(roles = ADMIN)
+        void create_nameOnly() throws Exception {
+            when(categoryService.create(any())).thenReturn(
+                    new CategoryResponse(UUID.randomUUID(), "Ceramics", "ceramics", null));
+
+            mockMvc.perform(post("/admin/categories")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\": \"Ceramics\"}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.slug").value("ceramics"));
+        }
+
+        @Test
         @DisplayName("201 – creates a category")
         @WithMockUser(roles = ADMIN)
         void create_success() throws Exception {

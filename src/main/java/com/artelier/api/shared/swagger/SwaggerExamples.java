@@ -713,7 +713,6 @@ public final class SwaggerExamples {
     public static final String CATEGORY_REQUEST = """
             {
               "name": "Ceramics",
-              "slug": "ceramics",
               "description": "Handmade ceramic products including mugs and bowls"
             }
             """;
@@ -721,7 +720,6 @@ public final class SwaggerExamples {
     public static final String CATEGORY_REQUEST_UPDATE = """
             {
               "name": "Ceramics & Pottery",
-              "slug": "ceramics-pottery",
               "description": "Handmade ceramic and pottery products"
             }
             """;
