@@ -53,6 +53,24 @@ public class CloudinaryBatchUploader {
         }
     }
 
+    /** Same as {@link #uploadAll(List)}, storing the assets in the given Cloudinary folder. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public List<CloudinaryUploadResponse> uploadAll(List<MultipartFile> files, String folder) {
+        List<CloudinaryUploadResponse> responses = new ArrayList<>(files.size());
+        List<String> uploadedIds = new ArrayList<>();
+        try {
+            for (MultipartFile file : files) {
+                CloudinaryUploadResponse uploaded = cloudinaryService.upload(file, folder);
+                uploadedIds.add(uploaded.getPublicId());
+                responses.add(uploaded);
+            }
+            return responses;
+        } catch (RuntimeException e) {
+            deleteAll(uploadedIds);
+            throw e;
+        }
+    }
+
     /**
      * Deletes the given Cloudinary assets, best-effort.
      *

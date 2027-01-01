@@ -13,6 +13,10 @@ import com.artelier.api.catalog.enums.StockType;
 import com.artelier.api.catalog.service.CategoryService;
 import com.artelier.api.catalog.service.ProductService;
 import com.artelier.api.config.WithSecurity;
+import com.artelier.api.customorder.dto.response.CustomOrderResponse;
+import com.artelier.api.customorder.enums.CustomOrderStatus;
+import com.artelier.api.customorder.service.CustomOrderService;
+import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.user.service.UserService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -23,6 +27,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -101,6 +106,9 @@ class AdminControllerTest {
     @MockitoBean
     private ProductService productService;
 
+    @MockitoBean
+    private CustomOrderService customOrderService;
+
     // -------------------------------------------------------------------------
     // Security & authorization matrix
     // -------------------------------------------------------------------------
@@ -132,7 +140,11 @@ class AdminControllerTest {
                 ep("DELETE /admin/products/{productId}/images/{imageId}",
                         () -> delete("/admin/products/{productId}/images/{imageId}", a, b)),
                 ep("PUT /admin/products/{id}", () -> put("/admin/products/{id}", a)),
-                ep("POST /admin/products", () -> post("/admin/products"))
+                ep("POST /admin/products", () -> post("/admin/products")),
+                ep("GET /admin/custom-orders", () -> get("/admin/custom-orders")),
+                ep("GET /admin/custom-orders/{id}", () -> get("/admin/custom-orders/{id}", a)),
+                ep("PATCH /admin/custom-orders/{id}/status",
+                        () -> patch("/admin/custom-orders/{id}/status", a))
         );
     }
 
@@ -147,7 +159,8 @@ class AdminControllerTest {
         mockMvc.perform(request.get())
                 .andExpect(status().isUnauthorized());
 
-        verifyNoInteractions(userService, bannerService, categoryService, productService);
+        verifyNoInteractions(userService, bannerService, categoryService, productService,
+                customOrderService);
     }
 
     @ParameterizedTest(name = "403 BUYER role – {0}")
@@ -158,7 +171,8 @@ class AdminControllerTest {
         mockMvc.perform(request.get())
                 .andExpect(status().isForbidden());
 
-        verifyNoInteractions(userService, bannerService, categoryService, productService);
+        verifyNoInteractions(userService, bannerService, categoryService, productService,
+                customOrderService);
     }
 
     // -------------------------------------------------------------------------
@@ -823,5 +837,112 @@ class AdminControllerTest {
                 "Handmade Ceramic Mug", "handmade-ceramic-mug", null, null,
                 new BigDecimal("49.99"), StockType.AVAILABLE, 10, false, active,
                 Instant.parse("2026-01-15T10:30:00Z"), List.of());
+    }
+
+    // -------------------------------------------------------------------------
+    // Custom orders
+    // -------------------------------------------------------------------------
+
+    private static CustomOrderResponse customOrder(UUID id, CustomOrderStatus orderStatus) {
+        return new CustomOrderResponse(id, "A walnut bowl", orderStatus, Instant.now(), Instant.now(),
+                List.of(), new CustomOrderResponse.Customer(
+                        UUID.randomUUID(), "Ana", "Perez", "ana@example.com", null, null));
+    }
+
+    @Nested
+    @DisplayName("/admin/custom-orders")
+    class CustomOrders {
+
+        @Test
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("200 - passes search, status and default page size to the service")
+        void lists() throws Exception {
+            UUID id = UUID.randomUUID();
+            when(customOrderService.list(eq("ana"), eq(CustomOrderStatus.NEW), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of(customOrder(id, CustomOrderStatus.NEW))));
+
+            mockMvc.perform(get("/admin/custom-orders").param("search", "ana").param("status", "NEW"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.content[0].id").value(id.toString()))
+                    .andExpect(jsonPath("$.data.content[0].customer.email").value("ana@example.com"));
+
+            verify(customOrderService).list(eq("ana"), eq(CustomOrderStatus.NEW),
+                    argThat((Pageable page) -> page.getPageSize() == 20));
+        }
+
+        @Test
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("400 - unknown status filter")
+        void rejectsUnknownStatusFilter() throws Exception {
+            mockMvc.perform(get("/admin/custom-orders").param("status", "WHATEVER"))
+                    .andExpect(status().isBadRequest());
+
+            verifyNoInteractions(customOrderService);
+        }
+
+        @Test
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("200 - returns the detail")
+        void returnsDetail() throws Exception {
+            UUID id = UUID.randomUUID();
+            when(customOrderService.getById(id)).thenReturn(customOrder(id, CustomOrderStatus.NEW));
+
+            mockMvc.perform(get("/admin/custom-orders/{id}", id))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.description").value("A walnut bowl"));
+        }
+
+        @Test
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("404 - unknown id")
+        void detailNotFound() throws Exception {
+            UUID id = UUID.randomUUID();
+            when(customOrderService.getById(id))
+                    .thenThrow(ArtelierException.notFound("Custom order not found"));
+
+            mockMvc.perform(get("/admin/custom-orders/{id}", id))
+                    .andExpect(status().isNotFound());
+        }
+
+        @Test
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("200 - changes the status")
+        void changesStatus() throws Exception {
+            UUID id = UUID.randomUUID();
+            when(customOrderService.updateStatus(id, CustomOrderStatus.ACCEPTED))
+                    .thenReturn(customOrder(id, CustomOrderStatus.ACCEPTED));
+
+            mockMvc.perform(patch("/admin/custom-orders/{id}/status", id)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"status\": \"ACCEPTED\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("ACCEPTED"));
+        }
+
+        @Test
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("400 - status is required")
+        void requiresStatus() throws Exception {
+            mockMvc.perform(patch("/admin/custom-orders/{id}/status", UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{}"))
+                    .andExpect(status().isBadRequest());
+
+            verifyNoInteractions(customOrderService);
+        }
+
+        @Test
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("409 - invalid transition")
+        void rejectsInvalidTransition() throws Exception {
+            UUID id = UUID.randomUUID();
+            when(customOrderService.updateStatus(id, CustomOrderStatus.NEW))
+                    .thenThrow(ArtelierException.conflict("Invalid transition"));
+
+            mockMvc.perform(patch("/admin/custom-orders/{id}/status", id)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"status\": \"NEW\"}"))
+                    .andExpect(status().isConflict());
+        }
     }
 }
