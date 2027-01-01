@@ -9,6 +9,8 @@ import com.artelier.api.catalog.dto.response.UploadedAssetResponse;
 import com.artelier.api.integration.wompi.dto.response.WompiFinancialInstitutionsResponse;
 import com.artelier.api.order.dto.response.OrderResponse;
 import com.artelier.api.payment.dto.response.PaymentResponse;
+import com.artelier.api.review.dto.response.ReviewResponse;
+import com.artelier.api.review.dto.response.ReviewSummaryResponse;
 import com.artelier.api.shared.dto.AppResponse;
 import com.artelier.api.stats.dto.response.StatsResponse;
 import com.artelier.api.user.dto.response.UserEmailResponse;
@@ -241,6 +243,22 @@ public final class SwaggerResponses {
             extends AppResponse<PasswordRecoveryResponse> {
 
         public PasswordRecoveryResponseBody() {
+            super(true, "", null);
+        }
+    }
+
+    public static class ReviewPageResponseBody
+            extends AppResponse<Page<ReviewResponse>> {
+
+        public ReviewPageResponseBody() {
+            super(true, "", null);
+        }
+    }
+
+    public static class ReviewSummaryResponseBody
+            extends AppResponse<ReviewSummaryResponse> {
+
+        public ReviewSummaryResponseBody() {
             super(true, "", null);
         }
     }

@@ -1,4 +1,5 @@
 package com.artelier.api.order.service.impl;
+
 import com.artelier.api.catalog.entity.Product;
 import com.artelier.api.catalog.enums.StockType;
 import com.artelier.api.catalog.repository.ProductRepository;
@@ -11,34 +12,46 @@ import com.artelier.api.order.exception.OrderNotFoundException;
 import com.artelier.api.order.mapper.OrderItemMapper;
 import com.artelier.api.order.mapper.OrderMapper;
 import com.artelier.api.order.repository.OrderRepository;
-import com.artelier.api.order.service.OrderCancellationService;
 import com.artelier.api.order.service.OrderService;
 import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.user.entity.User;
 import com.artelier.api.user.enums.Role;
 import com.artelier.api.user.repository.UserRepository;
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+
+/**
+ * Default implementation of {@link OrderService} managing order creation,
+ * queries, status transitions, and pending-order cancellation with stock
+ * restoration.
+ */
 @Service
-@AllArgsConstructor
+@RequiredArgsConstructor
 @Transactional
 public class OrderServiceImpl implements OrderService {
+
     private final OrderRepository orderRepository;
     private final OrderItemMapper orderItemMapper;
     private final OrderMapper orderMapper;
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
-    private final OrderCancellationService orderCancellationService;
+
+    // -------------------------------------------------------------------------
+    // Order creation
+    // -------------------------------------------------------------------------
+
+    /** {@inheritDoc} */
     @Override
     @CacheEvict(value = "products", allEntries = true)
     public OrderResponse createOrder(OrderRequest request, UUID userId) {
@@ -49,6 +62,7 @@ public class OrderServiceImpl implements OrderService {
         }
         String customerEmail = user.getPrimaryEmail()
                 .orElseThrow(() -> ArtelierException.badRequest("User has no primary email"));
+
         Order order = orderMapper.toEntity(
                 request,
                 user,
@@ -57,9 +71,11 @@ public class OrderServiceImpl implements OrderService {
                 BigDecimal.ZERO,
                 BigDecimal.ZERO
         );
+
         List<OrderItem> items = new ArrayList<>(request.items().size());
         BigDecimal subtotal = BigDecimal.ZERO;
         Map<UUID, Product> products = lockProducts(request.items());
+
         for (OrderRequest.OrderItemRequest itemRequest : request.items()) {
             Product product = products.get(itemRequest.productId());
             if (!Boolean.TRUE.equals(product.getIsActive())) {
@@ -67,6 +83,7 @@ public class OrderServiceImpl implements OrderService {
             }
             validateStock(product, itemRequest.quantity());
             decrementStock(product, itemRequest.quantity());
+
             OrderItem item = orderItemMapper.toEntity(
                     itemRequest,
                     order,
@@ -77,11 +94,18 @@ public class OrderServiceImpl implements OrderService {
             subtotal = subtotal.add(product.getPrice()
                     .multiply(BigDecimal.valueOf(itemRequest.quantity())));
         }
+
         order.setItems(items);
         order.setSubtotal(subtotal);
         order.setTotal(subtotal);
         return orderMapper.toResponse(orderRepository.save(order));
     }
+
+    // -------------------------------------------------------------------------
+    // Queries
+    // -------------------------------------------------------------------------
+
+    /** {@inheritDoc} */
     @Override
     @Transactional(readOnly = true)
     public List<OrderResponse> getMyOrders(UUID userId) {
@@ -89,6 +113,8 @@ public class OrderServiceImpl implements OrderService {
                 .map(orderMapper::toResponse)
                 .toList();
     }
+
+    /** {@inheritDoc} */
     @Override
     @Transactional(readOnly = true)
     public Page<OrderResponse> getAllOrders(OrderStatus status, Pageable pageable, User requester) {
@@ -105,7 +131,27 @@ public class OrderServiceImpl implements OrderService {
         }
         return orders.map(orderMapper::toResponse);
     }
+
+    /** {@inheritDoc} */
     @Override
+    @Transactional(readOnly = true)
+    public OrderResponse getOrderById(UUID orderId, User requester) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> OrderNotFoundException.byId(orderId));
+        boolean isAdmin = requester.getRole() == Role.ADMIN;
+        if (!isAdmin && !order.getUser().getId().equals(requester.getId())) {
+            throw ArtelierException.forbidden("Access denied to this order");
+        }
+        return orderMapper.toResponse(order);
+    }
+
+    // -------------------------------------------------------------------------
+    // Status & cancellation
+    // -------------------------------------------------------------------------
+
+    /** {@inheritDoc} */
+    @Override
+    @CacheEvict(value = "products", allEntries = true)
     public OrderResponse updateOrderStatus(UUID orderId, OrderStatus newStatus, User requester) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> OrderNotFoundException.byId(orderId));
@@ -121,6 +167,8 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus(newStatus);
         return orderMapper.toResponse(orderRepository.save(order));
     }
+
+    /** {@inheritDoc} */
     @Override
     public void updateOrderStatusInternal(UUID orderId, OrderStatus newStatus) {
         Order order = orderRepository.findById(orderId)
@@ -131,24 +179,45 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus(newStatus);
         orderRepository.save(order);
     }
+
+    /**
+     * Cancels a pending order and restores its items to inventory.
+     *
+     * @param orderId identifier of the order to cancel
+     * @return {@code true} if the order was canceled and stock restored, or
+     *         {@code false} if the order was no longer pending payment
+     */
     @Override
-    @Transactional(readOnly = true)
-    public OrderResponse getOrderById(UUID orderId, User requester) {
+    @CacheEvict(value = "products", allEntries = true)
+    public boolean cancelIfPending(UUID orderId) {
+        if (orderRepository.cancelIfPending(orderId) == 0) {
+            return false;
+        }
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> OrderNotFoundException.byId(orderId));
-        boolean isAdmin = requester.getRole() == Role.ADMIN;
-        if (!isAdmin && !order.getUser().getId().equals(requester.getId())) {
-            throw ArtelierException.forbidden("Access denied to this order");
-        }
-        return orderMapper.toResponse(order);
+        order.getItems().forEach(item ->
+                productRepository.restoreStock(item.getProduct().getId(), item.getQuantity()));
+        return true;
     }
+
+    // -------------------------------------------------------------------------
+    // Internal helpers
+    // -------------------------------------------------------------------------
+
+    /**
+     * Cancels a pending order and reloads the updated representation.
+     */
     private OrderResponse cancelAndReload(UUID orderId) {
-        if (!orderCancellationService.cancelIfPending(orderId)) {
+        if (!cancelIfPending(orderId)) {
             throw ArtelierException.badRequest("Order is no longer pending payment");
         }
         return orderMapper.toResponse(orderRepository.findById(orderId)
                 .orElseThrow(() -> OrderNotFoundException.byId(orderId)));
     }
+
+    /**
+     * Enforces allowed status transitions for administrators.
+     */
     private void validateAdminTransition(Order order, OrderStatus newStatus) {
         if (newStatus != OrderStatus.SHIPPED) {
             throw ArtelierException.badRequest("Admin can only transition orders to SHIPPED");
@@ -158,6 +227,10 @@ public class OrderServiceImpl implements OrderService {
                     "Order must be in PAID status to be shipped, current status: " + order.getStatus());
         }
     }
+
+    /**
+     * Enforces ownership and allowed status transitions for buyers.
+     */
     private void validateBuyerTransition(Order order, OrderStatus newStatus, User requester) {
         if (newStatus != OrderStatus.CANCELLED) {
             throw ArtelierException.badRequest("You can only cancel your order");
@@ -170,6 +243,7 @@ public class OrderServiceImpl implements OrderService {
                     "Order can only be cancelled when pending payment, current status: " + order.getStatus());
         }
     }
+
     /** Locks rows in id order so concurrent orders cannot oversell or deadlock each other. */
     private Map<UUID, Product> lockProducts(List<OrderRequest.OrderItemRequest> requested) {
         Map<UUID, Product> products = new HashMap<>();
@@ -181,6 +255,10 @@ public class OrderServiceImpl implements OrderService {
                         .orElseThrow(() -> ArtelierException.notFound("Product not found: " + id))));
         return products;
     }
+
+    /**
+     * Validates available stock for products with tracked inventory.
+     */
     private void validateStock(Product product, int quantity) {
         if (product.getStockType() != StockType.AVAILABLE) {
             return;
@@ -192,6 +270,10 @@ public class OrderServiceImpl implements OrderService {
                             .formatted(product.getName(), available));
         }
     }
+
+    /**
+     * Decrements stock for products with tracked inventory.
+     */
     private void decrementStock(Product product, int quantity) {
         if (product.getStockType() != StockType.AVAILABLE) {
             return;

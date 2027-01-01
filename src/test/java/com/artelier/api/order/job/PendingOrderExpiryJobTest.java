@@ -3,7 +3,7 @@ package com.artelier.api.order.job;
 import com.artelier.api.order.entity.Order;
 import com.artelier.api.order.enums.OrderStatus;
 import com.artelier.api.order.repository.OrderRepository;
-import com.artelier.api.order.service.OrderCancellationService;
+import com.artelier.api.order.service.OrderService;
 import com.artelier.api.shared.config.properties.OrderExpiryProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -29,7 +29,7 @@ import static org.mockito.Mockito.*;
 class PendingOrderExpiryJobTest {
 
     @Mock private OrderRepository orderRepository;
-    @Mock private OrderCancellationService cancellationService;
+    @Mock private OrderService cancellationService;
 
     private PendingOrderExpiryJob job;
 

@@ -2,7 +2,7 @@ package com.artelier.api.order.job;
 
 import com.artelier.api.order.enums.OrderStatus;
 import com.artelier.api.order.repository.OrderRepository;
-import com.artelier.api.order.service.OrderCancellationService;
+import com.artelier.api.order.service.OrderService;
 import com.artelier.api.shared.config.properties.OrderExpiryProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,7 +17,7 @@ import java.util.UUID;
  * {@link OrderStatus#PENDING_PAYMENT} past the configured TTL.
  *
  * <p>Each expired order is processed independently via
- * {@link OrderCancellationService#cancelIfPending(UUID)} so a failure on one
+ * {@link OrderService#cancelIfPending(UUID)} so a failure on one
  * order does not abort the rest of the batch.</p>
  */
 @Slf4j
@@ -34,7 +34,7 @@ public class PendingOrderExpiryJob {
      * Service responsible for atomically cancelling each order and restoring
      * product stock.
      */
-    private final OrderCancellationService cancellationService;
+    private final OrderService cancellationService;
 
     /**
      * Configuration properties defining the order expiration TTL.

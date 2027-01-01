@@ -2,6 +2,8 @@ package com.artelier.api.catalog.service;
 
 import com.artelier.api.catalog.dto.request.ProductRequest;
 import com.artelier.api.catalog.dto.response.ProductResponse;
+import com.artelier.api.review.dto.response.ReviewResponse;
+import com.artelier.api.review.dto.response.ReviewSummaryResponse;
 import com.artelier.api.shared.exception.ArtelierException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -94,4 +96,23 @@ public interface ProductService {
      * @return a page of matching products ordered by relevance
      */
     Page<ProductResponse> searchProducts(String term, UUID categoryId, Pageable pageable);
+
+    /**
+     * Returns a paginated list of reviews associated with a product.
+     *
+     * @param productId the product identifier; must not be null
+     * @param pageable pagination and sorting information; must not be null
+     * @return a page of product reviews, possibly empty
+     * @throws ArtelierException with 404 Not Found if the product does not exist
+     */
+    Page<ReviewResponse> getProductReviews(UUID productId, Pageable pageable);
+
+    /**
+     * Returns the average rating and total number of reviews for a product.
+     *
+     * @param productId the product identifier; must not be null
+     * @return the product review summary
+     * @throws ArtelierException with 404 Not Found if the product does not exist
+     */
+    ReviewSummaryResponse getProductReviewSummary(UUID productId);
 }

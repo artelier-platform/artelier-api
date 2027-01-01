@@ -13,6 +13,9 @@ import com.artelier.api.catalog.repository.ProductRepository;
 import com.artelier.api.catalog.repository.ProductSpecs;
 import com.artelier.api.catalog.service.ProductImageService;
 import com.artelier.api.catalog.service.ProductService;
+import com.artelier.api.review.dto.response.ReviewResponse;
+import com.artelier.api.review.dto.response.ReviewSummaryResponse;
+import com.artelier.api.review.service.ReviewService;
 import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.shared.util.Arguments;
 import com.artelier.api.shared.web.PageUtils;
@@ -51,16 +54,41 @@ import static com.artelier.api.shared.web.PageUtils.sanitize;
 @Transactional
 public class ProductServiceImpl implements ProductService {
 
+    /**
+     * Pagination and sorting policy for product queries, allowing sorting by
+     * {@code name}, {@code price}, or {@code createdAt} (defaulting to the newest
+     * first) up to 100 items per page.
+     */
     private static final PageUtils.PagePolicy PAGE_POLICY = new PageUtils.PagePolicy(
             Set.of("name", "price", "createdAt"),
             Sort.by(Sort.Direction.DESC, "createdAt"),
             100
     );
 
+    /**
+     * Service managing product image uploads, replacements, and asset cleanup.
+     */
     private final ProductImageService productImageService;
+
+    /**
+     * Repository used to resolve and validate product categories.
+     */
     private final CategoryRepository categoryRepository;
+
+    /**
+     * Repository for persisting and querying product entities.
+     */
     private final ProductRepository productRepository;
+
+    /**
+     * Mapper converting between product entities, request DTOs, and response DTOs.
+     */
     private final ProductMapper productMapper;
+
+    /**
+     * Service used to retrieve product reviews and aggregated review summaries.
+     */
+    private final ReviewService reviewService;
 
     // ─── Queries ──────────────────────────────────────────────────────────────
 
@@ -149,6 +177,31 @@ public class ProductServiceImpl implements ProductService {
 
         return productRepository.findAll(spec, safe)
                 .map(productMapper::toResponse);
+    }
+
+    /**
+     * Delegates retrieval of paginated reviews for a product to {@link ReviewService}.
+     *
+     * @param productId identifier of the product whose reviews are requested
+     * @param pageable  pagination and sorting parameters
+     * @return page of {@link ReviewResponse} entries for the product
+     */
+    @Transactional(readOnly = true)
+    @Override
+    public Page<ReviewResponse> getProductReviews(UUID productId, Pageable pageable) {
+        return reviewService.getProductReviews(productId, pageable);
+    }
+
+    /**
+     * Delegates retrieval of aggregated review metrics for a product to {@link ReviewService}.
+     *
+     * @param productId identifier of the product to summarize
+     * @return {@link ReviewSummaryResponse} containing the product's review summary
+     */
+    @Transactional(readOnly = true)
+    @Override
+    public ReviewSummaryResponse getProductReviewSummary(UUID productId) {
+        return reviewService.getProductSummary(productId);
     }
 
     // ─── Commands ─────────────────────────────────────────────────────────────

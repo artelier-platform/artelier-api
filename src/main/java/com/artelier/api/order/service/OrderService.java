@@ -11,9 +11,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Service contract for order creation, retrieval and manual status transitions.
+ * Service contract for order creation, retrieval, cancellation, and manual status transitions.
  *
- * <p>Two families of methods coexist:</p>
+ * <p>Three families of operations coexist:</p>
  * <ul>
  *   <li><b>User-facing</b> methods that take a {@link User requester} and
  *       enforce role-based access ({@code ADMIN} sees everything, {@code BUYER}
@@ -21,11 +21,15 @@ import java.util.UUID;
  *   <li>{@link #updateOrderStatusInternal(UUID, OrderStatus)}, reserved for the
  *       payment flow, which bypasses the role guard and applies the raw status
  *       transition.</li>
+ *   <li>{@link #cancelIfPending(UUID)}, which cancels a pending order and restores
+ *       its inventory stock.</li>
  * </ul>
  *
  * @see com.artelier.api.order.service.impl.OrderServiceImpl
  */
 public interface OrderService {
+
+    // --- Creation ---
 
     /**
      * Creates a new order for the given user.
@@ -41,6 +45,8 @@ public interface OrderService {
      *         or its stock is insufficient
      */
     OrderResponse createOrder(OrderRequest request, UUID userId);
+
+    // --- Queries ---
 
     /**
      * Returns the full order history of the given user, most recent first.
@@ -63,6 +69,20 @@ public interface OrderService {
      * @return a page of orders
      */
     Page<OrderResponse> getAllOrders(OrderStatus status, Pageable pageable, User requester);
+
+    /**
+     * Returns a single order enforcing ownership: admins can access any order,
+     * buyers only their own.
+     *
+     * @param orderId   the order identifier; must not be {@code null}
+     * @param requester the authenticated user; must not be {@code null}
+     * @return the requested order
+     * @throws com.artelier.api.order.exception.OrderNotFoundException if the order does not exist
+     * @throws com.artelier.api.shared.exception.ArtelierException      with {@code 403} if a buyer tries to access another user's order
+     */
+    OrderResponse getOrderById(UUID orderId, User requester);
+
+    // --- Status & Lifecycle ---
 
     /**
      * Updates the status of an order subject to role-specific rules.
@@ -97,14 +117,11 @@ public interface OrderService {
     void updateOrderStatusInternal(UUID orderId, OrderStatus newStatus);
 
     /**
-     * Returns a single order enforcing ownership: admins can access any order,
-     * buyers only their own.
+     * Cancels a pending order and restores its items to inventory.
      *
-     * @param orderId   the order identifier; must not be {@code null}
-     * @param requester the authenticated user; must not be {@code null}
-     * @return the requested order
-     * @throws com.artelier.api.order.exception.OrderNotFoundException if the order does not exist
-     * @throws com.artelier.api.shared.exception.ArtelierException      with {@code 403} if a buyer tries to access another user's order
+     * @param orderId identifier of the order to cancel
+     * @return {@code true} if the order was canceled and stock restored, or
+     *         {@code false} if the order was no longer pending payment
      */
-    OrderResponse getOrderById(UUID orderId, User requester);
+    boolean cancelIfPending(UUID orderId);
 }
