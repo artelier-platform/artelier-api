@@ -1,28 +1,30 @@
 package com.artelier.api.catalog.service.impl;
 
-import com.artelier.api.shared.transaction.AfterCommitExecutor;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.artelier.api.catalog.dto.request.ProductImageRequest;
 import com.artelier.api.catalog.dto.response.ProductImageResponse;
 import com.artelier.api.catalog.entity.Product;
 import com.artelier.api.catalog.entity.ProductImage;
+import com.artelier.api.catalog.exception.ProductImageNotFoundException;
 import com.artelier.api.catalog.mapper.ProductImageMapper;
 import com.artelier.api.catalog.repository.ProductRepository;
 import com.artelier.api.catalog.service.ProductImageService;
-import com.artelier.api.shared.upload.ImageValidator;
 import com.artelier.api.integration.cloudinary.dto.response.CloudinaryUploadResponse;
 import com.artelier.api.shared.exception.ArtelierException;
+import com.artelier.api.shared.transaction.AfterCommitExecutor;
 import com.artelier.api.shared.upload.CloudinaryBatchUploader;
 import com.artelier.api.shared.upload.FileMetadataPair;
+import com.artelier.api.shared.upload.ImageValidator;
 import com.artelier.api.shared.upload.UploadPairingUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Default {@link ProductImageService} implementation.
@@ -37,13 +39,17 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class ProductImageServiceImpl implements ProductImageService {
 
+    private static final int MAX_PRODUCT_IMAGES = 8;
+
     private final ProductImageMapper productImageMapper;
     private final ProductRepository productRepository;
     private final CloudinaryBatchUploader cloudinaryBatchUploader;
 
-    /**
-     * {@inheritDoc}
-     */
+    // -------------------------------------------------------------------------
+    // Public operations
+    // -------------------------------------------------------------------------
+
+    /** {@inheritDoc} */
     @Override
     public List<ProductImageResponse> attachImages(
             Product product,
@@ -63,9 +69,7 @@ public class ProductImageServiceImpl implements ProductImageService {
                 .toList();
     }
 
-    /**
-     * {@inheritDoc}
-     */
+    /** {@inheritDoc} */
     @Override
     public List<ProductImageResponse> replaceImages(
             Product product,
@@ -85,7 +89,6 @@ public class ProductImageServiceImpl implements ProductImageService {
                 .toList();
 
         product.getImages().clear();
-
         productRepository.flush();
 
         attachToProduct(product, newImages);
@@ -97,9 +100,7 @@ public class ProductImageServiceImpl implements ProductImageService {
                 .toList();
     }
 
-    /**
-     * {@inheritDoc}
-     */
+    /** {@inheritDoc} */
     @Override
     public void deleteAssets(List<ProductImage> images) {
         if (images == null || images.isEmpty()) {
@@ -111,7 +112,26 @@ public class ProductImageServiceImpl implements ProductImageService {
         AfterCommitExecutor.run(() -> cloudinaryBatchUploader.deleteAll(publicIds));
     }
 
-    // ─── Helpers ──────────────────────────────────────────────────────────────
+    /** {@inheritDoc} */
+    @Override
+    public void deleteImage(Product product, UUID imageId) {
+        List<ProductImage> productImages = product.getImages();
+        ProductImage target = productImages.stream()
+                .filter(img -> imageId.equals(img.getId()))
+                .findFirst()
+                .orElseThrow(() -> ProductImageNotFoundException.byId(imageId));
+
+        String cloudinaryId = target.getCloudinaryId();
+        productImages.remove(target);
+
+        if (cloudinaryId != null && !cloudinaryId.isBlank()) {
+            AfterCommitExecutor.run(() -> cloudinaryBatchUploader.deleteAll(List.of(cloudinaryId)));
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Internal helpers
+    // -------------------------------------------------------------------------
 
     /** A file together with the metadata that applies to it. */
     private record ImagePlan(MultipartFile file, boolean primary, int sortOrder) {
@@ -129,6 +149,12 @@ public class ProductImageServiceImpl implements ProductImageService {
     ) {
         if (files == null || files.isEmpty()) {
             return List.of();
+        }
+
+        if (files.size() > MAX_PRODUCT_IMAGES) {
+            throw ArtelierException.badRequest(
+                    "A product cannot have more than 8 images"
+            );
         }
 
         files.forEach(ImageValidator::validate);
@@ -191,6 +217,7 @@ public class ProductImageServiceImpl implements ProductImageService {
         }
     }
 
+    /** Deletes uploaded assets if the active transaction rolls back. */
     private void deleteIfNotCommitted(List<CloudinaryUploadResponse> uploads) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             return;

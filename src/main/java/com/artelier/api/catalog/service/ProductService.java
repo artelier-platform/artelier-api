@@ -115,4 +115,13 @@ public interface ProductService {
      * @throws ArtelierException with 404 Not Found if the product does not exist
      */
     ReviewSummaryResponse getProductReviewSummary(UUID productId);
+
+    /**
+     * Deletes a single image associated with a product.
+     *
+     * @param productId the product identifier
+     * @param imageId   the image identifier
+     * @return the updated product
+     */
+    ProductResponse deleteProductImage(UUID productId, UUID imageId);
 }

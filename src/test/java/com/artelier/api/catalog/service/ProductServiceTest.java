@@ -1,3 +1,4 @@
+
 package com.artelier.api.catalog.service;
 
 import com.artelier.api.catalog.dto.request.ProductImageRequest;
@@ -7,6 +8,7 @@ import com.artelier.api.catalog.entity.Category;
 import com.artelier.api.catalog.entity.Product;
 import com.artelier.api.catalog.enums.StockType;
 import com.artelier.api.catalog.exception.CategoryNotFoundException;
+import com.artelier.api.catalog.exception.ProductImageNotFoundException;
 import com.artelier.api.catalog.exception.ProductNotFoundException;
 import com.artelier.api.catalog.mapper.ProductMapper;
 import com.artelier.api.catalog.repository.CategoryRepository;
@@ -76,6 +78,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -88,11 +91,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Suite consolidada de pruebas unitarias y de caché Spring para {@link ProductServiceImpl}.
+ * Consolidated unit and Spring cache test suite for {@link ProductServiceImpl}.
  *
- * <p>Valida orquestación, reglas de inventario, delegación de reseñas, saneamiento de búsqueda
- * y aislamiento/invalidación de la caché {@code products}. La semántica SQL real permanece en
- * {@code ProductSearchIntegrationTest}.</p>
+ * <p>Validates orchestration, stock rules, review delegations, search/page
+ * sanitizing, single-image removal, and {@code products} cache isolation/eviction.
+ * Real SQL semantics remain in {@code ProductSearchIntegrationTest}.</p>
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ProductService")
@@ -121,224 +124,9 @@ class ProductServiceTest {
         );
     }
 
-    // ─── Random Data & Fixtures ───────────────────────────────────────────────
-
-    /** Generador de valores aleatorios controlados para evitar colisiones entre ejecuciones. */
-    private static final class RandomData {
-        private static final List<String> CRAFT_NOUNS = List.of("Mug", "Vase", "Bowl", "Plate", "Pitcher");
-        private static final List<String> CATEGORIES = List.of("Ceramics", "Textiles", "Stoneware", "Woodcraft");
-
-        private static ThreadLocalRandom rng() {
-            return ThreadLocalRandom.current();
-        }
-
-        static int intBetween(int minInclusive, int maxInclusive) {
-            return rng().nextInt(minInclusive, maxInclusive + 1);
-        }
-
-        static BigDecimal price() {
-            double cents = intBetween(500, 25_000) / 100.0;
-            return BigDecimal.valueOf(cents).setScale(2, RoundingMode.HALF_UP);
-        }
-
-        static String token(String prefix) {
-            return prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
-        }
-
-        static String productName() {
-            String noun = CRAFT_NOUNS.get(rng().nextInt(CRAFT_NOUNS.size()));
-            return noun + " " + intBetween(100, 999);
-        }
-
-        static String categoryName() {
-            return CATEGORIES.get(rng().nextInt(CATEGORIES.size()));
-        }
-
-        static byte[] imageBytes() {
-            byte[] bytes = new byte[intBetween(8, 32)];
-            rng().nextBytes(bytes);
-            return bytes;
-        }
-
-        static ReviewSummaryResponse reviewSummary() {
-            double rating = Math.round(rng().nextDouble(1.0, 5.0) * 10.0) / 10.0;
-            long count = intBetween(1, 500);
-            return new ReviewSummaryResponse(rating, count);
-        }
-    }
-
-    private static Category category(UUID id) {
-        String name = RandomData.categoryName();
-        Category category = new Category();
-        category.setId(id);
-        category.setName(name);
-        category.setSlug(name.toLowerCase() + "-" + RandomData.intBetween(1, 99));
-        return category;
-    }
-
-    private static Product product(String name, String slug, boolean active) {
-        return Product.builder()
-                .id(UUID.randomUUID())
-                .name(name)
-                .slug(slug)
-                .description(RandomData.token("desc"))
-                .story(RandomData.token("story"))
-                .price(RandomData.price())
-                .stockType(StockType.AVAILABLE)
-                .stockQuantity(RandomData.intBetween(1, 25))
-                .isCustomOrder(false)
-                .isActive(active)
-                .category(category(UUID.randomUUID()))
-                .build();
-    }
-
-    private static ProductRequest request(UUID categoryId, String name, List<ProductImageRequest> images) {
-        return new ProductRequest(
-                categoryId,
-                name,
-                RandomData.token("desc"),
-                RandomData.token("story"),
-                RandomData.price(),
-                StockType.AVAILABLE,
-                RandomData.intBetween(1, 50),
-                false,
-                true,
-                images
-        );
-    }
-
-    private static ProductRequest request(UUID categoryId, String name, StockType type, Integer quantity) {
-        return new ProductRequest(
-                categoryId,
-                name,
-                RandomData.token("desc"),
-                RandomData.token("story"),
-                RandomData.price(),
-                type,
-                quantity,
-                false,
-                true,
-                null
-        );
-    }
-
-    private static ProductResponse response(String name) {
-        return new ProductResponse(
-                UUID.randomUUID(),
-                null,
-                name,
-                name,
-                null,
-                null,
-                RandomData.price(),
-                StockType.AVAILABLE,
-                RandomData.intBetween(1, 20),
-                false,
-                true,
-                Instant.now(),
-                List.of()
-        );
-    }
-
-    private static MultipartFile file(String name) {
-        return new MockMultipartFile("images", name + ".png", "image/png", RandomData.imageBytes());
-    }
-
-    private static Specification<Product> anySpec() {
-        return ArgumentMatchers.any();
-    }
-
-    private static void expectBadRequest(Executable action) {
-        ArtelierException exception = assertThrows(ArtelierException.class, action);
-        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
-    }
-
-    private Category stubCategory(UUID id) {
-        Category category = category(id);
-        lenient().when(categoryRepository.findById(id)).thenReturn(Optional.of(category));
-        return category;
-    }
-
-    private ProductResponse stubSaveAndMap() {
-        lenient().when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
-        ProductResponse expected = response(RandomData.token("saved"));
-        lenient().when(productMapper.toResponse(any(Product.class))).thenReturn(expected);
-        return expected;
-    }
-
-    private Product stubToEntity() {
-        String name = RandomData.productName();
-        Product entity = product(name, name.toLowerCase().replace(' ', '-'), true);
-        lenient().when(productMapper.toEntity(any(ProductRequest.class), any(Category.class), anyString()))
-                .thenReturn(entity);
-        return entity;
-    }
-
-    private void assertNothingSavedOrDelegated() {
-        verify(productRepository, never()).save(any(Product.class));
-        verifyNoInteractions(productImageService, productMapper);
-    }
-
-    // ─── Parameterized Providers ──────────────────────────────────────────────
-
-    @SuppressWarnings("unused")
-    static Stream<Arguments> sanitizationCases() {
-        Sort name = Sort.by("name");
-        int randomPage = RandomData.intBetween(1, 12);
-        int randomSize = RandomData.intBetween(2, 50);
-        return Stream.of(
-                arguments("size above 100 is clamped to 100",
-                        PageRequest.of(2, 1000, name), PageRequest.of(2, 100, name)),
-                arguments("size 101 is clamped to 100",
-                        PageRequest.of(0, 101, name), PageRequest.of(0, 100, name)),
-                arguments("size 100 is kept",
-                        PageRequest.of(0, 100, name), PageRequest.of(0, 100, name)),
-                arguments("page number is preserved",
-                        PageRequest.of(randomPage, randomSize, name), PageRequest.of(randomPage, randomSize, name)),
-                arguments("unsorted request gets the default sort (newest first)",
-                        PageRequest.of(0, 20), PageRequest.of(0, 20, DEFAULT_SORT)),
-                arguments("sort by name is allowed",
-                        PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "name")),
-                        PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "name"))),
-                arguments("sort by price is allowed",
-                        PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "price")),
-                        PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "price"))),
-                arguments("sort by createdAt is allowed",
-                        PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "createdAt")),
-                        PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "createdAt"))),
-                arguments("sorting by an unknown property falls back to the default",
-                        PageRequest.of(0, 20, Sort.by("password")), PageRequest.of(0, 20, DEFAULT_SORT)),
-                arguments("sorting by deletedAt (internal column) is not allowed",
-                        PageRequest.of(0, 20, Sort.by("deletedAt")), PageRequest.of(0, 20, DEFAULT_SORT)),
-                arguments("sorting through an association is not allowed",
-                        PageRequest.of(0, 20, Sort.by("category.name")), PageRequest.of(0, 20, DEFAULT_SORT)),
-                arguments("disallowed sort properties are dropped, allowed ones are kept",
-                        PageRequest.of(0, 20, Sort.by("password").and(Sort.by(Sort.Direction.DESC, "price"))),
-                        PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "price")))
-        );
-    }
-
-    @SuppressWarnings("unused")
-    static IntStream allowedPageSizes() {
-        return IntStream.of(1, RandomData.intBetween(2, 20), 50, MAX_PAGE_SIZE);
-    }
-
-    @SuppressWarnings("unused")
-    static IntStream oversizedPageSizes() {
-        return IntStream.of(101, RandomData.intBetween(120, 400), 2000, Integer.MAX_VALUE);
-    }
-
-    @SuppressWarnings("unused")
-    static Stream<Arguments> allowedSorts() {
-        List<String> properties = List.of("name", "price", "createdAt");
-        return properties.stream()
-                .flatMap(property -> Stream.of(
-                        Arguments.of(property, Sort.Direction.ASC),
-                        Arguments.of(property, Sort.Direction.DESC)
-                ));
-    }
-
-    // ─── Read & Search Operations ─────────────────────────────────────────────
+    // -------------------------------------------------------------------------
+    // Read & search operations
+    // -------------------------------------------------------------------------
 
     @Nested
     @DisplayName("getAllProducts(categoryId, pageable)")
@@ -645,7 +433,9 @@ class ProductServiceTest {
         }
     }
 
-    // ─── Write Operations & Stock Rules ───────────────────────────────────────
+    // -------------------------------------------------------------------------
+    // Write operations & stock rules
+    // -------------------------------------------------------------------------
 
     @Nested
     @DisplayName("createProduct(request, images)")
@@ -906,6 +696,58 @@ class ProductServiceTest {
     }
 
     @Nested
+    @DisplayName("deleteProductImage(productId, imageId)")
+    class DeleteProductImage {
+
+        @Test
+        @DisplayName("404 - unknown product: ProductNotFoundException, nothing saved or mapped")
+        void productNotFound() {
+            UUID productId = UUID.randomUUID();
+            UUID imageId = UUID.randomUUID();
+            when(productRepository.findById(productId)).thenReturn(Optional.empty());
+
+            ProductNotFoundException exception = assertThrows(ProductNotFoundException.class,
+                    () -> service.deleteProductImage(productId, imageId));
+
+            assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
+            assertEquals(productId, exception.getProductId());
+            verifyNoInteractions(productImageService, productMapper);
+            verify(productRepository, never()).save(any(Product.class));
+        }
+
+        @Test
+        @DisplayName("delegates deletion to ProductImageService, saves and returns mapped product")
+        void deletesImageAndSaves() {
+            Product mug = product(RandomData.productName(), RandomData.token("mug"), true);
+            UUID imageId = UUID.randomUUID();
+            ProductResponse expected = stubSaveAndMap();
+            when(productRepository.findById(mug.getId())).thenReturn(Optional.of(mug));
+
+            ProductResponse result = service.deleteProductImage(mug.getId(), imageId);
+
+            assertSame(expected, result);
+            verify(productImageService).deleteImage(mug, imageId);
+            verify(productRepository).save(mug);
+        }
+
+        @Test
+        @DisplayName("propagates ProductImageNotFoundException without saving")
+        void imageNotFound() {
+            Product mug = product(RandomData.productName(), RandomData.token("mug"), true);
+            UUID imageId = UUID.randomUUID();
+            when(productRepository.findById(mug.getId())).thenReturn(Optional.of(mug));
+            doThrow(ProductImageNotFoundException.byId(imageId))
+                    .when(productImageService).deleteImage(mug, imageId);
+
+            assertThrows(ProductImageNotFoundException.class,
+                    () -> service.deleteProductImage(mug.getId(), imageId));
+
+            verify(productRepository, never()).save(any(Product.class));
+            verifyNoInteractions(productMapper);
+        }
+    }
+
+    @Nested
     @DisplayName("deleteProduct(productId)")
     class DeleteProduct {
 
@@ -1023,9 +865,11 @@ class ProductServiceTest {
         }
     }
 
-    // ─── Spring Caching Contract ──────────────────────────────────────────────
+    // -------------------------------------------------------------------------
+    // Spring caching contract
+    // -------------------------------------------------------------------------
 
-    /** Verifica claves de caché por categoría/paginación e invalidación en escrituras. */
+    /** Verifies cache keys by category/pagination and eviction on writes. */
     @Nested
     @SpringJUnitConfig(Caching.CacheTestConfig.class)
     @DisplayName("caching")
@@ -1155,15 +999,15 @@ class ProductServiceTest {
         }
 
         @SuppressWarnings("unused")
-        static Stream<Arguments> differentKeys() {
+        static Stream<org.junit.jupiter.params.provider.Arguments> differentKeys() {
             List<Integer> pages = List.of(1, RandomData.intBetween(2, 4), 5);
             List<Integer> sizes = List.of(5, RandomData.intBetween(11, 19), 50);
 
-            Stream<Arguments> pageVariants = pages.stream()
+            Stream<org.junit.jupiter.params.provider.Arguments> pageVariants = pages.stream()
                     .map(page -> arguments("page " + page, null, PageRequest.of(page, 20)));
-            Stream<Arguments> sizeVariants = sizes.stream()
+            Stream<org.junit.jupiter.params.provider.Arguments> sizeVariants = sizes.stream()
                     .map(size -> arguments("size " + size, null, PageRequest.of(0, size)));
-            Stream<Arguments> sortAndCategoryVariants = Stream.of(
+            Stream<org.junit.jupiter.params.provider.Arguments> sortAndCategoryVariants = Stream.of(
                     arguments("sort by price", null, PageRequest.of(0, 20, Sort.by("price"))),
                     arguments("sort by name DESC", null, PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "name"))),
                     arguments("category A filter", CATEGORY_A, PageRequest.of(0, 20))
@@ -1290,5 +1134,226 @@ class ProductServiceTest {
             cachedService.getAllProducts(null, PageRequest.of(3, 5, Sort.by("price")));
             assertEquals(6, listingReads());
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // Random data & fixtures
+    // -------------------------------------------------------------------------
+
+    /** Controlled random value generator to avoid collisions across test runs. */
+    private static final class RandomData {
+        private static final List<String> CRAFT_NOUNS = List.of("Mug", "Vase", "Bowl", "Plate", "Pitcher");
+        private static final List<String> CATEGORIES = List.of("Ceramics", "Textiles", "Stoneware", "Woodcraft");
+
+        private static ThreadLocalRandom rng() {
+            return ThreadLocalRandom.current();
+        }
+
+        static int intBetween(int minInclusive, int maxInclusive) {
+            return rng().nextInt(minInclusive, maxInclusive + 1);
+        }
+
+        static BigDecimal price() {
+            double cents = intBetween(500, 25_000) / 100.0;
+            return BigDecimal.valueOf(cents).setScale(2, RoundingMode.HALF_UP);
+        }
+
+        static String token(String prefix) {
+            return prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
+        }
+
+        static String productName() {
+            String noun = CRAFT_NOUNS.get(rng().nextInt(CRAFT_NOUNS.size()));
+            return noun + " " + intBetween(100, 999);
+        }
+
+        static String categoryName() {
+            return CATEGORIES.get(rng().nextInt(CATEGORIES.size()));
+        }
+
+        static byte[] imageBytes() {
+            byte[] bytes = new byte[intBetween(8, 32)];
+            rng().nextBytes(bytes);
+            return bytes;
+        }
+
+        static ReviewSummaryResponse reviewSummary() {
+            double rating = Math.round(rng().nextDouble(1.0, 5.0) * 10.0) / 10.0;
+            long count = intBetween(1, 500);
+            return new ReviewSummaryResponse(rating, count);
+        }
+    }
+
+    private static Category category(UUID id) {
+        String name = RandomData.categoryName();
+        Category category = new Category();
+        category.setId(id);
+        category.setName(name);
+        category.setSlug(name.toLowerCase() + "-" + RandomData.intBetween(1, 99));
+        return category;
+    }
+
+    private static Product product(String name, String slug, boolean active) {
+        return Product.builder()
+                .id(UUID.randomUUID())
+                .name(name)
+                .slug(slug)
+                .description(RandomData.token("desc"))
+                .story(RandomData.token("story"))
+                .price(RandomData.price())
+                .stockType(StockType.AVAILABLE)
+                .stockQuantity(RandomData.intBetween(1, 25))
+                .isCustomOrder(false)
+                .isActive(active)
+                .category(category(UUID.randomUUID()))
+                .build();
+    }
+
+    private static ProductRequest request(UUID categoryId, String name, List<ProductImageRequest> images) {
+        return new ProductRequest(
+                categoryId,
+                name,
+                RandomData.token("desc"),
+                RandomData.token("story"),
+                RandomData.price(),
+                StockType.AVAILABLE,
+                RandomData.intBetween(1, 50),
+                false,
+                true,
+                images
+        );
+    }
+
+    private static ProductRequest request(UUID categoryId, String name, StockType type, Integer quantity) {
+        return new ProductRequest(
+                categoryId,
+                name,
+                RandomData.token("desc"),
+                RandomData.token("story"),
+                RandomData.price(),
+                type,
+                quantity,
+                false,
+                true,
+                null
+        );
+    }
+
+    private static ProductResponse response(String name) {
+        return new ProductResponse(
+                UUID.randomUUID(),
+                null,
+                name,
+                name,
+                null,
+                null,
+                RandomData.price(),
+                StockType.AVAILABLE,
+                RandomData.intBetween(1, 20),
+                false,
+                true,
+                Instant.now(),
+                List.of()
+        );
+    }
+
+    private static MultipartFile file(String name) {
+        return new MockMultipartFile("images", name + ".png", "image/png", RandomData.imageBytes());
+    }
+
+    private static Specification<Product> anySpec() {
+        return ArgumentMatchers.any();
+    }
+
+    private static void expectBadRequest(Executable action) {
+        ArtelierException exception = assertThrows(ArtelierException.class, action);
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+    }
+
+    private Category stubCategory(UUID id) {
+        Category category = category(id);
+        lenient().when(categoryRepository.findById(id)).thenReturn(Optional.of(category));
+        return category;
+    }
+
+    private ProductResponse stubSaveAndMap() {
+        lenient().when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        ProductResponse expected = response(RandomData.token("saved"));
+        lenient().when(productMapper.toResponse(any(Product.class))).thenReturn(expected);
+        return expected;
+    }
+
+    private Product stubToEntity() {
+        String name = RandomData.productName();
+        Product entity = product(name, name.toLowerCase().replace(' ', '-'), true);
+        lenient().when(productMapper.toEntity(any(ProductRequest.class), any(Category.class), anyString()))
+                .thenReturn(entity);
+        return entity;
+    }
+
+    private void assertNothingSavedOrDelegated() {
+        verify(productRepository, never()).save(any(Product.class));
+        verifyNoInteractions(productImageService, productMapper);
+    }
+
+    // -------------------------------------------------------------------------
+    // Parameterized providers
+    // -------------------------------------------------------------------------
+
+    @SuppressWarnings("unused")
+    static Stream<org.junit.jupiter.params.provider.Arguments> sanitizationCases() {
+        Sort name = Sort.by("name");
+        int randomPage = RandomData.intBetween(1, 12);
+        int randomSize = RandomData.intBetween(2, 50);
+        return Stream.of(
+                arguments("size above 100 is clamped to 100",
+                        PageRequest.of(2, 1000, name), PageRequest.of(2, 100, name)),
+                arguments("size 101 is clamped to 100",
+                        PageRequest.of(0, 101, name), PageRequest.of(0, 100, name)),
+                arguments("size 100 is kept",
+                        PageRequest.of(0, 100, name), PageRequest.of(0, 100, name)),
+                arguments("page number is preserved",
+                        PageRequest.of(randomPage, randomSize, name), PageRequest.of(randomPage, randomSize, name)),
+                arguments("unsorted request gets the default sort (newest first)",
+                        PageRequest.of(0, 20), PageRequest.of(0, 20, DEFAULT_SORT)),
+                arguments("sort by name is allowed",
+                        PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "name")),
+                        PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "name"))),
+                arguments("sort by price is allowed",
+                        PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "price")),
+                        PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "price"))),
+                arguments("sort by createdAt is allowed",
+                        PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "createdAt")),
+                        PageRequest.of(0, 20, Sort.by(Sort.Direction.ASC, "createdAt"))),
+                arguments("sorting by an unknown property falls back to the default",
+                        PageRequest.of(0, 20, Sort.by("password")), PageRequest.of(0, 20, DEFAULT_SORT)),
+                arguments("sorting by deletedAt (internal column) is not allowed",
+                        PageRequest.of(0, 20, Sort.by("deletedAt")), PageRequest.of(0, 20, DEFAULT_SORT)),
+                arguments("sorting through an association is not allowed",
+                        PageRequest.of(0, 20, Sort.by("category.name")), PageRequest.of(0, 20, DEFAULT_SORT)),
+                arguments("disallowed sort properties are dropped, allowed ones are kept",
+                        PageRequest.of(0, 20, Sort.by("password").and(Sort.by(Sort.Direction.DESC, "price"))),
+                        PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "price")))
+        );
+    }
+
+    @SuppressWarnings("unused")
+    static IntStream allowedPageSizes() {
+        return IntStream.of(1, RandomData.intBetween(2, 20), 50, MAX_PAGE_SIZE);
+    }
+
+    @SuppressWarnings("unused")
+    static IntStream oversizedPageSizes() {
+        return IntStream.of(101, RandomData.intBetween(120, 400), 2000, Integer.MAX_VALUE);
+    }
+
+    @SuppressWarnings("unused")
+    static Stream<Arguments> allowedSorts() {
+        List<String> properties = List.of("name", "price", "createdAt");
+        return properties.stream()
+                .flatMap(property -> Stream.of(
+                        Arguments.arguments(property, Sort.Direction.ASC),
+                        Arguments.arguments(property, Sort.Direction.DESC)
+                ));
     }
 }
