@@ -1,5 +1,7 @@
 package com.artelier.api.catalog.service;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import com.artelier.api.catalog.dto.request.CategoryRequest;
 import com.artelier.api.catalog.dto.response.CategoryResponse;
 
@@ -19,6 +21,15 @@ public interface CategoryService {
      * @return the list of categories; never {@code null}, possibly empty
      */
     List<CategoryResponse> getAll();
+
+    /**
+     * Returns a page of categories for administration.
+     *
+     * @param search   text matched against name or slug; {@code null} or blank returns all
+     * @param pageable pagination and sorting; must not be {@code null}
+     * @return the page of matching categories, possibly empty
+     */
+    Page<CategoryResponse> search(String search, Pageable pageable);
 
     /**
      * Creates a new category.

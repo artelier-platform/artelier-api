@@ -17,6 +17,8 @@ import com.artelier.api.customorder.dto.response.CustomOrderResponse;
 import com.artelier.api.customorder.enums.CustomOrderStatus;
 import com.artelier.api.customorder.service.CustomOrderService;
 import com.artelier.api.shared.exception.ArtelierException;
+import com.artelier.api.user.enums.Role;
+import com.artelier.api.user.enums.UserStatus;
 import com.artelier.api.user.service.UserService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -136,6 +138,7 @@ class AdminControllerTest {
                         () -> patch("/admin/banners/{id}/items/{i}/position", a, b)),
                 ep("DELETE /admin/banners/{id}/items/{itemId}",
                         () -> delete("/admin/banners/{id}/items/{i}", a, b)),
+                ep("GET /admin/categories", () -> get("/admin/categories")),
                 ep("POST /admin/categories", () -> post("/admin/categories")),
                 ep("PATCH /admin/products/{id}/toggle", () -> patch("/admin/products/{id}/toggle", a)),
                 ep("DELETE /admin/products/{id}", () -> delete("/admin/products/{id}", a)),
@@ -242,7 +245,7 @@ class AdminControllerTest {
         @DisplayName("200 – uses page=0 and size=20 by default")
         @WithMockUser(roles = ADMIN)
         void listUsers_defaults() throws Exception {
-            when(userService.listUsers(0, 20)).thenReturn(new PageImpl<>(List.of()));
+            when(userService.listUsers(null, null, null, 0, 20)).thenReturn(new PageImpl<>(List.of()));
 
             mockMvc.perform(get("/admin/users"))
                     .andExpect(status().isOk())
@@ -250,19 +253,45 @@ class AdminControllerTest {
                     .andExpect(jsonPath("$.message").value("Users retrieved"))
                     .andExpect(jsonPath("$.data.content").isArray());
 
-            verify(userService).listUsers(0, 20);
+            verify(userService).listUsers(null, null, null, 0, 20);
         }
 
         @Test
         @DisplayName("200 – respects the provided page and size")
         @WithMockUser(roles = ADMIN)
         void listUsers_customParams() throws Exception {
-            when(userService.listUsers(2, 50)).thenReturn(new PageImpl<>(List.of()));
+            when(userService.listUsers(null, null, null, 2, 50)).thenReturn(new PageImpl<>(List.of()));
 
             mockMvc.perform(get("/admin/users").param("page", "2").param("size", "50"))
                     .andExpect(status().isOk());
 
-            verify(userService).listUsers(2, 50);
+            verify(userService).listUsers(null, null, null, 2, 50);
+        }
+
+        @Test
+        @DisplayName("200 – passes search, role and status to the service")
+        @WithMockUser(roles = ADMIN)
+        void listUsers_filters() throws Exception {
+            when(userService.listUsers("ana", Role.BUYER, UserStatus.SUSPENDED, 0, 20))
+                    .thenReturn(new PageImpl<>(List.of()));
+
+            mockMvc.perform(get("/admin/users")
+                            .param("search", "ana")
+                            .param("role", "BUYER")
+                            .param("status", "SUSPENDED"))
+                    .andExpect(status().isOk());
+
+            verify(userService).listUsers("ana", Role.BUYER, UserStatus.SUSPENDED, 0, 20);
+        }
+
+        @Test
+        @DisplayName("400 – unknown role")
+        @WithMockUser(roles = ADMIN)
+        void listUsers_unknownRole() throws Exception {
+            mockMvc.perform(get("/admin/users").param("role", "WHATEVER"))
+                    .andExpect(status().isBadRequest());
+
+            verifyNoInteractions(userService);
         }
 
         @Test
@@ -753,6 +782,26 @@ class AdminControllerTest {
     // -------------------------------------------------------------------------
     // Categories
     // -------------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("GET /admin/categories")
+    class ListCategories {
+
+        @Test
+        @WithMockUser(roles = ADMIN)
+        @DisplayName("200 - passes the search and a default page size of 20")
+        void lists() throws Exception {
+            when(categoryService.search(eq("cera"), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of()));
+
+            mockMvc.perform(get("/admin/categories").param("search", "cera"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.content").isEmpty());
+
+            verify(categoryService).search(eq("cera"),
+                    argThat((Pageable page) -> page.getPageSize() == 20));
+        }
+    }
 
     @Nested
     @DisplayName("POST /admin/categories")

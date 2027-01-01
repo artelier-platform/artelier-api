@@ -1,5 +1,13 @@
 package com.artelier.api.catalog.service.impl;
 
+import static com.artelier.api.shared.web.PageUtils.sanitize;
+import java.util.Set;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
+import com.artelier.api.shared.web.PageUtils;
+import com.artelier.api.shared.util.Arguments;
+import com.artelier.api.catalog.repository.CategorySpecs;
 import com.artelier.api.catalog.dto.request.CategoryRequest;
 import com.artelier.api.catalog.dto.response.CategoryResponse;
 import com.artelier.api.catalog.entity.Category;
@@ -40,6 +48,13 @@ import static com.artelier.api.shared.util.SlugUtils.baseSlug;
 @Transactional
 public class CategoryServiceImpl implements CategoryService {
 
+    /** Sortable by {@code name} or {@code createdAt}, by name by default, up to 100 per page. */
+    private static final PageUtils.PagePolicy PAGE_POLICY = new PageUtils.PagePolicy(
+            Set.of("name", "createdAt"),
+            Sort.by("name"),
+            100
+    );
+
     private final CategoryRepository categoryRepository;
     private final CategoryMapper categoryMapper;
     private final ProductRepository productRepository;
@@ -54,6 +69,18 @@ public class CategoryServiceImpl implements CategoryService {
                 .stream()
                 .map(categoryMapper::toResponse)
                 .toList();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Page<CategoryResponse> search(String search, Pageable pageable) {
+        Arguments.requireNonNull(pageable, "pageable");
+
+        return categoryRepository.findAll(CategorySpecs.nameContains(search), sanitize(pageable, PAGE_POLICY))
+                .map(categoryMapper::toResponse);
     }
 
     /**

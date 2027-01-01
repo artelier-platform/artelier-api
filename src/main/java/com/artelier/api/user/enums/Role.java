@@ -25,7 +25,7 @@ public enum Role {
      * user accounts and listing all users (see
      * {@link com.artelier.api.user.service.UserService#suspend(java.util.UUID)},
      * {@link com.artelier.api.user.service.UserService#activate(java.util.UUID)},
-     * {@link com.artelier.api.user.service.UserService#listUsers(int, int)}).
+     * {@link com.artelier.api.user.service.UserService#listUsers(String, Role, UserStatus, int, int)}).
      * This role is expected to be assigned out-of-band, not through self-service
      * registration.</p>
      */
