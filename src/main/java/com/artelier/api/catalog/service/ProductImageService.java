@@ -4,9 +4,11 @@ import com.artelier.api.catalog.dto.request.ProductImageRequest;
 import com.artelier.api.catalog.dto.response.ProductImageResponse;
 import com.artelier.api.catalog.entity.Product;
 import com.artelier.api.catalog.entity.ProductImage;
+import com.artelier.api.shared.exception.ArtelierException;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Service contract for managing the lifecycle of {@link ProductImage} entities
@@ -77,4 +79,17 @@ public interface ProductImageService {
      * @param images the images whose assets should be deleted; may be {@code null} or empty
      */
     void deleteAssets(List<ProductImage> images);
+
+    /**
+     * Deletes a single image associated with the given product.
+     *
+     * <p>Removes the image from the product collection and schedules
+     * its Cloudinary asset deletion after the transaction commits.</p>
+     *
+     * @param product the product that owns the image; must not be {@code null}
+     * @param imageId the image identifier to delete; must not be {@code null}
+     * @throws ArtelierException with {@code 404 Not Found} if the image
+     *         does not belong to the given product
+     */
+    void deleteImage(Product product, UUID imageId);
 }

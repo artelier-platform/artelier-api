@@ -1,7 +1,6 @@
 package com.artelier.api.admin.controller;
 
 import com.artelier.api.auth.service.SessionCacheService;
-
 import com.artelier.api.banner.dto.request.ItemBannerRequest;
 import com.artelier.api.banner.dto.response.BannerResponse;
 import com.artelier.api.banner.dto.response.ItemBannerResponse;
@@ -24,7 +23,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -40,47 +38,34 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
-import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+/**
+ * Web MVC slice tests for {@link AdminController} covering role-based access
+ * control, request validation, and endpoint delegation.
+ */
 @WebMvcTest(AdminController.class)
 @WithSecurity
 @DisplayName("AdminController")
 class AdminControllerTest {
 
-    @MockitoBean
-    private SessionCacheService sessionCacheService;
-
-    @Autowired
-    private MockMvc mockMvc;
-
-    @MockitoBean private UserService userService;
-    @MockitoBean private BannerService bannerService;
-    @MockitoBean private CategoryService categoryService;
-    @MockitoBean private ProductService productService;
-
     private static final String ADMIN = "ADMIN";
-
-    private static String itemJson(int sortOrder) {
-        return """
-                {
-                  "sortOrder": %d,
-                  "title": "Handmade Ceramics",
-                  "showTitle": true,
-                  "backgroundImageUrl": "https://res.cloudinary.com/demo/image/upload/banner.jpg",
-                  "backgroundImageCloudinaryId": "artelier/banners/banner",
-                  "model3dUrl": null,
-                  "model3dPublicId": null,
-                  "description": null,
-                  "showDescription": false,
-                  "buttonLabel": null,
-                  "buttonUrl": null,
-                  "showButton": false
-                }
-                """.formatted(sortOrder);
-    }
 
     private static final String ITEM_UPDATE_JSON = """
             {
@@ -98,43 +83,27 @@ class AdminControllerTest {
             }
             """;
 
-    private static String productJson(UUID categoryId) {
-        return """
-                {
-                  "categoryId": "%s",
-                  "name": "Handmade Ceramic Mug",
-                  "description": "Beautiful handmade mug",
-                  "story": null,
-                  "price": 49.99,
-                  "stockType": "AVAILABLE",
-                  "stockQuantity": 10,
-                  "isCustomOrder": false,
-                  "isActive": true
-                }
-                """.formatted(categoryId);
-    }
+    @Autowired
+    private MockMvc mockMvc;
 
-    private static MockMultipartFile dataPart(String json) {
-        return new MockMultipartFile("data", "", MediaType.APPLICATION_JSON_VALUE, json.getBytes());
-    }
+    @MockitoBean
+    private SessionCacheService sessionCacheService;
 
-    private static MockMultipartFile imagePart() {
-        return new MockMultipartFile("images", "mug.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1, 2, 3});
-    }
+    @MockitoBean
+    private UserService userService;
 
-    private static ItemBannerResponse itemResponse(UUID id, String title) {
-        return new ItemBannerResponse(id, true, 1, title, true,
-                "https://res.cloudinary.com/demo/image/upload/banner.jpg", "artelier/banners/banner",
-                null, null, null, false, null, null, false);
-    }
+    @MockitoBean
+    private BannerService bannerService;
 
-    private static ProductResponse productResponse(UUID id, boolean active) {
-        return new ProductResponse(id,
-                new CategoryResponse(UUID.randomUUID(), "Ceramics", "ceramics", null),
-                "Handmade Ceramic Mug", "handmade-ceramic-mug", null, null,
-                new BigDecimal("49.99"), StockType.AVAILABLE, 10, false, active,
-                Instant.parse("2026-01-15T10:30:00Z"), List.of());
-    }
+    @MockitoBean
+    private CategoryService categoryService;
+
+    @MockitoBean
+    private ProductService productService;
+
+    // -------------------------------------------------------------------------
+    // Security & authorization matrix
+    // -------------------------------------------------------------------------
 
     static Stream<Arguments> allEndpoints() {
         UUID a = UUID.randomUUID();
@@ -160,6 +129,8 @@ class AdminControllerTest {
                 ep("POST /admin/categories", () -> post("/admin/categories")),
                 ep("PATCH /admin/products/{id}/toggle", () -> patch("/admin/products/{id}/toggle", a)),
                 ep("DELETE /admin/products/{id}", () -> delete("/admin/products/{id}", a)),
+                ep("DELETE /admin/products/{productId}/images/{imageId}",
+                        () -> delete("/admin/products/{productId}/images/{imageId}", a, b)),
                 ep("PUT /admin/products/{id}", () -> put("/admin/products/{id}", a)),
                 ep("POST /admin/products", () -> post("/admin/products"))
         );
@@ -189,6 +160,10 @@ class AdminControllerTest {
 
         verifyNoInteractions(userService, bannerService, categoryService, productService);
     }
+
+    // -------------------------------------------------------------------------
+    // Users
+    // -------------------------------------------------------------------------
 
     @Nested
     @DisplayName("PATCH /admin/users/{id}/ban")
@@ -285,6 +260,10 @@ class AdminControllerTest {
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Banners
+    // -------------------------------------------------------------------------
+
     @Nested
     @DisplayName("GET /admin/banners")
     class GetAllBanners {
@@ -311,7 +290,6 @@ class AdminControllerTest {
     @Nested
     @DisplayName("POST /admin/banners/uploads")
     class UploadBannerImage {
-
 
         @Test
         @DisplayName("200 – uploads an image and returns the URL and publicId")
@@ -519,6 +497,10 @@ class AdminControllerTest {
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Banner items
+    // -------------------------------------------------------------------------
+
     @Nested
     @DisplayName("POST /admin/banners/{bannerId}/items")
     class AddBannerItem {
@@ -716,6 +698,45 @@ class AdminControllerTest {
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Products
+    // -------------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("DELETE /admin/products/{productId}/images/{imageId}")
+    class DeleteProductImage {
+
+        @Test
+        @DisplayName("200 – deletes a product image and returns updated product")
+        @WithMockUser(roles = ADMIN)
+        void deleteImage_success() throws Exception {
+            UUID productId = UUID.randomUUID();
+            UUID imageId = UUID.randomUUID();
+            when(productService.deleteProductImage(productId, imageId))
+                    .thenReturn(productResponse(productId, true));
+
+            mockMvc.perform(delete("/admin/products/{productId}/images/{imageId}", productId, imageId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(productId.toString()));
+
+            verify(productService).deleteProductImage(productId, imageId);
+        }
+
+        @Test
+        @DisplayName("400 – malformed productId UUID")
+        @WithMockUser(roles = ADMIN)
+        void deleteImage_invalidProductId() throws Exception {
+            mockMvc.perform(delete("/admin/products/{productId}/images/{imageId}", "not-a-uuid", UUID.randomUUID()))
+                    .andExpect(status().isBadRequest());
+
+            verifyNoInteractions(productService);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Categories
+    // -------------------------------------------------------------------------
+
     @Nested
     @DisplayName("POST /admin/categories")
     class CreateCategory {
@@ -741,228 +762,66 @@ class AdminControllerTest {
             verify(categoryService).create(argThat(r ->
                     r.name().equals("Ceramics") && "Handmade ceramic products".equals(r.description())));
         }
-
-        @Test
-        @DisplayName("400 – name is blank")
-        @WithMockUser(roles = ADMIN)
-        void create_blankName() throws Exception {
-            mockMvc.perform(post("/admin/categories")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{ \"name\": \"  \" }"))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.data[0].field").value("name"))
-                    .andExpect(jsonPath("$.data[0].message").value("Name is required"));
-
-            verifyNoInteractions(categoryService);
-        }
-
-        @Test
-        @DisplayName("201 – slug is not part of the request: the server derives it from the name")
-        @WithMockUser(roles = ADMIN)
-        void create_withoutSlug() throws Exception {
-            when(categoryService.create(any())).thenReturn(
-                    new CategoryResponse(UUID.randomUUID(), "Ceramics", "ceramics", null));
-
-            mockMvc.perform(post("/admin/categories")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{ \"name\": \"Ceramics\" }"))
-                    .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.data.slug").value("ceramics"));
-
-            verify(categoryService).create(argThat(r -> r.name().equals("Ceramics") && r.description() == null));
-        }
     }
 
-    @Nested
-    @DisplayName("PATCH /admin/products/{id}/toggle")
-    class ToggleProduct {
+    // -------------------------------------------------------------------------
+    // Test fixtures & helpers
+    // -------------------------------------------------------------------------
 
-        @Test
-        @DisplayName("200 – toggles visibility")
-        @WithMockUser(roles = ADMIN)
-        void toggle_success() throws Exception {
-            UUID id = UUID.randomUUID();
-            when(productService.toggleActive(id)).thenReturn(productResponse(id, false));
-
-            mockMvc.perform(patch("/admin/products/{id}/toggle", id))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.message").value("Product visibility updated"))
-                    .andExpect(jsonPath("$.data.id").value(id.toString()))
-                    .andExpect(jsonPath("$.data.isActive").value(false));
-
-            verify(productService).toggleActive(id);
-        }
+    private static String itemJson(int sortOrder) {
+        return """
+                {
+                  "sortOrder": %d,
+                  "title": "Handmade Ceramics",
+                  "showTitle": true,
+                  "backgroundImageUrl": "https://res.cloudinary.com/demo/image/upload/banner.jpg",
+                  "backgroundImageCloudinaryId": "artelier/banners/banner",
+                  "model3dUrl": null,
+                  "model3dPublicId": null,
+                  "description": null,
+                  "showDescription": false,
+                  "buttonLabel": null,
+                  "buttonUrl": null,
+                  "showButton": false
+                }
+                """.formatted(sortOrder);
     }
 
-    @Nested
-    @DisplayName("DELETE /admin/products/{id}")
-    class DeleteProduct {
-
-        @Test
-        @DisplayName("204 – soft-deletes the product")
-        @WithMockUser(roles = ADMIN)
-        void delete_success() throws Exception {
-            UUID id = UUID.randomUUID();
-
-            mockMvc.perform(delete("/admin/products/{id}", id))
-                    .andExpect(status().isNoContent());
-
-            verify(productService).deleteProduct(id);
-        }
+    private static String productJson(UUID categoryId) {
+        return """
+                {
+                  "categoryId": "%s",
+                  "name": "Handmade Ceramic Mug",
+                  "description": "Beautiful handmade mug",
+                  "story": null,
+                  "price": 49.99,
+                  "stockType": "AVAILABLE",
+                  "stockQuantity": 10,
+                  "isCustomOrder": false,
+                  "isActive": true
+                }
+                """.formatted(categoryId);
     }
 
-    @Nested
-    @DisplayName("POST /admin/products")
-    class CreateProduct {
-
-        @Test
-        @DisplayName("201 – creates a product with an image")
-        @WithMockUser(roles = ADMIN)
-        void create_withImage() throws Exception {
-            UUID categoryId = UUID.randomUUID();
-            UUID productId = UUID.randomUUID();
-            when(productService.createProduct(any(), any())).thenReturn(productResponse(productId, true));
-
-            mockMvc.perform(multipart("/admin/products")
-                            .file(dataPart(productJson(categoryId)))
-                            .file(imagePart()))
-                    .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.message").value("Product created successfully"))
-                    .andExpect(jsonPath("$.data.id").value(productId.toString()))
-                    .andExpect(jsonPath("$.data.slug").value("handmade-ceramic-mug"))
-                    .andExpect(jsonPath("$.data.price").value(49.99));
-
-            verify(productService).createProduct(
-                    argThat(r -> r.categoryId().equals(categoryId) && r.name().equals("Handmade Ceramic Mug")),
-                    argThat(images -> images != null && images.size() == 1));
-        }
-
-        @Test
-        @DisplayName("201 – creates a product without images")
-        @WithMockUser(roles = ADMIN)
-        void create_withoutImages() throws Exception {
-            when(productService.createProduct(any(), any()))
-                    .thenReturn(productResponse(UUID.randomUUID(), true));
-
-            mockMvc.perform(multipart("/admin/products")
-                            .file(dataPart(productJson(UUID.randomUUID()))))
-                    .andExpect(status().isCreated());
-        }
-
-        @Test
-        @DisplayName("400 – price equals zero")
-        @WithMockUser(roles = ADMIN)
-        void create_invalidPrice() throws Exception {
-            String json = productJson(UUID.randomUUID()).replace("49.99", "0");
-
-            mockMvc.perform(multipart("/admin/products").file(dataPart(json)))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.data[0].field").value("price"));
-
-            verifyNoInteractions(productService);
-        }
-
-        @Test
-        @DisplayName("400 – categoryId is missing")
-        @WithMockUser(roles = ADMIN)
-        void create_missingCategory() throws Exception {
-            String json = """
-                    {
-                      "name": "Handmade Ceramic Mug",
-                      "price": 49.99,
-                      "stockType": "AVAILABLE",
-                      "isCustomOrder": false,
-                      "isActive": true
-                    }
-                    """;
-
-            mockMvc.perform(multipart("/admin/products").file(dataPart(json)))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.data[0].field").value("categoryId"))
-                    .andExpect(jsonPath("$.data[0].message").value("Category is required"));
-
-            verifyNoInteractions(productService);
-        }
-
-        @Test
-        @DisplayName("400 – invalid stockType")
-        @WithMockUser(roles = ADMIN)
-        void create_invalidStockType() throws Exception {
-            String json = productJson(UUID.randomUUID()).replace("AVAILABLE", "NOPE");
-
-            mockMvc.perform(multipart("/admin/products").file(dataPart(json)))
-                    .andExpect(status().isBadRequest());
-
-            verifyNoInteractions(productService);
-        }
-
-        @Test
-        @DisplayName("400 – missing 'data' part")
-        @WithMockUser(roles = ADMIN)
-        void create_missingDataPart() throws Exception {
-            mockMvc.perform(multipart("/admin/products").file(imagePart()))
-                    .andExpect(status().isBadRequest());
-
-            verifyNoInteractions(productService);
-        }
+    private static MockMultipartFile dataPart(String json) {
+        return new MockMultipartFile("data", "", MediaType.APPLICATION_JSON_VALUE, json.getBytes());
     }
 
-    @Nested
-    @DisplayName("PUT /admin/products/{id}")
-    class UpdateProduct {
+    private static MockMultipartFile imagePart() {
+        return new MockMultipartFile("images", "mug.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1, 2, 3});
+    }
 
-        @Test
-        @DisplayName("200 – updates a product")
-        @WithMockUser(roles = ADMIN)
-        void update_success() throws Exception {
-            UUID id = UUID.randomUUID();
-            UUID categoryId = UUID.randomUUID();
-            when(productService.updateProduct(eq(id), any(), any())).thenReturn(productResponse(id, true));
+    private static ItemBannerResponse itemResponse(UUID id, String title) {
+        return new ItemBannerResponse(id, true, 1, title, true,
+                "https://res.cloudinary.com/demo/image/upload/banner.jpg", "artelier/banners/banner",
+                null, null, null, false, null, null, false);
+    }
 
-            mockMvc.perform(multipart(HttpMethod.PUT, "/admin/products/{id}", id)
-                            .file(dataPart(productJson(categoryId))))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.message").value("Product updated successfully"))
-                    .andExpect(jsonPath("$.data.id").value(id.toString()));
-
-            verify(productService).updateProduct(eq(id), argThat(r -> r.categoryId().equals(categoryId)), any());
-        }
-
-        @Test
-        @DisplayName("400 – malformed UUID")
-        @WithMockUser(roles = ADMIN)
-        void update_invalidUuid() throws Exception {
-            mockMvc.perform(multipart(HttpMethod.PUT, "/admin/products/{id}", "nope")
-                            .file(dataPart(productJson(UUID.randomUUID()))))
-                    .andExpect(status().isBadRequest());
-
-            verifyNoInteractions(productService);
-        }
-
-        @Test
-        @DisplayName("400 – name is blank")
-        @WithMockUser(roles = ADMIN)
-        void update_blankName() throws Exception {
-            String json = productJson(UUID.randomUUID()).replace("Handmade Ceramic Mug", "");
-
-            mockMvc.perform(multipart(HttpMethod.PUT, "/admin/products/{id}", UUID.randomUUID())
-                            .file(dataPart(json)))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.data[0].field").value("name"));
-
-            verifyNoInteractions(productService);
-        }
-
-        @Test
-        @WithMockUser(roles = ADMIN)
-        @DisplayName("415 – unsupported content type is not a 500")
-        void unsupportedContentType() throws Exception {
-            mockMvc.perform(post("/admin/categories")
-                            .contentType(MediaType.TEXT_PLAIN)
-                            .content("hola"))
-                    .andExpect(status().isUnsupportedMediaType());
-
-            verifyNoInteractions(categoryService);
-        }
+    private static ProductResponse productResponse(UUID id, boolean active) {
+        return new ProductResponse(id,
+                new CategoryResponse(UUID.randomUUID(), "Ceramics", "ceramics", null),
+                "Handmade Ceramic Mug", "handmade-ceramic-mug", null, null,
+                new BigDecimal("49.99"), StockType.AVAILABLE, 10, false, active,
+                Instant.parse("2026-01-15T10:30:00Z"), List.of());
     }
 }

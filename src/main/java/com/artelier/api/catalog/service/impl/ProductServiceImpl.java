@@ -19,7 +19,7 @@ import com.artelier.api.review.service.ReviewService;
 import com.artelier.api.shared.exception.ArtelierException;
 import com.artelier.api.shared.util.Arguments;
 import com.artelier.api.shared.web.PageUtils;
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
@@ -49,8 +49,8 @@ import static com.artelier.api.shared.web.PageUtils.sanitize;
  * <p>Reads are cached under the {@code products} cache. Every write evicts the
  * entire cache.</p>
  */
-@AllArgsConstructor
 @Service
+@RequiredArgsConstructor
 @Transactional
 public class ProductServiceImpl implements ProductService {
 
@@ -65,32 +65,24 @@ public class ProductServiceImpl implements ProductService {
             100
     );
 
-    /**
-     * Service managing product image uploads, replacements, and asset cleanup.
-     */
+    /** Service managing product image uploads, replacements, and asset cleanup. */
     private final ProductImageService productImageService;
 
-    /**
-     * Repository used to resolve and validate product categories.
-     */
+    /** Repository used to resolve and validate product categories. */
     private final CategoryRepository categoryRepository;
 
-    /**
-     * Repository for persisting and querying product entities.
-     */
+    /** Repository for persisting and querying product entities. */
     private final ProductRepository productRepository;
 
-    /**
-     * Mapper converting between product entities, request DTOs, and response DTOs.
-     */
+    /** Mapper converting between product entities, request DTOs, and response DTOs. */
     private final ProductMapper productMapper;
 
-    /**
-     * Service used to retrieve product reviews and aggregated review summaries.
-     */
+    /** Service used to retrieve product reviews and aggregated review summaries. */
     private final ReviewService reviewService;
 
-    // ─── Queries ──────────────────────────────────────────────────────────────
+    // -------------------------------------------------------------------------
+    // Queries
+    // -------------------------------------------------------------------------
 
     /**
      * Sanitizes pagination/sorting against {@link #PAGE_POLICY}, queries active
@@ -101,6 +93,8 @@ public class ProductServiceImpl implements ProductService {
      * @param pageable   requested pagination and sorting parameters
      * @return page of active products mapped to {@link ProductResponse}
      */
+    @Override
+    @Transactional(readOnly = true)
     @Cacheable(
             value = "products",
             key = "(#categoryId != null ? #categoryId : 'all')"
@@ -108,8 +102,6 @@ public class ProductServiceImpl implements ProductService {
                     + " + '-' + #pageable.pageSize"
                     + " + '-' + #pageable.sort"
     )
-    @Transactional(readOnly = true)
-    @Override
     public Page<ProductResponse> getAllProducts(UUID categoryId, Pageable pageable) {
         Pageable safe = sanitize(pageable, PAGE_POLICY);
 
@@ -127,8 +119,8 @@ public class ProductServiceImpl implements ProductService {
      * @return matching active product mapped to {@link ProductResponse}
      * @throws ProductNotFoundException if no active product exists with {@code id}
      */
-    @Transactional(readOnly = true)
     @Override
+    @Transactional(readOnly = true)
     public ProductResponse getById(UUID id) {
         Arguments.requireNonNull(id, "product id");
 
@@ -153,8 +145,8 @@ public class ProductServiceImpl implements ProductService {
      * @param pageable   requested pagination and sorting parameters; must not be {@code null}
      * @return page of matching active products mapped to {@link ProductResponse}
      */
-    @Transactional(readOnly = true)
     @Override
+    @Transactional(readOnly = true)
     public Page<ProductResponse> searchProducts(String term, UUID categoryId, Pageable pageable) {
         Arguments.requireNonNull(term, "search term");
         Arguments.requireNonBlank(term, "search term");
@@ -186,8 +178,8 @@ public class ProductServiceImpl implements ProductService {
      * @param pageable  pagination and sorting parameters
      * @return page of {@link ReviewResponse} entries for the product
      */
-    @Transactional(readOnly = true)
     @Override
+    @Transactional(readOnly = true)
     public Page<ReviewResponse> getProductReviews(UUID productId, Pageable pageable) {
         return reviewService.getProductReviews(productId, pageable);
     }
@@ -198,13 +190,15 @@ public class ProductServiceImpl implements ProductService {
      * @param productId identifier of the product to summarize
      * @return {@link ReviewSummaryResponse} containing the product's review summary
      */
-    @Transactional(readOnly = true)
     @Override
+    @Transactional(readOnly = true)
     public ReviewSummaryResponse getProductReviewSummary(UUID productId) {
         return reviewService.getProductSummary(productId);
     }
 
-    // ─── Commands ─────────────────────────────────────────────────────────────
+    // -------------------------------------------------------------------------
+    // Commands
+    // -------------------------------------------------------------------------
 
     /**
      * Validates stock rules, resolves the target category, attaches uploaded
@@ -219,8 +213,8 @@ public class ProductServiceImpl implements ProductService {
      * @throws ArtelierException           if stock type and quantity are inconsistent
      * @throws CategoryNotFoundException if the referenced category does not exist
      */
-    @CacheEvict(value = "products", allEntries = true)
     @Override
+    @CacheEvict(value = "products", allEntries = true)
     public ProductResponse createProduct(ProductRequest request, List<MultipartFile> images) {
         validateStock(request.stockType(), request.stockQuantity());
 
@@ -255,8 +249,8 @@ public class ProductServiceImpl implements ProductService {
      * @throws CategoryNotFoundException if the referenced category does not exist
      * @throws ArtelierException         if stock type and quantity are inconsistent
      */
-    @CacheEvict(value = "products", allEntries = true)
     @Override
+    @CacheEvict(value = "products", allEntries = true)
     public ProductResponse updateProduct(UUID productId, ProductRequest request, List<MultipartFile> images) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> ProductNotFoundException.byId(productId));
@@ -283,14 +277,34 @@ public class ProductServiceImpl implements ProductService {
     }
 
     /**
+     * Deletes a single image from a product and persists the updated entity.
+     *
+     * @param productId identifier of the product owning the image
+     * @param imageId   identifier of the image to remove
+     * @return updated product mapped to {@link ProductResponse}
+     * @throws ProductNotFoundException if no product exists with {@code productId}
+     */
+    @Override
+    public ProductResponse deleteProductImage(UUID productId, UUID imageId) {
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> ProductNotFoundException.byId(productId));
+
+        productImageService.deleteImage(product, imageId);
+
+        Product saved = productRepository.save(product);
+
+        return productMapper.toResponse(saved);
+    }
+
+    /**
      * Soft-deletes a product by setting {@code deletedAt}, triggers best-effort
      * deletion of its Cloudinary assets, and evicts the {@code products} cache.
      *
      * @param productId identifier of the product to soft-delete
      * @throws ProductNotFoundException if no product exists with {@code productId}
      */
-    @CacheEvict(value = "products", allEntries = true)
     @Override
+    @CacheEvict(value = "products", allEntries = true)
     public void deleteProduct(UUID productId) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> ProductNotFoundException.byId(productId));
@@ -308,8 +322,8 @@ public class ProductServiceImpl implements ProductService {
      * @return updated product mapped to {@link ProductResponse}
      * @throws ProductNotFoundException if no product exists with {@code productId}
      */
-    @CacheEvict(value = "products", allEntries = true)
     @Override
+    @CacheEvict(value = "products", allEntries = true)
     public ProductResponse toggleActive(UUID productId) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> ProductNotFoundException.byId(productId));
@@ -319,15 +333,13 @@ public class ProductServiceImpl implements ProductService {
         return productMapper.toResponse(productRepository.save(product));
     }
 
-    // ─── Slug & Stock Helpers ─────────────────────────────────────────────────
+    // -------------------------------------------------------------------------
+    // Slug & stock helpers
+    // -------------------------------------------------------------------------
 
     /**
      * Reuses the current slug when the product name still matches it (with or
      * without a numeric suffix); otherwise generates a new unique slug.
-     *
-     * @param product existing product being updated
-     * @param base    base slug derived from the requested name
-     * @return slug to assign to the updated product
      */
     private String slugForUpdate(Product product, String base) {
         String current = product.getSlug();
@@ -340,10 +352,6 @@ public class ProductServiceImpl implements ProductService {
     /**
      * Generates a unique slug by appending an incrementing numeric suffix when
      * {@code base} is already taken.
-     *
-     * @param base  base slug candidate
-     * @param ownId optional product identifier to ignore during collision checks
-     * @return unique slug not currently used by another product
      */
     private String uniqueSlug(String base, UUID ownId) {
         String candidate = base;
@@ -355,10 +363,6 @@ public class ProductServiceImpl implements ProductService {
 
     /**
      * Checks whether a slug is already in use, optionally excluding {@code ownId}.
-     *
-     * @param slug  slug to verify
-     * @param ownId optional product identifier excluded from the check
-     * @return {@code true} if another product uses {@code slug}
      */
     private boolean isSlugTaken(String slug, UUID ownId) {
         return ownId == null
@@ -369,10 +373,6 @@ public class ProductServiceImpl implements ProductService {
     /**
      * Validates consistency between stock tracking mode and quantity.
      * Mirrors the DB constraint {@code chk_stock_quantity}.
-     *
-     * @param type     stock tracking mode
-     * @param quantity stock quantity associated with {@code type}
-     * @throws ArtelierException if the combination is invalid
      */
     private static void validateStock(StockType type, Integer quantity) {
         boolean valid = type == StockType.AVAILABLE

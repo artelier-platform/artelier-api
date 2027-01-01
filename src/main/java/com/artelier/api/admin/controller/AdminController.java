@@ -31,20 +31,34 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Administrative REST controller for managing users, banners, banner items,
+ * categories, and catalog products. All endpoints require {@code ADMIN} role.
+ */
 @RestController
-@AllArgsConstructor
+@RequiredArgsConstructor
 @RequestMapping("/admin")
 @SecurityRequirement(name = "bearerAuth")
 @Tag(name = "Admin", description = "Administrative API: users, banners, banner items, categories and products.")
@@ -61,6 +75,11 @@ public class AdminController {
     private final CategoryService categoryService;
     private final ProductService productService;
 
+    // -------------------------------------------------------------------------
+    // Users
+    // -------------------------------------------------------------------------
+
+    /** Bans a user account (idempotent). */
     @PatchMapping("/users/{id}/ban")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_USERS)
@@ -75,6 +94,7 @@ public class AdminController {
         return ResponseEntity.ok(AppResponse.success("User banned"));
     }
 
+    /** Removes a ban from a user account (idempotent). */
     @PatchMapping("/users/{id}/unban")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_USERS)
@@ -89,6 +109,7 @@ public class AdminController {
         return ResponseEntity.ok(AppResponse.success("User unbanned"));
     }
 
+    /** Returns a paginated list of users. */
     @GetMapping("/users")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_USERS)
@@ -116,6 +137,11 @@ public class AdminController {
         return ResponseEntity.ok(AppResponse.success("Users retrieved", userService.listUsers(page, size)));
     }
 
+    // -------------------------------------------------------------------------
+    // Banners
+    // -------------------------------------------------------------------------
+
+    /** Lists all banners, including inactive ones and their items. */
     @GetMapping("/banners")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_BANNERS)
@@ -129,7 +155,7 @@ public class AdminController {
         return ResponseEntity.ok(AppResponse.success("Banners retrieved", bannerService.getAllBanners()));
     }
 
-
+    /** Uploads an image or 3D model asset for a banner to Cloudinary. */
     @PostMapping(value = "/banners/uploads", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_BANNERS)
@@ -159,7 +185,7 @@ public class AdminController {
         );
     }
 
-
+    /** Creates a new banner with 1–20 items. */
     @PostMapping("/banners")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_BANNERS)
@@ -181,6 +207,7 @@ public class AdminController {
                 .body(AppResponse.success("Banner created", bannerService.createBanner(request)));
     }
 
+    /** Activates or deactivates a banner. */
     @PatchMapping("/banners/{bannerId}/status")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_BANNERS)
@@ -208,6 +235,7 @@ public class AdminController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Permanently deletes a banner and its items; assets are removed after commit. */
     @DeleteMapping("/banners/{bannerId}")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_BANNERS)
@@ -219,6 +247,11 @@ public class AdminController {
         return ResponseEntity.noContent().build();
     }
 
+    // -------------------------------------------------------------------------
+    // Banner items
+    // -------------------------------------------------------------------------
+
+    /** Appends a new item to the end of a banner. */
     @PostMapping("/banners/{bannerId}/items")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_BANNER_ITEMS)
@@ -239,6 +272,7 @@ public class AdminController {
                 .body(AppResponse.success("Item added", bannerService.addItem(bannerId, request)));
     }
 
+    /** Inserts a new item at a 1-based position within a banner. */
     @PostMapping("/banners/{bannerId}/items/{order}")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_BANNER_ITEMS)
@@ -264,6 +298,7 @@ public class AdminController {
                 .body(AppResponse.success("Item added", bannerService.addItem(bannerId, request, order)));
     }
 
+    /** Updates content and visibility of an existing banner item. */
     @PutMapping("/banners/{bannerId}/items/{itemId}")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_BANNER_ITEMS)
@@ -285,6 +320,7 @@ public class AdminController {
                 bannerService.updateItem(bannerId, itemId, request)));
     }
 
+    /** Activates or deactivates a banner item without changing its position. */
     @PatchMapping("/banners/{bannerId}/items/{itemId}/status")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_BANNER_ITEMS)
@@ -316,6 +352,7 @@ public class AdminController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Moves a banner item to a new 1-based position and reorders siblings. */
     @PatchMapping("/banners/{bannerId}/items/{itemId}/position")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_BANNER_ITEMS)
@@ -349,6 +386,7 @@ public class AdminController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Deletes a banner item and normalizes remaining positions. */
     @DeleteMapping("/banners/{bannerId}/items/{itemId}")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_BANNER_ITEMS)
@@ -363,31 +401,30 @@ public class AdminController {
         return ResponseEntity.noContent().build();
     }
 
-    @PatchMapping("/products/{id}/toggle")
+    // -------------------------------------------------------------------------
+    // Products
+    // -------------------------------------------------------------------------
+
+    /** Creates a new product with optional multipart images. */
+    @PostMapping(value = "/products", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_PRODUCTS)
-    @Operation(operationId = "toggleProductActive", summary = "Toggle product visibility",
-            description = "Flips `isActive`. **Not** idempotent: each call flips the current state.")
-    @ApiResponse(responseCode = "200", description = "Visibility updated",
+    @Operation(operationId = "createProduct", summary = "Create a product",
+            description = "Multipart: `data` (JSON, required) + `images` (optional). Category must exist.")
+    @ApiResponse(responseCode = "201", description = "Product created",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                    schema = @Schema(implementation = SwaggerResponses.ProductResponseBody.class),
-                    examples = @ExampleObject(value = SwaggerExamples.PRODUCT_TOGGLED)))
-    public ResponseEntity<AppResponse<ProductResponse>> toggleProductActive(@PathVariable UUID id) {
-        return ResponseEntity.ok(AppResponse.success("Product visibility updated",
-                productService.toggleActive(id)));
+                    schema = @Schema(implementation = SwaggerResponses.ProductResponseBody.class)))
+    public ResponseEntity<AppResponse<ProductResponse>> createProduct(
+            @Parameter(schema = @Schema(implementation = ProductRequest.class))
+            @RequestPart("data") @Valid ProductRequest request,
+            @RequestPart(value = "images", required = false) List<MultipartFile> images
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(AppResponse.success("Product created successfully",
+                        productService.createProduct(request, images)));
     }
 
-    @DeleteMapping("/products/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    @Tag(name = TAG_PRODUCTS)
-    @Operation(operationId = "deleteProduct", summary = "Soft-delete a product",
-            description = "Sets `deletedAt`; excluded from catalog queries.")
-    @ApiResponse(responseCode = "204", description = "Product deleted")
-    public ResponseEntity<Void> deleteProduct(@PathVariable UUID id) {
-        productService.deleteProduct(id);
-        return ResponseEntity.noContent().build();
-    }
-
+    /** Updates an existing product; preserves images if none are uploaded. */
     @PutMapping(value = "/products/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_PRODUCTS)
@@ -409,24 +446,56 @@ public class AdminController {
                 productService.updateProduct(id, request, images)));
     }
 
-    @PostMapping(value = "/products", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    /** Toggles a product's active visibility flag (not idempotent). */
+    @PatchMapping("/products/{id}/toggle")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_PRODUCTS)
-    @Operation(operationId = "createProduct", summary = "Create a product",
-            description = "Multipart: `data` (JSON, required) + `images` (optional). Category must exist.")
-    @ApiResponse(responseCode = "201", description = "Product created",
+    @Operation(operationId = "toggleProductActive", summary = "Toggle product visibility",
+            description = "Flips `isActive`. **Not** idempotent: each call flips the current state.")
+    @ApiResponse(responseCode = "200", description = "Visibility updated",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-                    schema = @Schema(implementation = SwaggerResponses.ProductResponseBody.class)))
-    public ResponseEntity<AppResponse<ProductResponse>> createProduct(
-            @Parameter(schema = @Schema(implementation = ProductRequest.class))
-            @RequestPart("data") @Valid ProductRequest request,
-            @RequestPart(value = "images", required = false) List<MultipartFile> images
-    ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(AppResponse.success("Product created successfully",
-                        productService.createProduct(request, images)));
+                    schema = @Schema(implementation = SwaggerResponses.ProductResponseBody.class),
+                    examples = @ExampleObject(value = SwaggerExamples.PRODUCT_TOGGLED)))
+    public ResponseEntity<AppResponse<ProductResponse>> toggleProductActive(@PathVariable UUID id) {
+        return ResponseEntity.ok(AppResponse.success("Product visibility updated",
+                productService.toggleActive(id)));
     }
 
+    /** Soft-deletes a product by setting {@code deletedAt}. */
+    @DeleteMapping("/products/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Tag(name = TAG_PRODUCTS)
+    @Operation(operationId = "deleteProduct", summary = "Soft-delete a product",
+            description = "Sets `deletedAt`; excluded from catalog queries.")
+    @ApiResponse(responseCode = "204", description = "Product deleted")
+    public ResponseEntity<Void> deleteProduct(@PathVariable UUID id) {
+        productService.deleteProduct(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Deletes a single image from a product. */
+    @DeleteMapping("/products/{productId}/images/{imageId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Tag(name = TAG_PRODUCTS)
+    @Operation(operationId = "deleteProductImage", summary = "Delete a product image",
+            description = "Removes a single image from the product.")
+    @ApiResponse(responseCode = "200", description = "Image deleted",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = SwaggerResponses.ProductResponseBody.class)))
+    public ResponseEntity<ProductResponse> deleteProductImage(
+            @PathVariable UUID productId,
+            @PathVariable UUID imageId
+    ) {
+        return ResponseEntity.ok(
+                productService.deleteProductImage(productId, imageId)
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Categories
+    // -------------------------------------------------------------------------
+
+    /** Creates a new category with a unique slug. */
     @PostMapping("/categories")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_CATEGORIES)
@@ -451,6 +520,7 @@ public class AdminController {
                 .body(AppResponse.success("Category created", categoryService.create(request)));
     }
 
+    /** Updates an existing category; enforces slug uniqueness on change. */
     @PutMapping("/categories/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_CATEGORIES)
@@ -491,6 +561,7 @@ public class AdminController {
         ));
     }
 
+    /** Deletes a category if it has no associated products. */
     @DeleteMapping("/categories/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_CATEGORIES)
