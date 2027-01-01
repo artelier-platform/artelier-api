@@ -15,6 +15,10 @@ import com.artelier.api.catalog.dto.response.ProductResponse;
 import com.artelier.api.catalog.dto.response.UploadedAssetResponse;
 import com.artelier.api.catalog.service.CategoryService;
 import com.artelier.api.catalog.service.ProductService;
+import com.artelier.api.customorder.dto.request.CustomOrderStatusRequest;
+import com.artelier.api.customorder.dto.response.CustomOrderResponse;
+import com.artelier.api.customorder.enums.CustomOrderStatus;
+import com.artelier.api.customorder.service.CustomOrderService;
 import com.artelier.api.order.dto.request.StatusRequest;
 import com.artelier.api.shared.dto.AppResponse;
 import com.artelier.api.shared.dto.swagger.SwaggerResponses;
@@ -33,6 +37,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -55,13 +61,13 @@ import java.util.UUID;
 
 /**
  * Administrative REST controller for managing users, banners, banner items,
- * categories, and catalog products. All endpoints require {@code ADMIN} role.
+ * categories, catalog products and custom orders. All endpoints require {@code ADMIN} role.
  */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/admin")
 @SecurityRequirement(name = "bearerAuth")
-@Tag(name = "Admin", description = "Administrative API: users, banners, banner items, categories and products.")
+@Tag(name = "Admin", description = "Administrative API: users, banners, banner items, categories, products and custom orders.")
 public class AdminController {
 
     private static final String TAG_USERS = "Admin - Users";
@@ -69,11 +75,13 @@ public class AdminController {
     private static final String TAG_BANNER_ITEMS = "Admin - Banner items";
     private static final String TAG_CATEGORIES = "Admin - Categories";
     private static final String TAG_PRODUCTS = "Admin - Products";
+    private static final String TAG_CUSTOM_ORDERS = "Admin - Custom orders";
 
     private final BannerService bannerService;
     private final UserService userService;
     private final CategoryService categoryService;
     private final ProductService productService;
+    private final CustomOrderService customOrderService;
 
     // -------------------------------------------------------------------------
     // Users
@@ -590,5 +598,47 @@ public class AdminController {
     public ResponseEntity<AppResponse<Void>> deleteCategory(@PathVariable UUID id) {
         categoryService.delete(id);
         return ResponseEntity.ok(AppResponse.success("Category deleted", null));
+    }
+
+    // -------------------------------------------------------------------------
+    // Custom orders
+    // -------------------------------------------------------------------------
+
+    /** Lists custom orders, optionally filtered by text and status. */
+    @GetMapping("/custom-orders")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Tag(name = TAG_CUSTOM_ORDERS)
+    @Operation(operationId = "listCustomOrders", summary = "List custom orders",
+            description = "`search` matches the description or the customer's name, username or email.")
+    public ResponseEntity<AppResponse<Page<CustomOrderResponse>>> listCustomOrders(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) CustomOrderStatus status,
+            @PageableDefault(size = 20) Pageable pageable
+    ) {
+        return ResponseEntity.ok(AppResponse.success(
+                "Custom orders retrieved", customOrderService.list(search, status, pageable)));
+    }
+
+    /** Returns one custom order with its customer data. */
+    @GetMapping("/custom-orders/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Tag(name = TAG_CUSTOM_ORDERS)
+    @Operation(operationId = "getCustomOrder", summary = "Custom order detail")
+    public ResponseEntity<AppResponse<CustomOrderResponse>> getCustomOrder(@PathVariable UUID id) {
+        return ResponseEntity.ok(AppResponse.success(
+                "Custom order retrieved", customOrderService.getById(id)));
+    }
+
+    /** Moves a custom order to another status; invalid transitions yield 409. */
+    @PatchMapping("/custom-orders/{id}/status")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Tag(name = TAG_CUSTOM_ORDERS)
+    @Operation(operationId = "updateCustomOrderStatus", summary = "Change custom order status")
+    public ResponseEntity<AppResponse<CustomOrderResponse>> updateCustomOrderStatus(
+            @PathVariable UUID id,
+            @Valid @RequestBody CustomOrderStatusRequest request
+    ) {
+        return ResponseEntity.ok(AppResponse.success(
+                "Custom order updated", customOrderService.updateStatus(id, request.status())));
     }
 }
