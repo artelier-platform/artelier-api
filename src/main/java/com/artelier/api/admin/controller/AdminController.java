@@ -24,6 +24,8 @@ import com.artelier.api.shared.dto.AppResponse;
 import com.artelier.api.shared.dto.swagger.SwaggerResponses;
 import com.artelier.api.shared.swagger.SwaggerExamples;
 import com.artelier.api.user.dto.response.UserProfileResponse;
+import com.artelier.api.user.enums.Role;
+import com.artelier.api.user.enums.UserStatus;
 import com.artelier.api.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -118,12 +120,13 @@ public class AdminController {
         return ResponseEntity.ok(AppResponse.success("User unbanned"));
     }
 
-    /** Returns a paginated list of users. */
+    /** Returns a paginated list of users, optionally searched and filtered. */
     @GetMapping("/users")
     @PreAuthorize("hasRole('ADMIN')")
     @Tag(name = TAG_USERS)
     @Operation(operationId = "listUsers", summary = "List users",
-            description = "Paginated users. Page starts at 0; size 1–100.")
+            description = "Paginated users, newest first. `search` matches username, full name or email; "
+                    + "`role` and `status` filter. Page starts at 0; size 1–100.")
     @ApiResponse(responseCode = "200", description = "Users retrieved",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = SwaggerResponses.UserProfilePageResponseBody.class),
@@ -136,6 +139,9 @@ public class AdminController {
                             @ExampleObject(name = "Invalid page size", value = SwaggerExamples.PAGINATION_INVALID_SIZE)
                     }))
     public ResponseEntity<AppResponse<Page<UserProfileResponse>>> listUsers(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Role role,
+            @RequestParam(required = false) UserStatus status,
             @Parameter(in = ParameterIn.QUERY,
                     schema = @Schema(type = "integer", minimum = "0", defaultValue = "0"))
             @RequestParam(defaultValue = "0") int page,
@@ -143,7 +149,7 @@ public class AdminController {
                     schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(defaultValue = "20") int size
     ) {
-        return ResponseEntity.ok(AppResponse.success("Users retrieved", userService.listUsers(page, size)));
+        return ResponseEntity.ok(AppResponse.success("Users retrieved", userService.listUsers(search, role, status, page, size)));
     }
 
     // -------------------------------------------------------------------------
@@ -529,6 +535,20 @@ public class AdminController {
     // -------------------------------------------------------------------------
     // Categories
     // -------------------------------------------------------------------------
+
+    /** Lists categories, optionally searched by name or slug. */
+    @GetMapping("/categories")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Tag(name = TAG_CATEGORIES)
+    @Operation(operationId = "listAdminCategories", summary = "List categories for administration",
+            description = "`search` matches name or slug. Sortable by `name` (default) or `createdAt`.")
+    public ResponseEntity<AppResponse<Page<CategoryResponse>>> listCategories(
+            @RequestParam(required = false) String search,
+            @PageableDefault(size = 20) Pageable pageable
+    ) {
+        return ResponseEntity.ok(AppResponse.success(
+                "Categories retrieved", categoryService.search(search, pageable)));
+    }
 
     /** Creates a new category with a unique slug. */
     @PostMapping("/categories")

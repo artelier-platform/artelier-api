@@ -34,6 +34,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 
 import java.util.List;
@@ -430,7 +431,7 @@ class UserServiceTest {
         @Test
         @DisplayName("negative page is rejected (InvalidPaginationException), repository never hit")
         void negativePageIsRejected() {
-            Executable call = () -> userService.listUsers(-1, 10);
+            Executable call = () -> userService.listUsers(null, null, null, -1, 10);
 
             expectThrown(InvalidPaginationException.class, call);
 
@@ -441,7 +442,7 @@ class UserServiceTest {
         @ValueSource(ints = {0, -1, 101, Integer.MAX_VALUE})
         @DisplayName("size outside 1..100 is rejected (InvalidPaginationException)")
         void invalidSizeIsRejected(int size) {
-            Executable call = () -> userService.listUsers(0, size);
+            Executable call = () -> userService.listUsers(null, null, null, 0, size);
 
             expectThrown(InvalidPaginationException.class, call);
 
@@ -451,12 +452,12 @@ class UserServiceTest {
         @ParameterizedTest(name = "page {0}, size {1} reaches the repository as asked")
         @CsvSource({"0,1", "0,100", "5,20", "0,10"})
         void validRequestsAreForwardedAsAsked(int page, int size) {
-            when(userRepository.findAll(any(Pageable.class))).thenReturn(Page.empty());
+            when(userRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
 
-            userService.listUsers(page, size);
+            userService.listUsers(null, null, null, page, size);
 
             ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-            verify(userRepository).findAll(captor.capture());
+            verify(userRepository).findAll(any(Specification.class), captor.capture());
             assertThat(captor.getValue().getPageNumber()).isEqualTo(page);
             assertThat(captor.getValue().getPageSize()).isEqualTo(size);
         }
@@ -466,12 +467,12 @@ class UserServiceTest {
         void mapsEachUserToProfile() {
             User first = userWithStatus(UserStatus.ACTIVE);
             User second = userWithStatus(UserStatus.SUSPENDED);
-            when(userRepository.findAll(any(Pageable.class)))
+            when(userRepository.findAll(any(Specification.class), any(Pageable.class)))
                     .thenReturn(new PageImpl<>(List.of(first, second), PageRequest.of(0, 2), 25));
             when(userMapper.toProfileResponse(any(User.class)))
                     .thenAnswer(inv -> profileOf(inv.getArgument(0)));
 
-            Page<UserProfileResponse> result = userService.listUsers(0, 2);
+            Page<UserProfileResponse> result = userService.listUsers(null, null, null, 0, 2);
 
             assertThat(result.getContent()).containsExactly(profileOf(first), profileOf(second));
             assertThat(result.getTotalElements()).isEqualTo(25);
@@ -482,9 +483,9 @@ class UserServiceTest {
         @Test
         @DisplayName("an out-of-range page is an empty page, never null and never an error")
         void outOfRangePageIsEmpty() {
-            when(userRepository.findAll(any(Pageable.class))).thenReturn(Page.empty());
+            when(userRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
 
-            Page<UserProfileResponse> result = userService.listUsers(999, 10);
+            Page<UserProfileResponse> result = userService.listUsers(null, null, null, 999, 10);
 
             assertThat(result).isNotNull();
             assertThat(result.getContent()).isEmpty();

@@ -2,6 +2,7 @@ package com.artelier.api.catalog.repository;
 
 import com.artelier.api.catalog.entity.Category;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 
 import java.util.UUID;
@@ -12,7 +13,7 @@ import java.util.UUID;
  * @see Category
  */
 @Repository
-public interface CategoryRepository extends JpaRepository<Category, UUID> {
+public interface CategoryRepository extends JpaRepository<Category, UUID>, JpaSpecificationExecutor<Category> {
 
     /**
      * Returns whether a category with the given slug already exists.

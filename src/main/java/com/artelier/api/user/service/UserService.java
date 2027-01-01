@@ -1,5 +1,7 @@
 package com.artelier.api.user.service;
 
+import com.artelier.api.user.enums.Role;
+import com.artelier.api.user.enums.UserStatus;
 import com.artelier.api.user.dto.request.UpdateUserProfileRequest;
 import com.artelier.api.user.dto.response.UserProfileResponse;
 import org.springframework.data.domain.Page;
@@ -65,20 +67,23 @@ public interface UserService {
     void activate(UUID userId);
 
     /**
-     * Returns a paginated list of user profiles.
+     * Returns a paginated list of user profiles, optionally searched and filtered.
      *
      * <p>Pagination is zero-based, matching Spring Data's {@link Page} contract.
      * The returned {@link Page} is never {@code null}; an out-of-range {@code page}
      * yields an empty page rather than an exception. Implementations may apply a
      * default sort (e.g. by creation date) when none is specified by the caller.</p>
      *
+     * @param search text matched against username, full name or email; may be {@code null}
+     * @param role   optional role filter; may be {@code null}
+     * @param status optional status filter; may be {@code null}
      * @param page the zero-based page index; must be {@code >= 0}
      * @param size the page size; must be {@code > 0}
      * @return a non-null page of user profiles, possibly empty
      * @throws IllegalArgumentException if {@code page} is negative or {@code size}
      *         is not positive
      */
-    Page<UserProfileResponse> listUsers(int page, int size);
+    Page<UserProfileResponse> listUsers(String search, Role role, UserStatus status, int page, int size);
 
     /**
      * Returns the profile of the user identified by {@code userId}.

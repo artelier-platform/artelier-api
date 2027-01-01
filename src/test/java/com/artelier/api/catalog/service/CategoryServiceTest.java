@@ -1,5 +1,12 @@
 package com.artelier.api.catalog.service;
 
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.PageImpl;
+import org.mockito.ArgumentMatchers;
+import com.artelier.api.shared.exception.NullArgumentException;
 import com.artelier.api.catalog.dto.request.CategoryRequest;
 import com.artelier.api.catalog.dto.response.CategoryResponse;
 import com.artelier.api.catalog.entity.Category;
@@ -25,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -191,6 +199,27 @@ class CategoryServiceTest {
 
         assertThatThrownBy(() -> service.delete(id))
                 .isInstanceOf(CategoryHasProductsException.class);
-        verify(categoryRepository, never()).delete(any());
+        verify(categoryRepository, never()).delete((Category) any());
+    }
+
+    @Test
+    void search_mapsPageAndCapsSize() {
+        Category cat = new Category();
+        CategoryResponse response = mock(CategoryResponse.class);
+        when(categoryRepository.findAll(ArgumentMatchers.<Specification<Category>>any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(cat)));
+        when(categoryMapper.toResponse(cat)).thenReturn(response);
+
+        assertThat(service.search("cera", PageRequest.of(0, 500)).getContent()).containsExactly(response);
+
+        verify(categoryRepository).findAll(ArgumentMatchers.<Specification<Category>>any(),
+                eq(PageRequest.of(0, 100, Sort.by("name"))));
+    }
+
+    @Test
+    void search_nullPageable_throws() {
+        assertThatThrownBy(() -> service.search(null, null))
+                .isInstanceOf(NullArgumentException.class);
+        verifyNoInteractions(categoryRepository);
     }
 }

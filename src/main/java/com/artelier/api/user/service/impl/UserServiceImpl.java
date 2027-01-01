@@ -1,5 +1,10 @@
 package com.artelier.api.user.service.impl;
 
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Pageable;
+import com.artelier.api.user.repository.UserSpecs;
+import com.artelier.api.user.enums.Role;
 import com.artelier.api.shared.exception.InvalidPaginationException;
 import com.artelier.api.user.dto.request.UpdateUserProfileRequest;
 import com.artelier.api.user.dto.response.UserProfileResponse;
@@ -106,12 +111,18 @@ public class UserServiceImpl implements UserService {
      */
     @Override
     @Transactional(readOnly = true)
-    public Page<UserProfileResponse> listUsers(int page, int size) {
+    public Page<UserProfileResponse> listUsers(String search, Role role, UserStatus status, int page, int size) {
         if (page < 0 || size <= 0 || size > 100) {
             throw InvalidPaginationException.of(page, size);
         }
 
-        return userRepository.findAll(PageRequest.of(page, size)).map(userMapper::toProfileResponse);
+        Specification<User> spec = Specification
+                .where(UserSpecs.matches(search))
+                .and(UserSpecs.hasRole(role))
+                .and(UserSpecs.hasStatus(status));
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+
+        return userRepository.findAll(spec, pageable).map(userMapper::toProfileResponse);
     }
 
     /**
